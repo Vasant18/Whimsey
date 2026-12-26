@@ -1,4 +1,4 @@
-# Research behind Courier
+# Research behind Whimsey
 
 What was checked before the design was written, with where it came from.
 Written 25 December 2026. Provider behaviour changes quickly, so each item has
@@ -10,8 +10,8 @@ a confidence tag.
 
 ## 1. Fine-grained authorization in SaaS
 
-The question: when Courier holds a credential, how much can the provider
-narrow it, and what must Courier enforce itself?
+The question: when Whimsey holds a credential, how much can the provider
+narrow it, and what must Whimsey enforce itself?
 
 ### GitHub
 
@@ -24,7 +24,7 @@ narrow it, and what must Courier enforce itself?
 - From 27 April 2026 GitHub began a staged rollout of a stateless token
   format `ghs_APPID_JWT`; code must not assume 40 characters. **verified**
   (same page).
-- The page does not describe revoking an installation token. Courier's lease
+- The page does not describe revoking an installation token. Whimsey's lease
   design assumes the revoke call exists and the build must confirm it.
   **open**.
 - Fine-grained personal access tokens default to 30 days, belong to one
@@ -49,7 +49,7 @@ narrow it, and what must Courier enforce itself?
   scopes limit the data type only, so one Gmail grant reads every mailbox.
   Credential Access Boundaries do not cover Workspace. **reported** (Google
   Workspace DWD best-practice guidance and a Unit 42 write-up).
-- Design effect: recipient, label and size rules are Courier's job; DWD is not
+- Design effect: recipient, label and size rules are Whimsey's job; DWD is not
   supported; the connector is for an internal app in the customer's own
   Google Cloud project.
 
@@ -66,7 +66,7 @@ narrow it, and what must Courier enforce itself?
   registration; activity appears in audit logs; per-tool rate limits apply
   (search around 10 a minute per user). **reported**.
 - Design effect: Slack's bot Web API with fixed scopes is the v0.1 path;
-  channel allowlists are Courier's.
+  channel allowlists are Whimsey's.
 
 ### Microsoft 365
 
@@ -77,7 +77,7 @@ narrow it, and what must Courier enforce itself?
   the unscoped Entra consent must be removed; changes take roughly 30 minutes
   to 2 hours. **reported** (learn.microsoft.com Exchange permissions pages and
   a 17 Feb 2026 write-up).
-- Design effect: later connector, with a documented admin step; Courier's
+- Design effect: later connector, with a documented admin step; Whimsey's
   recipient bounds on top.
 
 ### Atlassian
@@ -88,7 +88,7 @@ narrow it, and what must Courier enforce itself?
   manage tools are off by default; OAuth 2.0 client credentials for service
   accounts were announced 12 November 2026. **reported**.
 - Design effect: scopes exist but not per project; project and space
-  allowlists are Courier's. Later connector.
+  allowlists are Whimsey's. Later connector.
 
 ### Others that can mint narrow credentials
 
@@ -109,7 +109,7 @@ narrow it, and what must Courier enforce itself?
 
 ### What this gives the design
 
-| Class | Providers | Courier does |
+| Class | Providers | Whimsey does |
 |---|---|---|
 | Can mint a short, narrow credential | GitHub App, AWS, Cloudflare, Stripe | mint per tool, hold only the long-lived root |
 | Broad user or app token | Gmail, Slack user, Atlassian, Microsoft app permissions, DWD | enforce bounds itself; refuse DWD |
@@ -148,7 +148,7 @@ authorization pages.
 - Further requirements (resource indicators per RFC 8707, PKCE S256, issuer
   identification per RFC 9207, step-up with 403 `insufficient_scope`) are
   described in the authorization pages, not opened for this note. **reported**.
-- Design effect: Courier is a resource server with audience `courier`; no
+- Design effect: Whimsey is a resource server with audience `whimsey`; no
   passthrough; fixed upstream endpoints; one dialer; per-user connection
   ownership; narrow scopes in AgentShield tokens.
 
@@ -189,12 +189,12 @@ approval of the rendered call.
   (ID-JAG, built on RFC 8693 token exchange and RFC 7523 JWT bearer) was at
   revision 06 in October 2026. MCP lists enterprise-managed authorization and
   client credentials as stable extensions. **reported**.
-- Design effect: Courier does not need the enterprise assertion path in v0.1;
+- Design effect: Whimsey does not need the enterprise assertion path in v0.1;
   an OAuth front for stock MCP clients would be the place for it.
 
 ### Credential vaults and brokers
 
-| Product | Shape | Note for Courier |
+| Product | Shape | Note for Whimsey |
 |---|---|---|
 | AWS AgentCore Identity | token vault with 24 vendor integrations, KMS-encrypted, per agent and user retrieval, on-behalf-of exchange (April 2026) | any workload identity in the account that IAM allows can fetch any provider's credential: the vault trusts IAM, not an approval |
 | Microsoft Entra Agent ID | agent blueprints, federated credentials, on-behalf-of, Conditional Access for agents | permissions on a blueprint flow to every instance |
@@ -240,10 +240,10 @@ What the incidents say, and where the design answers:
 
 | Lesson | Design answer |
 |---|---|
-| The foothold was an internal agentic tool in the broker's own path | no model, sandbox or customer code in Courier |
+| The foothold was an internal agentic tool in the broker's own path | no model, sandbox or customer code in Whimsey |
 | One compromise reached many customers | one process, vault and KEK per tenant |
 | Stored tokens were reachable through an API or a cache | no read path; secrets decrypted per call into a cleared buffer; access tokens in memory only |
-| Some tokens could not be revoked | `courier revoke` calls the provider; leases are short |
+| Some tokens could not be revoked | `whimsey revoke` calls the provider; leases are short |
 | Single-key encryption | envelope encryption, per-entry keys, AAD binding, external KEK |
 | Static shared secrets between services | no service-to-service static secrets in the data path |
 
@@ -268,7 +268,7 @@ What the incidents say, and where the design answers:
 - **CaMeL** (DeepMind): separate a privileged planner from a quarantined
   parser with capability checks; 77% of AgentDojo tasks solved with provable
   security, against 84% undefended; no production implementation. **reported**.
-  Courier's bounds and taint are a much smaller cousin: they limit effects, not
+  Whimsey's bounds and taint are a much smaller cousin: they limit effects, not
   data flow.
 - **Architectural controls beat prompt defences** in one preprint. **reported,
   weak**.
@@ -291,14 +291,14 @@ What the incidents say, and where the design answers:
 ## 6. Open questions the build must settle
 
 1. How a data plane authenticates to AgentShield's plane routes (plane
-   credential mechanism), and whether Courier can import the policy-input
+   credential mechanism), and whether Whimsey can import the policy-input
    types through a tagged module or must use the HTTP routes only.
 2. Whether the control plane's approval view can show a long plain-text
    "effect" nicely, or needs a small addition to render it.
-3. Whether AgentShield needs a tenant notion for the one-Courier-per-tenant
+3. Whether AgentShield needs a tenant notion for the one-Whimsey-per-tenant
    mode, or a separate control plane per tenant is enough.
 4. The GitHub installation-token revoke call and its behaviour with the new
    token format.
 5. AWS `GetScopedCredentials` details, against the AWS API reference.
 6. The exact anchor record Rewind sends to the control plane, to reuse for
-   Courier's heads.
+   Whimsey's heads.
