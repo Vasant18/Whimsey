@@ -1,0 +1,184 @@
+# Architecture overview
+
+This folder turns [DESIGN.md](../../DESIGN.md) into something a builder can
+implement without guessing. Where the two differ, this folder is right; the
+differences are listed at the end of [decisions.md](decisions.md).
+
+| File | What it fixes |
+|---|---|
+| [decisions.md](decisions.md) | the choices that bind every part, with reasons |
+| this file | layers, packages, import rules, data flow, trust boundaries |
+| [formats.md](formats.md) and [formats/](formats/) | every file and wire format, with JSON Schemas |
+| [api.md](api.md) | agent HTTP API, MCP and the admin socket, with errors |
+| [cli.md](cli.md) | commands, flags, exit codes, environment |
+| [vault.md](vault.md) | sealing, the external key, break-glass export, rotation |
+| [connectors.md](connectors.md) | tools, bounds, and what each provider can narrow |
+| [policy.md](policy.md) | tokens, decisions, approvals, session taint |
+| [security.md](security.md) | invariants, each tied to a named test |
+| [testing.md](testing.md) | test layers, fake providers, the attack suite |
+| [build-plan.md](build-plan.md) | parts in order, acceptance criteria, what runs in parallel |
+
+## Where it sits
+
+![Where Whimsey sits between agents, AgentShield and the SaaS accounts](../diagrams/whimsey-where.png)
+
+An agent holds only its own AgentShield key. It asks AgentShield for a
+short-lived token and calls Whimsey with it. Whimsey asks AgentShield what may
+happen, asks a person through AgentShield when needed, and makes the provider
+call itself. The agent gets the result, never a credential.
+
+## The call and its trust boundaries
+
+![The path of one call, from agent to provider and back](../diagrams/whimsey-call.png)
+
+| Stage | Package | Input trust | Output | Secrets |
+|---|---|---|---|---|
+| authenticate | `token` | the token: hostile until verified | agent, token ID, scopes | none |
+| parse and validate | `strictjson`, `schema` | arguments: hostile | one typed tree, or a refusal | none |
+| bound and render | `connector/<name>` | typed values, hostile strings | an effect | none |
+| decide | `shield` | AgentShield's answer: trusted only if it parses fully | allow, ask or deny | plane token |
+| record intent | `chain` | — | a durable `call.intent` | checkpoint key |
+| mint and send | `mint`, `egress` | the provider: hostile | raw response, bounded | **yes, only here** |
+| filter | `respond` | provider bytes: hostile | allowlisted, scanned, marked result | fingerprints |
+| record result | `chain`, `taint` | — | `call.result`, taint | none |
+
+Everything before "record intent" works without touching a provider credential.
+
+## Packages and import rules
+
+![Package layers and the import rules](../diagrams/whimsey-packages.png)
+
+```
+cmd/whimsey              flags, wiring, the CLI
+cmd/fakesaas             fake providers for tests and the demo
+cmd/whimsey-attack       the attack suite runner
+
+edge      internal/server    agent HTTP API and MCP
+          internal/admin     the unix-socket API and its client
+          internal/config    whimsey.toml and connection files
+
+flow      internal/broker    the call pipeline; held calls; taint; limits
+
+net       internal/egress    the only dialer for providers; attaches credentials
+          internal/mint      app JWT, installation, refresh and client-credential tokens
+          internal/shield    the AgentShield client
+
+state     internal/vault     sealed entries, KEK sources, export
+          internal/chain     hash chain, checkpoints, verify
+          internal/held      sealed held calls
+          internal/statefs   atomic writes, permissions, the lock
+
+core      internal/connector the Tool and Connector types and the registry
+          internal/connector/github, slack, gmail, gcalendar, openapi
+          internal/respond   projection, secret scan, markers, size caps
+          internal/token     AgentShield token verification
+          internal/schema    the argument schema subset
+
+base      internal/model     IDs, names, Effect, Request, error codes
+          internal/strictjson  strict decoding and canonical bytes
+          internal/safeout   one sanitiser for terminals and logs
+          internal/clock     the injected clock
+
+          internal/archtest  the import-rule tests
+          internal/testkit   helpers imported only by tests
+contracttest/            sibling module: a real AgentShield control plane
+```
+
+Rules, enforced by `internal/archtest`:
+
+1. **One way down:** `cmd` → edge → flow → net and state → core → base. Net and
+   state do not import each other, except `mint` and `egress` → `vault`.
+2. **Core is pure:** no `net`, `net/http`, `os`, `os/exec` or `syscall` import.
+3. **Secrets have one road:** only `vault`, `mint` and `egress` may name the
+   type `vault.Secret`. It has no `String`, `MarshalJSON` or `Format` output.
+4. **Only `egress` and `shield` dial.** Only `server` and `admin` listen. `mint`
+   sends its token requests through `egress`.
+5. **No process execution** in any package of the `whimsey` binary.
+6. **Dependencies** are only those in [decisions.md](decisions.md), each
+   imported only by the package named there.
+
+## Core types (the contract between parts)
+
+```go
+package model
+
+type Risk string // "read", "write", "irreversible"
+
+// Effect is the complete, normalised description of one call. It is shown to
+// the approver, hashed, and is the only input to the request builder.
+type Effect struct {
+	Tool        string         // "send_message"
+	ToolVersion int            // bumps when rendering or building changes
+	Risk        Risk
+	External    bool
+	Fields      map[string]any // strings, int64, bool, []any, nested maps
+}
+
+// Request is what a connector asks egress to send. It names no host and no
+// credential: egress takes both from the connection and the vault entry.
+type Request struct {
+	Method   string
+	Path     []Segment  // literal, or a value that egress percent-encodes
+	Query    url.Values
+	Header   http.Header // only names on the egress allowlist
+	Body     []byte
+	ReadOnly bool       // may be retried
+}
+
+type Response struct {
+	Status      int
+	ContentType string
+	Body        []byte // bounded by egress
+}
+```
+
+```go
+package connector
+
+type Tool interface {
+	Info() Info // name, risk class, args schema, provider rights needed
+	// Render checks the connection's bounds and returns the effect.
+	Render(args schema.Value, c Connection) (model.Effect, error)
+	// Check re-applies the bounds to an effect just before execution.
+	Check(e model.Effect, c Connection) error
+	Build(e model.Effect) (model.Request, error)
+	Filter(r model.Response) (Result, error) // allowlisted fields only
+}
+```
+
+```go
+package shield
+
+type Client interface {
+	Authorize(ctx context.Context, server, tool string, tree []byte, token string) (Answer, error)
+	Wait(ctx context.Context, approval string, d time.Duration) (Status, error)
+}
+```
+
+`Answer` mirrors AgentShield's: `decision`, `step`, `rule`, `reason`, `agent`,
+`approval`, `expires_ms`. An answer with an unknown decision, an `ask` with no
+approval ID, or an `allow` naming another agent than the token's is a refusal.
+
+## What runs where
+
+| Where | What runs | Data it holds |
+|---|---|---|
+| broker host | `whimsey serve` | data directory: sealed vault, chain, held calls; connection files; the plane token |
+| AgentShield host | `veilcp` | agents, policy, approvals, decision log |
+| agent host | the agent | its own Ed25519 key; no provider credential |
+| approver | `veilctl` | their approver token |
+
+The data directory and `veilcp` may share a host. The agent should not.
+
+## Diagrams
+
+| Diagram | File |
+|---|---|
+| where Whimsey sits | [whimsey-where.png](../diagrams/whimsey-where.png) |
+| one call and its trust boundaries | [whimsey-call.png](../diagrams/whimsey-call.png) |
+| package layers and import rules | [whimsey-packages.png](../diagrams/whimsey-packages.png) |
+| approval of a held call | [whimsey-approval.png](../diagrams/whimsey-approval.png) |
+| the keys and what they seal | [whimsey-keys.png](../diagrams/whimsey-keys.png) |
+
+They are drawn by [whimsey_spec.py](../diagrams/whimsey_spec.py) with the
+product diagram kit on `PYTHONPATH`, and redrawn when the architecture changes.

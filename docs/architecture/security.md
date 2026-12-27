@@ -1,0 +1,107 @@
+# Security invariants
+
+Each line is a promise with one test that fails if it is broken. The test names
+are part of the contract: a part is not done until its tests exist, and renaming
+one means editing this page. `internal/archtest` reads this page and fails if a
+listed test does not exist in the repository once the part that owns it is in.
+
+## Credentials
+
+| Invariant | Test | Where |
+|---|---|---|
+| No stored or minted secret appears in any response, log, chain record, error or command output | `TestNoSecretLeaves` | `broker` |
+| A credential is sent only to an origin sealed with it | `TestCredentialOnlyToSealedOrigin` | `egress` |
+| A secret value cannot be printed, formatted or serialised | `TestSecretTypeNeverPrints` | `vault` |
+| Any change to an entry's ID, version, name, kind, origins or CIDRs makes it fail to open | `TestEntryBindingRejectsEveryChange` | `vault` |
+| The data directory without the external key opens nothing | `TestDataDirAloneOpensNothing` | `vault` |
+| While sealed, every call is refused and no provider is contacted | `TestSealedRefusesEverything` | `broker` |
+| A replaced refresh token is on disk before the new access token is used | `TestRefreshTokenStoredBeforeUse` | `mint` |
+| An export needs a spent approval and opens only with the recipient key | `TestExportNeedsSpentApproval` | `broker` |
+
+## Decisions and approvals
+
+| Invariant | Test | Where |
+|---|---|---|
+| Whimsey has no endpoint or command that approves a call | `TestNoApprovalPath` | `server` |
+| A request with no valid token reaches nothing, the tool list included | `TestNoTokenNoCall` | `server` |
+| A token whose `aud` lacks this plane is refused | `TestWrongAudienceRefused` | `token` |
+| For any AgentShield answer, Whimsey never executes what the answer did not allow | `TestNeverLooserThanPolicy` | `broker` |
+| A tool with floor `ask` runs only on a spent approval | `TestFloorNeedsSpentApproval` | `broker` |
+| An unreachable, slow or unreadable control plane means refusal | `TestControlPlaneFailureRefuses` | `broker` |
+| Bounds are checked when rendering and again before execution | `TestBoundsCheckedTwice` | `broker` |
+| A `user` connection serves only the agents it lists | `TestUserConnectionAgents` | `broker` |
+| Taint is on disk before untrusted content leaves, and survives a restart and a new token | `TestTaintFollowsAgent` | `broker` |
+| The daily limit on external writes survives a restart | `TestDailyLimitSurvivesRestart` | `broker` |
+
+## The approved effect
+
+| Invariant | Test | Where |
+|---|---|---|
+| The provider request is built from the effect alone: nothing in it is unseen by the approver | `TestRequestHasNothingUnseen` | each connector |
+| Any change to a rendered effect needs a new approval | `TestChangedEffectNeedsNewApproval` | `contracttest` |
+| Whimsey's effect hash equals AgentShield's `args_sha256` | `TestArgsHashMatchesAgentShield` | `contracttest` |
+| One approval runs one call, once, also under concurrent resumes | `TestHeldCallRunsOnce` | `broker` |
+| Only the agent that made a held call can see or resume it | `TestHeldCallBelongsToAgent` | `server` |
+| A held call never runs after expiry or after its connection changed | `TestStaleHeldCallNeverRuns` | `broker` |
+| A crash at any step never sends a write twice | `TestCrashNeverReplays` | `broker` |
+| No tool has an effect key that AgentShield would hide from an approver | `TestNoSecretNamedKeys` | `connector` |
+
+## The network
+
+| Invariant | Test | Where |
+|---|---|---|
+| The dialer connects to no loopback, private, link-local, multicast, unspecified or metadata address unless that CIDR is sealed with the credential; the check is on the address dialled | `TestDialerBlocksAddresses` | `egress` |
+| No redirect is followed and no `next` link is fetched | `TestNoRedirectNoNextLink` | `egress` |
+| No argument can choose a scheme, host, port or header | `TestNoArgumentChoosesHost` | `egress` |
+| A response of any size uses bounded memory and time | `TestHugeResponseBounded` | `egress` |
+
+## Input and output
+
+| Invariant | Test | Where |
+|---|---|---|
+| Unknown, duplicate, case-variant and fractional arguments are refused | `TestStrictArguments` | `schema` |
+| No address form sends to a recipient the approver does not see and the bounds do not allow | `TestRecipientSmuggling` | `gmail` |
+| A path value cannot add or remove a segment | `TestPathSegmentsCannotEscape` | `egress` |
+| Outbound text holds no control, bidirectional or zero-width character and no hidden markup | `TestOutboundTextPlain` | `connector` |
+| A result holds only the listed fields | `TestOnlyListedFieldsReturned` | `respond` |
+| Terminal and log output is sanitised | `TestTerminalOutputSanitised` | `safeout` |
+
+## Records and files
+
+| Invariant | Test | Where |
+|---|---|---|
+| The intent is on disk before the first byte goes to a provider | `TestIntentBeforeNetwork` | `broker` |
+| Any edit, deletion, reorder or cut before a checkpoint is detected | `TestChainTamperDetected` | `chain` |
+| Verification with a pinned key rejects a chain signed by another | `TestVerifyNeedsPinnedKey` | `chain` |
+| State files are created private and refused if they are not | `TestStateFilesPrivate` | `statefs` |
+| The import rules in [overview.md](overview.md) hold | `TestImportRules` | `archtest` |
+
+## Who is defended against
+
+| Attacker | Holds | Gets at most |
+|---|---|---|
+| a misled or hostile agent | its own key | what its roles, the connection's bounds and the approvers allow; data it may read it can repeat elsewhere |
+| hostile content in mail, issues or messages | text the agent reads | a request that is held for a person once the agent is tainted |
+| a stolen agent token | a bearer token | that agent's rights until it expires or is revoked |
+| a network attacker | the wire | nothing over TLS |
+| a provider or a fake one | the responses | bounded, filtered, marked text |
+| someone who copies the data directory | sealed files | names, kinds, origins and times |
+| an operator with admin rights | the socket | can add, rotate and revoke, cannot read a secret or approve a call |
+
+## What Whimsey does not protect against
+
+- **Root on the broker host.** It can read memory, the key file, or replace the
+  binary.
+- **AgentShield's host or an approver.** Whoever decides the policy or answers
+  the approval decides what runs.
+- **An approver who does not read.** Whimsey can only show exactly what will
+  happen.
+- **A person approving an exfiltration that looks normal.** Taint asks; it does
+  not judge.
+- **Data already returned to an agent.** Whimsey does not follow it.
+- **The secret scan** finds stored and minted secrets in a few encodings. It is
+  a last net, not a data loss product.
+- **The chain's tail** after the last checkpoint can be cut by someone with the
+  data directory; anchoring comes later.
+- **Provider-side rights broader than the bounds** (Slack and Google scopes).
+  If a credential leaks by another road, Whimsey's bounds do not apply.

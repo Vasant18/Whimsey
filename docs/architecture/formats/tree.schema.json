@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The call tree sent to AgentShield as args",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["ctx", "effect"],
+  "properties": {
+    "ctx": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["connection", "connection_version", "floor", "tainted"],
+      "properties": {
+        "connection": { "type": "string" },
+        "connection_version": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+        "floor": { "enum": ["none", "ask"] },
+        "tainted": { "type": "boolean" }
+      }
+    },
+    "effect": {
+      "type": "object",
+      "description": "The listed keys are on every effect; the tool adds its own, listed in connectors.md.",
+      "required": ["external", "risk", "tool", "tool_version"],
+      "properties": {
+        "external": { "type": "boolean" },
+        "risk": { "enum": ["read", "write", "irreversible"] },
+        "tool": { "type": "string" },
+        "tool_version": { "type": "integer", "minimum": 1 }
+      }
+    }
+  }
+}

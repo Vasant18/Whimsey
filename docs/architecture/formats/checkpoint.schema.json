@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "whimsey.checkpoint/1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "seq", "head", "time_ms", "kid", "signature"],
+  "properties": {
+    "schema": { "const": "whimsey.checkpoint/1" },
+    "seq": { "type": "integer", "minimum": 1 },
+    "head": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "time_ms": { "type": "integer" },
+    "kid": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+    "signature": { "type": "string", "pattern": "^[A-Za-z0-9_-]{86}$" }
+  }
+}

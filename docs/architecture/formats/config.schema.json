@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "whimsey.config/1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "data_dir", "connections_dir", "listen", "agentshield"],
+  "properties": {
+    "schema": { "const": "whimsey.config/1" },
+    "data_dir": { "type": "string", "minLength": 1 },
+    "connections_dir": { "type": "string", "minLength": 1 },
+    "listen": { "type": "string", "description": "host:port; anything but loopback needs tls" },
+    "public_url": { "type": "string", "pattern": "^https://" },
+    "tls": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cert", "key"],
+      "properties": { "cert": { "type": "string" }, "key": { "type": "string" } }
+    },
+    "agentshield": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "plane_token_file", "issuer_keys"],
+      "properties": {
+        "url": { "type": "string", "description": "https, or http to loopback" },
+        "plane": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$", "default": "whimsey" },
+        "plane_token_file": { "type": "string" },
+        "issuer_keys": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+        },
+        "ca_file": { "type": "string" },
+        "timeout": { "type": "string", "default": "5s" }
+      }
+    },
+    "key": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "file": { "type": "string", "description": "for the keyfile source" } }
+    },
+    "taint": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "window": { "type": "string", "default": "1h", "description": "at least 15m" } }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "calls_per_minute": { "type": "integer", "minimum": 1, "default": 60 },
+        "external_writes_per_day": { "type": "integer", "minimum": 0, "default": 20 },
+        "held_per_agent": { "type": "integer", "minimum": 1, "default": 20 },
+        "held_total": { "type": "integer", "minimum": 1, "default": 200 }
+      }
+    },
+    "export": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["recipient_file", "fingerprint"],
+      "properties": {
+        "recipient_file": { "type": "string" },
+        "fingerprint": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    }
+  }
+}

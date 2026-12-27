@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1592" height="706" viewBox="4 40 1592 706" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+<rect x="4" y="40" width="1592" height="706" fill="#1e1e1e"/>
+<rect x="40" y="90" width="1520" height="170" rx="2" fill="#1f262e" stroke="#3d8bd6" stroke-width="1.6"/>
+<rect x="40" y="76" width="173.671875" height="28" fill="#4da3f0"/>
+<text x="51" y="95" font-size="14" font-weight="600" fill="#10202e">First call: nothing runs</text>
+<rect x="40" y="330" width="1520" height="140" rx="2" fill="#1f2b24" stroke="#35b25c" stroke-width="1.6"/>
+<rect x="40" y="316" width="82.16015625" height="28" fill="#3fbf66"/>
+<text x="51" y="335" font-size="14" font-weight="600" fill="#102016">A person</text>
+<rect x="40" y="540" width="1520" height="170" rx="2" fill="#2b2620" stroke="#e8761a" stroke-width="1.6"/>
+<rect x="40" y="526" width="151.91796875" height="28" fill="#ff8a1f"/>
+<text x="51" y="545" font-size="14" font-weight="600" fill="#1e1e1e">Resume: runs once</text>
+<rect x="70" y="135" width="260" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="84" y="163.0" font-size="15" font-weight="600" fill="#ececec">Agent calls</text>
+<text x="84" y="187.0" font-size="12" fill="#a3a3aa">tool and arguments</text>
+<rect x="370" y="135" width="260" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="384" y="163.0" font-size="15" font-weight="600" fill="#ececec">Effect rendered</text>
+<text x="384" y="187.0" font-size="12" fill="#a3a3aa">every recipient,</text>
+<text x="384" y="203.0" font-size="12" fill="#a3a3aa">target and text</text>
+<rect x="670" y="135" width="260" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="684" y="163.0" font-size="15" font-weight="600" fill="#ececec">AgentShield: ask</text>
+<text x="684" y="187.0" font-size="12" fill="#a3a3aa">approval bound to</text>
+<text x="684" y="203.0" font-size="12" fill="#a3a3aa">the effect&#x27;s hash</text>
+<rect x="970" y="135" width="260" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="984" y="163.0" font-size="15" font-weight="600" fill="#ececec">Held</text>
+<text x="984" y="187.0" font-size="12" fill="#a3a3aa">sealed on disk,</text>
+<text x="984" y="203.0" font-size="12" fill="#a3a3aa">expires</text>
+<rect x="1270" y="135" width="260" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1284" y="163.0" font-size="15" font-weight="600" fill="#ececec">Pending</text>
+<text x="1284" y="187.0" font-size="12" fill="#a3a3aa">the agent gets</text>
+<text x="1284" y="203.0" font-size="12" fill="#a3a3aa">a call ID</text>
+<rect x="970" y="372" width="500" height="76" rx="7" fill="#1b2c21" stroke="#35b25c" stroke-width="2"/>
+<text x="984" y="400.0" font-size="15" font-weight="600" fill="#ececec">Approver reads the whole effect and answers</text>
+<text x="984" y="424.0" font-size="12" fill="#a3a3aa">with veilctl; Whimsey has no way to approve</text>
+<rect x="70" y="585" width="260" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="84" y="613.0" font-size="15" font-weight="600" fill="#ececec">Agent resumes</text>
+<text x="84" y="637.0" font-size="12" fill="#a3a3aa">same agent only</text>
+<rect x="370" y="585" width="260" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="384" y="613.0" font-size="15" font-weight="600" fill="#ececec">Check again</text>
+<text x="384" y="637.0" font-size="12" fill="#a3a3aa">not expired, unchanged,</text>
+<text x="384" y="653.0" font-size="12" fill="#a3a3aa">still in bounds</text>
+<rect x="670" y="585" width="260" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="684" y="613.0" font-size="15" font-weight="600" fill="#ececec">Authorize again</text>
+<text x="684" y="637.0" font-size="12" fill="#a3a3aa">spends the approval,</text>
+<text x="684" y="653.0" font-size="12" fill="#a3a3aa">checks token and roles</text>
+<rect x="970" y="585" width="260" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="984" y="613.0" font-size="15" font-weight="600" fill="#ececec">Mark executing</text>
+<text x="984" y="637.0" font-size="12" fill="#a3a3aa">on disk before</text>
+<text x="984" y="653.0" font-size="12" fill="#a3a3aa">the send</text>
+<rect x="1270" y="585" width="260" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1284" y="613.0" font-size="15" font-weight="600" fill="#ececec">Send</text>
+<text x="1284" y="637.0" font-size="12" fill="#a3a3aa">a crash now means</text>
+<text x="1284" y="653.0" font-size="12" fill="#a3a3aa">unknown, never again</text>
+<path d="M330,180.0 L370,180.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M370.0,180.0 L361.0,184.1 L361.0,175.9 Z" fill="#9a9aa0"/>
+<path d="M630,180.0 L670,180.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M670.0,180.0 L661.0,184.1 L661.0,175.9 Z" fill="#9a9aa0"/>
+<path d="M930,180.0 L970,180.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M970.0,180.0 L961.0,184.1 L961.0,175.9 Z" fill="#9a9aa0"/>
+<path d="M1230,180.0 L1270,180.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1270.0,180.0 L1261.0,184.1 L1261.0,175.9 Z" fill="#9a9aa0"/>
+<path d="M330,630.0 L370,630.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M370.0,630.0 L361.0,634.0 L361.0,626.0 Z" fill="#9a9aa0"/>
+<path d="M630,630.0 L670,630.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M670.0,630.0 L661.0,634.0 L661.0,626.0 Z" fill="#9a9aa0"/>
+<path d="M930,630.0 L970,630.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M970.0,630.0 L961.0,634.0 L961.0,626.0 Z" fill="#9a9aa0"/>
+<path d="M1230,630.0 L1270,630.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1270.0,630.0 L1261.0,634.0 L1261.0,626.0 Z" fill="#9a9aa0"/>
+<path d="M1100.0,225 L1100.0,372" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1100.0,372.0 L1096.0,363.0 L1104.0,363.0 Z" fill="#9a9aa0"/>
+<path d="M970,410.0 L214.0,410.0 Q200.0,410.0 200.0,424.0 L200.0,585" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M200.0,585.0 L195.9,576.0 L204.1,576.0 Z" fill="#9a9aa0"/>
+<rect x="1080.326171875" y="288.5" width="39.34765625" height="20" fill="#1e1e1e"/>
+<text x="1100.0" y="303.0" font-size="12" text-anchor="middle" fill="#dcdcdf">waits</text>
+<rect x="553.974609375" y="400.0" width="62.05078125" height="20" fill="#1f2b24"/>
+<text x="585.0" y="414.5" font-size="12" text-anchor="middle" fill="#dcdcdf">approved</text>
+</svg>

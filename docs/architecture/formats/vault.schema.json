@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "whimsey.vault/1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "vault_id", "created_ms", "generation", "key", "check"],
+  "properties": {
+    "schema": { "const": "whimsey.vault/1" },
+    "vault_id": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+    "created_ms": { "type": "integer" },
+    "generation": { "type": "integer", "minimum": 1 },
+    "check": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "key": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source"],
+      "properties": {
+        "source": { "enum": ["passphrase", "shamir", "keyfile"] },
+        "salt": { "type": "string" },
+        "iterations": { "type": "integer", "minimum": 210000, "maximum": 10000000 },
+        "set": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+        "threshold": { "type": "integer", "minimum": 2, "maximum": 255 },
+        "shares": { "type": "integer", "minimum": 2, "maximum": 255 }
+      }
+    }
+  }
+}

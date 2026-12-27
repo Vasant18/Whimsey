@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Small state files",
+  "$defs": {
+    "taint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "agents"],
+      "properties": {
+        "schema": { "const": "whimsey.taint/1" },
+        "agents": { "type": "object", "additionalProperties": { "type": "integer" }, "description": "agent name to tainted_until_ms" }
+      }
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "day", "external_writes"],
+      "properties": {
+        "schema": { "const": "whimsey.limits/1" },
+        "day": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "UTC" },
+        "external_writes": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } }
+      }
+    }
+  }
+}

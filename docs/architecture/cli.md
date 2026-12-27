@@ -1,0 +1,92 @@
+# CLI
+
+One binary. `--config FILE` (or `WHIMSEY_CONFIG`) names `whimsey.toml`;
+the default is `/etc/whimsey/whimsey.toml`. Commands that list take `--json`.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | done |
+| 1 | the operation failed |
+| 2 | wrong use, or a configuration or file that is refused |
+| 3 | verification failed: the chain, a checkpoint, a self-test |
+| 4 | the server is not reachable, or the vault is sealed |
+| 5 | refused by policy, a bound or a limit |
+| 6 | held for approval; the call ID is printed |
+
+## Errors
+
+One line on stderr: `whimsey: <what failed>: <why> (<code>)`, using the codes in
+[api.md](api.md). All output passes one sanitiser that escapes control and
+bidirectional characters. No command prints a secret.
+
+## Commands
+
+"Server" means the command talks to the running server over the admin socket;
+the others work on files.
+
+| Command | Needs | Does | Fails with |
+|---|---|---|---|
+| `init --key passphrase\|shamir\|keyfile [--shares N --threshold K] [--key-file F]` | | makes the data directory, the KEK and the checkpoint key; prints the public checkpoint key and, for shamir, the shares once | 2 if the directory is not empty |
+| `serve` | | runs the broker | 2 on bad configuration or a connection that does not load |
+| `status [--json]` | server | sealed or not, connections, AgentShield, held and unresolved calls | 4 |
+| `unseal [--share]` | server | reads the passphrase or one share from the terminal or stdin | 1 wrong key, 4 |
+| `seal` | server | drops the keys | 4 |
+| `cred add NAME --kind K --origin URL… [--allow-private CIDR] [--file F]` | server | reads the secret from stdin or a file, never from an argument; for `oauth-refresh` runs the sign-in | 2 name taken, 4 |
+| `cred list` | | names, kinds, versions, origins, dates, fingerprints | 2 |
+| `cred rotate NAME [--file F]` / `--confirm` | server | adds a version; confirm erases the old one | 1, 4 |
+| `cred remove NAME` | server | erases an entry no connection uses | 1 in use |
+| `revoke --connection NAME` / `--all` | server | revokes at the provider, then erases | 1 provider not reached (entry still erased) |
+| `connector enable CONNECTOR --connection NAME --file F` | server | checks the file and installs it | 2 refused |
+| `connector disable NAME` | server | removes it | 1 |
+| `connector tools NAME` | | tools, risk, permissions, arguments | 2 |
+| `reload` | server | reads connection files again; all or none | 2 |
+| `policy print` | | the shipped AgentShield policy | |
+| `policy check FILE` | | the floor rule is there, anonymous is deny, no permission names an unknown tool, no irreversible tool is allowed outright | 3 findings |
+| `calls [--pending\|--unresolved]` | server | held calls, never their content | 4 |
+| `calls resolve ID --sent\|--not-sent` | server | closes an unknown outcome after checking at the provider | 1 |
+| `taint list`, `taint clear AGENT` | server | session taint | 4 |
+| `log verify [--key FILE] [--decisions FILE]` | | hashes, links, checkpoint signatures; matches calls to AgentShield decisions | 3 |
+| `log show [--since T] [--call ID]`, `log export` | | records | 2 |
+| `log rotate-key` | server | new checkpoint key | 4 |
+| `vault export --agent-token-file F -out FILE [--resume ID]` | server | sealed export after approval | 6 held, 5 denied |
+| `vault import FILE -key KEYFILE` | | into a new, empty, initialised vault | 1 wrong key |
+| `vault rekey --key passphrase\|shamir\|keyfile` | server | new KEK | 1, 4 |
+| `selftest` | | runs against built-in fakes, no account needed | 3 |
+| `selftest --live --connection NAME [--write]` | server | read tools; with `--write`, one write and its undo | 3, 6 |
+| `--version` | | `whimsey v0.1.0 (commit, date)` | |
+
+There is no `approve` command: use `veilctl approve`. There is no command that
+reads a secret back.
+
+`log verify` without `--key` checks signatures against the keys in the data
+directory and says that this proves nothing against someone who can write there.
+
+## Configuration example
+
+```toml
+schema = "whimsey.config/1"
+data_dir = "/var/lib/whimsey"
+connections_dir = "/etc/whimsey/connections"
+listen = "127.0.0.1:18100"
+
+[agentshield]
+url = "https://shield.acme.example:8790"
+plane = "whimsey"
+plane_token_file = "/run/credentials/whimsey.service/plane-token"
+issuer_keys = ["sha256:…"]
+
+[taint]
+window = "1h"
+
+[limits]
+external_writes_per_day = 20
+```
+
+## The other binaries
+
+| Command | Does | Exit |
+|---|---|---|
+| `fakesaas --listen-base ADDR [--only github]` | fake providers with a request ledger | 0, 2 |
+| `whimsey-attack [--scenario NAME] [--json]` | the attack suite | 0 all refused, 3 any got through, 2 could not run |

@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1552" height="1070" viewBox="4 26 1552 1070" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+<rect x="4" y="26" width="1552" height="1070" fill="#1e1e1e"/>
+<rect x="40" y="90" width="1040" height="120" rx="2" fill="#252526" stroke="#7a7a80" stroke-width="1.6"/>
+<rect x="40" y="76" width="50.78515625" height="28" fill="#8a8a90"/>
+<text x="51" y="95" font-size="14" font-weight="600" fill="#1e1e1e">cmd</text>
+<rect x="40" y="260" width="1040" height="120" rx="2" fill="#1f262e" stroke="#3d8bd6" stroke-width="1.6"/>
+<rect x="40" y="246" width="54.671875" height="28" fill="#4da3f0"/>
+<text x="51" y="265" font-size="14" font-weight="600" fill="#10202e">edge</text>
+<rect x="40" y="430" width="1040" height="120" rx="2" fill="#2b2620" stroke="#e8761a" stroke-width="1.6"/>
+<rect x="40" y="416" width="49.9921875" height="28" fill="#ff8a1f"/>
+<text x="51" y="435" font-size="14" font-weight="600" fill="#1e1e1e">flow</text>
+<rect x="40" y="600" width="470" height="120" rx="2" fill="#2f2224" stroke="#e5484d" stroke-width="1.6"/>
+<rect x="40" y="586" width="107.58203125" height="28" fill="#e5484d"/>
+<text x="51" y="605" font-size="14" font-weight="600" fill="#fff1f1">net: may dial</text>
+<rect x="610" y="600" width="470" height="120" rx="2" fill="#1d2929" stroke="#22a6a6" stroke-width="1.6"/>
+<rect x="610" y="586" width="127.828125" height="28" fill="#2bb8b8"/>
+<text x="621" y="605" font-size="14" font-weight="600" fill="#0d2020">state: may write</text>
+<rect x="40" y="770" width="1040" height="120" rx="2" fill="#1f2b24" stroke="#35b25c" stroke-width="1.6"/>
+<rect x="40" y="756" width="90.4609375" height="28" fill="#3fbf66"/>
+<text x="51" y="775" font-size="14" font-weight="600" fill="#102016">core: pure</text>
+<rect x="40" y="940" width="1040" height="120" rx="2" fill="#252526" stroke="#7a7a80" stroke-width="1.6"/>
+<rect x="40" y="926" width="53.90625" height="28" fill="#8a8a90"/>
+<text x="51" y="945" font-size="14" font-weight="600" fill="#1e1e1e">base</text>
+<text x="1134" y="78" font-size="14" fill="#a3a3aa">Rules, enforced by a test</text>
+<rect x="1130" y="90" width="390" height="271" fill="#181818" stroke="#4a4a4e" stroke-width="1.2"/>
+<rect x="1140" y="102" width="370" height="31" rx="5" fill="#1f1f20" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1152" y="122" font-size="13" fill="#ececec">Imports point one way down</text>
+<rect x="1140" y="139" width="370" height="31" rx="5" fill="#1f1f20" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1152" y="159" font-size="13" fill="#ececec">Only mint and egress reach across, to the vault</text>
+<rect x="1140" y="176" width="370" height="31" rx="5" fill="#1f1f20" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1152" y="196" font-size="13" fill="#ececec">Core imports no network, file or process package</text>
+<rect x="1140" y="213" width="370" height="31" rx="5" fill="#1f1f20" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1152" y="233" font-size="13" fill="#ececec">Only vault, mint and egress can name a secret</text>
+<rect x="1140" y="250" width="370" height="31" rx="5" fill="#1f1f20" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1152" y="270" font-size="13" fill="#ececec">Only egress and shield dial out</text>
+<rect x="1140" y="287" width="370" height="31" rx="5" fill="#1f1f20" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1152" y="307" font-size="13" fill="#ececec">Nothing runs a process</text>
+<rect x="1140" y="324" width="370" height="31" rx="5" fill="#1f1f20" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1152" y="344" font-size="13" fill="#ececec">Dependencies are the listed few</text>
+<rect x="60.0" y="126" width="320.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="74.0" y="154.0" font-size="15" font-weight="600" fill="#ececec">whimsey</text>
+<text x="74.0" y="178.0" font-size="12" fill="#a3a3aa">flags and CLI</text>
+<rect x="400.0" y="126" width="320.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="414.0" y="154.0" font-size="15" font-weight="600" fill="#ececec">fakesaas</text>
+<text x="414.0" y="178.0" font-size="12" fill="#a3a3aa">fake providers</text>
+<rect x="740.0" y="126" width="320.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="754.0" y="154.0" font-size="15" font-weight="600" fill="#ececec">whimsey-attack</text>
+<text x="754.0" y="178.0" font-size="12" fill="#a3a3aa">attack suite</text>
+<rect x="60.0" y="296" width="320.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="74.0" y="324.0" font-size="15" font-weight="600" fill="#ececec">server</text>
+<text x="74.0" y="348.0" font-size="12" fill="#a3a3aa">HTTP API, MCP</text>
+<rect x="400.0" y="296" width="320.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="414.0" y="324.0" font-size="15" font-weight="600" fill="#ececec">admin</text>
+<text x="414.0" y="348.0" font-size="12" fill="#a3a3aa">unix socket</text>
+<rect x="740.0" y="296" width="320.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="754.0" y="324.0" font-size="15" font-weight="600" fill="#ececec">config</text>
+<text x="754.0" y="348.0" font-size="12" fill="#a3a3aa">files</text>
+<rect x="60.0" y="466" width="1000.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="74.0" y="494.0" font-size="15" font-weight="600" fill="#ececec">broker</text>
+<text x="74.0" y="518.0" font-size="12" fill="#a3a3aa">pipeline, held calls, taint, limits</text>
+<rect x="60.0" y="636" width="130.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="74.0" y="664.0" font-size="15" font-weight="600" fill="#ececec">egress</text>
+<text x="74.0" y="688.0" font-size="12" fill="#a3a3aa">dialer</text>
+<rect x="210.0" y="636" width="130.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="224.0" y="664.0" font-size="15" font-weight="600" fill="#ececec">mint</text>
+<text x="224.0" y="688.0" font-size="12" fill="#a3a3aa">tokens</text>
+<rect x="360.0" y="636" width="130.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="374.0" y="664.0" font-size="15" font-weight="600" fill="#ececec">shield</text>
+<text x="374.0" y="688.0" font-size="12" fill="#a3a3aa">client</text>
+<rect x="630.0" y="636" width="92.5" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="644.0" y="664.0" font-size="15" font-weight="600" fill="#ececec">vault</text>
+<text x="644.0" y="688.0" font-size="12" fill="#a3a3aa">secrets</text>
+<rect x="742.5" y="636" width="92.5" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="756.5" y="664.0" font-size="15" font-weight="600" fill="#ececec">chain</text>
+<text x="756.5" y="688.0" font-size="12" fill="#a3a3aa">records</text>
+<rect x="855.0" y="636" width="92.5" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="869.0" y="664.0" font-size="15" font-weight="600" fill="#ececec">held</text>
+<text x="869.0" y="688.0" font-size="12" fill="#a3a3aa">calls</text>
+<rect x="967.5" y="636" width="92.5" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="981.5" y="664.0" font-size="15" font-weight="600" fill="#ececec">statefs</text>
+<text x="981.5" y="688.0" font-size="12" fill="#a3a3aa">files</text>
+<rect x="60.0" y="806" width="184.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="74.0" y="834.0" font-size="15" font-weight="600" fill="#ececec">connector</text>
+<text x="74.0" y="858.0" font-size="12" fill="#a3a3aa">types</text>
+<rect x="264.0" y="806" width="184.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="278.0" y="834.0" font-size="15" font-weight="600" fill="#ececec">github ...</text>
+<text x="278.0" y="858.0" font-size="12" fill="#a3a3aa">providers</text>
+<rect x="468.0" y="806" width="184.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="482.0" y="834.0" font-size="15" font-weight="600" fill="#ececec">respond</text>
+<text x="482.0" y="858.0" font-size="12" fill="#a3a3aa">filter</text>
+<rect x="672.0" y="806" width="184.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="686.0" y="834.0" font-size="15" font-weight="600" fill="#ececec">token</text>
+<text x="686.0" y="858.0" font-size="12" fill="#a3a3aa">verify</text>
+<rect x="876.0" y="806" width="184.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="890.0" y="834.0" font-size="15" font-weight="600" fill="#ececec">schema</text>
+<text x="890.0" y="858.0" font-size="12" fill="#a3a3aa">arguments</text>
+<rect x="60.0" y="976" width="235.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="74.0" y="1004.0" font-size="15" font-weight="600" fill="#ececec">model</text>
+<text x="74.0" y="1028.0" font-size="12" fill="#a3a3aa">types</text>
+<rect x="315.0" y="976" width="235.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="329.0" y="1004.0" font-size="15" font-weight="600" fill="#ececec">strictjson</text>
+<text x="329.0" y="1028.0" font-size="12" fill="#a3a3aa">canonical</text>
+<rect x="570.0" y="976" width="235.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="584.0" y="1004.0" font-size="15" font-weight="600" fill="#ececec">safeout</text>
+<text x="584.0" y="1028.0" font-size="12" fill="#a3a3aa">sanitise</text>
+<rect x="825.0" y="976" width="235.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="839.0" y="1004.0" font-size="15" font-weight="600" fill="#ececec">clock</text>
+<text x="839.0" y="1028.0" font-size="12" fill="#a3a3aa">time</text>
+<path d="M560,210 L560,260" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M560.0,260.0 L556.0,251.0 L564.0,251.0 Z" fill="#9a9aa0"/>
+<path d="M560,380 L560,430" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M560.0,430.0 L556.0,421.0 L564.0,421.0 Z" fill="#9a9aa0"/>
+<path d="M275,550 L275,600" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M275.0,600.0 L270.9,591.0 L279.1,591.0 Z" fill="#9a9aa0"/>
+<path d="M845,550 L845,600" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M845.0,600.0 L841.0,591.0 L849.0,591.0 Z" fill="#9a9aa0"/>
+<path d="M275,720 L275,770" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M275.0,770.0 L270.9,761.0 L279.1,761.0 Z" fill="#9a9aa0"/>
+<path d="M845,720 L845,770" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M845.0,770.0 L841.0,761.0 L849.0,761.0 Z" fill="#9a9aa0"/>
+<path d="M560,890 L560,940" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M560.0,940.0 L556.0,931.0 L564.0,931.0 Z" fill="#9a9aa0"/>
+<path d="M510,670 L610,670" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M610.0,670.0 L601.0,674.0 L601.0,666.0 Z" fill="#9a9aa0"/>
+</svg>

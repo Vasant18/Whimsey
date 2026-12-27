@@ -1,0 +1,277 @@
+# Decisions
+
+Each entry says what was chosen, what else was considered, and why. A change to
+one of these needs an edit here before the code changes.
+
+Facts about AgentShield below were read from the VEIL repository at tag
+`controlplane/v0.1.0`: its `docs/agentshield.md` and the `controlplane/`
+source.
+
+## Language and packaging
+
+**Chosen:** Go 1.27, `CGO_ENABLED=0`, one static binary `whimsey`, module
+`github.com/Vasant18/whimsey`. One process serves one tenant.
+
+**Alternatives:** Rust, like the VEIL data plane; Python; a multi-tenant
+service.
+
+**Why:** the standard library has AES-GCM, PBKDF2, HPKE, RSA, Ed25519, TLS and
+an HTTP server. AgentShield, ARK and KRYPT are Go. One tenant per process means
+no code path can read another customer's vault.
+
+## Dependencies
+
+**Chosen:** the standard library, plus two modules:
+
+| Module | Used by | Never used by |
+|---|---|---|
+| `github.com/pelletier/go-toml/v2` | loading operator-written files | anything that reads an agent or a provider |
+| `github.com/Vasant18/krypt` v0.1.1 (`kem`, `stream`, `keyfile`) | `vault export` and `vault import` | the request path |
+
+`krypt` itself has no dependencies.
+
+**Alternatives:** an MCP SDK; a CEL library; a SQLite driver; writing a TOML
+reader; a second hybrid-encryption implementation.
+
+**Why:** the process holds every credential, so each dependency is part of the
+crown jewel. The MCP subset needed is small. The policy engine is AgentShield's.
+A config reader and the KRYPT format are not worth writing twice.
+
+## State is plain files
+
+**Chosen:** the vault is one sealed file per entry, the chain is append-only
+JSON Lines, held calls are one sealed file each, taint and daily counters are
+small JSON files. Writes are temp file, `fsync`, rename, directory `fsync`. A
+lock file (`flock`) allows one process per data directory.
+
+**Alternatives:** SQLite through `modernc.org/sqlite`, as AgentShield does.
+
+**Why:** the data is small (a company of 500 has tens of credentials and
+thousands of calls a day), there is one writer, and the driver would put a large
+translated C library into the process that holds the secrets.
+
+## Operator files are TOML, OpenAPI is JSON
+
+**Chosen:** configuration and connections are TOML with unknown keys refused.
+The generic connector reads OpenAPI 3 documents in JSON only.
+
+**Alternatives:** JSON everywhere; YAML OpenAPI.
+
+**Why:** people edit configuration by hand, and AgentShield policy is already
+TOML. A YAML reader is another dependency and another source of surprises; the
+operator converts a YAML document once.
+
+## The effect is the call
+
+**Chosen:** a tool turns validated arguments into an **effect**: a complete,
+normalised description of what will happen. Whimsey sends AgentShield
+`{"ctx": …, "effect": …}` as the call's arguments, and builds the provider
+request from the effect alone. Request builders take no other input.
+
+**Alternatives:** send `{"args", "effect", "ctx"}` as DESIGN.md first said; send
+the raw arguments and render separately for display.
+
+**Why:** with one tree, anything that reaches the provider was in what the
+approver saw, and the approval hash covers exactly that. Sending the arguments
+as well would repeat long bodies and halve what fits in AgentShield's 32 KiB
+approval view.
+
+**Consequence:** rules are written against `call.args.effect.*` and
+`call.args.ctx.*`. AgentShield's rules see `agent`, `call`, `token`, `risk` and
+`now`, and `call` has only `plane`, `server`, `tool` and `args`.
+
+## AgentShield over HTTP, with a plane token only
+
+**Chosen:** Whimsey is a data plane. It uses `POST /v1/plane/authorize`,
+`GET /v1/plane/approvals/{id}` and `GET /v1/agent/keys`. It holds one plane
+token and never an admin or approver token. There is no `whimsey approve`:
+people approve with `veilctl approve`. Each tenant runs its own control plane.
+
+**Alternatives:** import the control plane as a library; a `whimsey approve`
+command that holds an approver token.
+
+**Why:** a broker that can approve its own calls makes approvals worthless.
+AgentShield has one policy and one approver list per process and no tenant
+field, so tenants need separate processes.
+
+A test-only sibling module, `contracttest/`, imports
+`github.com/Vasant18/veil/controlplane` at a tagged version and runs a real
+control plane, so the two cannot drift unseen. The main module never imports it.
+
+## Canonical form matches AgentShield
+
+**Chosen:** the canonical bytes of a tree are what Go's `encoding/json` writes
+for it after decoding with numbers kept as written. Effects use integers only,
+written in plain decimal. The effect hash is SHA-256 of those bytes, which is
+the `args_sha256` in AgentShield's decision log and approval.
+
+**Alternatives:** RFC 8785; a Whimsey-only form.
+
+**Why:** equal hashes on both sides let an auditor join the two logs. The
+contract test fails if they ever differ.
+
+## Tokens are checked twice, and more strictly
+
+**Chosen:** Whimsey verifies each token itself against issuer keys pinned by
+SHA-256 fingerprint, and AgentShield checks it again on every decision. Whimsey
+refuses a token whose `aud` does not contain its plane name, and a request with
+no token, whatever AgentShield's `anonymous` setting says.
+
+**Alternatives:** trust AgentShield's check alone; accept a token with no `aud`,
+as AgentShield does.
+
+**Why:** the local check keeps an unauthenticated caller away from everything,
+including the tool list. AgentShield's check is the one that knows about
+revocation and disabled agents.
+
+## Fail closed, with no switch
+
+**Chosen:** no allow cache and no `fail = "open"`. If AgentShield cannot be
+asked, the chain cannot be written or the vault is sealed, the call is refused.
+
+**Alternatives:** the `cache_allow` and `fail` settings the VEIL data plane
+offers.
+
+**Why:** a broker's call moves real data. An unlogged send is worse than a
+failed one.
+
+## The floor requires a spent approval
+
+**Chosen:** Whimsey puts `ctx.floor = "ask"` in the tree when a person must
+decide. It then executes only if AgentShield answers `allow` with step
+`approved`. The shipped policy has an ask rule on `ctx.floor`. If a policy
+allows such a call outright, Whimsey refuses it with `floor_not_met`.
+
+A person must decide when the tool is irreversible, or when it is a write to
+somewhere external. An operator can lift this for a named irreversible tool with
+`unattended = ["tool"]` in the connection file.
+
+**Alternatives:** change AgentShield so a data plane can demand an ask; put the
+override in the AgentShield policy.
+
+**Why:** AgentShield creates an approval only when its own policy says ask, and
+a data plane can only read the answer. Refusing is stricter than the policy, so
+it is within what Whimsey may do. It needs no change to AgentShield.
+
+## Held calls wait on disk and run on resume
+
+**Chosen:** a call that needs a person is stored sealed and answered with a call
+ID. Waiting only reports. The agent runs it with `POST /v1/calls/{id}/resume`
+or the MCP tool `whimsey.resume`. A held call runs at most once. It is dropped
+when the approval expires, and refused as stale if the connection's version
+changed.
+
+**Alternatives:** run automatically once approved; hold the HTTP request open;
+have the agent send the arguments again.
+
+**Why:** the stored tree cannot differ from the approved one. Nothing runs
+without an agent that still holds a valid token at that moment, so revoking the
+agent stops an approved call.
+
+## Taint belongs to the agent, with a window
+
+**Chosen:** after Whimsey returns untrusted content to an agent, that agent name
+is tainted until `taint.window` (default 1 hour, minimum 15 minutes) after the
+last such response. It survives restarts and new tokens. An operator can clear
+it, which is logged.
+
+**Alternatives:** per token ID, as DESIGN.md first said; per MCP session;
+forever.
+
+**Why:** a new token would drop token taint, and an agent can get one whenever
+it likes. AgentShield tokens carry no session claim. Forever makes every agent
+permanently tainted on its first read.
+
+**Limit:** an agent that keeps injected text in memory longer than the window,
+or reads untrusted text outside Whimsey, is not marked.
+
+## The destination is sealed with the credential
+
+**Chosen:** each vault entry records the origins it may be sent to, chosen when
+the credential is added, and they are part of the entry's authenticated data.
+The egress layer attaches a credential only to a request for one of them.
+
+**Alternatives:** take the base URL from the connection file alone.
+
+**Why:** editing a configuration file must not be enough to send a stored secret
+to another host.
+
+## Connectors are pure
+
+**Chosen:** connector packages cannot import the network, file system, vault or
+AgentShield packages. They validate, render, build a request value and filter a
+response value. An import test enforces it.
+
+**Why:** the code that grows with every new provider never holds a secret.
+
+## Outbound text is plain
+
+**Chosen:** email is `text/plain` with no attachments. Slack text is sent with
+`&`, `<` and `>` escaped, no blocks and no link previews. GitHub bodies refuse
+HTML tags and comments and Markdown images. All outbound text refuses control,
+bidirectional and zero-width characters.
+
+**Alternatives:** HTML mail; attachments approved by hash.
+
+**Why:** the approver reads text. Anything that renders differently from what
+was read breaks "what is approved is what runs". Attachments can return when the
+approval view can show them.
+
+## A chain of its own
+
+**Chosen:** Whimsey keeps a hash chain in AgentShield's format with signed
+checkpoints. `whimsey log verify --decisions FILE` matches each executed call to
+an AgentShield decision by agent, token ID and effect hash, from a file the
+operator fetched with their own admin token. Anchoring checkpoints outside the
+host is left for a later release.
+
+**Alternatives:** store the decision's sequence number and hash in each record.
+
+**Why:** the authorize answer does not carry them. The decision log stores the
+same effect hash and token ID, which is enough to join on.
+
+## Connecting a Google account from the command line
+
+**Chosen:** `whimsey cred add` runs the installed-app OAuth flow with PKCE and a
+single-use `state` on a loopback port, then passes the code to the server over
+the admin socket. On a headless host the operator pastes the redirected URL.
+
+**Alternatives:** a web connect page.
+
+**Why:** there is no new listener to protect, and the command never sees the
+refresh token.
+
+## Risk and external
+
+**Chosen:** each tool is `read`, `write` or `irreversible`. A write is
+`external` unless the connection marks its target internal: email recipients
+in `internal_domains`, listed internal channels, listed private repositories,
+listed REST operations.
+
+**Why:** unknown targets count as external, so forgetting a setting asks a
+person instead of sending silently.
+
+## The scanner knows fingerprints, not plaintext
+
+**Chosen:** when the vault is unsealed Whimsey keeps, for every static secret,
+its length, a keyed rolling hash and a SHA-256, for the plain, base64 and
+percent-encoded forms. Responses and outbound effects are searched with these.
+The secrets used by the current call are searched exactly.
+
+**Alternatives:** keep every secret decrypted; search only for known shapes.
+
+**Why:** a secret from any connection is found without holding all of them in
+memory.
+
+## What changed from DESIGN.md
+
+| Design said | Architecture says |
+|---|---|
+| send `{"args", "effect", "ctx"}`; rules use `call.effect` | send `{"ctx", "effect"}`; rules use `call.args.effect` |
+| the floor is a minimum decision; the override is a policy flag | a spent approval is required; the override is in the connection file |
+| taint lasts as long as the token | taint belongs to the agent for a window |
+| `whimsey approve` wraps `veilctl` | approvals are given with `veilctl` only |
+| the call record carries the decision's sequence and hash | the two logs are joined on effect hash and token ID |
+| a web connect page | a command-line OAuth flow |
+| attachments by hash | no attachments in v0.1 |
+| checkpoints anchored in the VEIL control plane | anchoring comes after v0.1 |

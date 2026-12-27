@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "whimsey.export/1 header",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "vault_id", "created_ms", "recipient_key_id", "entries", "chain_head"],
+  "properties": {
+    "schema": { "const": "whimsey.export/1" },
+    "vault_id": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+    "created_ms": { "type": "integer" },
+    "recipient_key_id": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+    "entries": { "type": "integer", "minimum": 0 },
+    "chain_head": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  },
+  "$defs": {
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entries"],
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "kind", "version", "origins", "allow_private", "secret"],
+            "properties": {
+              "name": { "type": "string" },
+              "kind": { "enum": ["api-key", "app-key", "oauth-refresh", "oauth-client"] },
+              "version": { "type": "integer" },
+              "origins": { "type": "array", "items": { "type": "string" } },
+              "allow_private": { "type": "array", "items": { "type": "string" } },
+              "secret": { "type": "object" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

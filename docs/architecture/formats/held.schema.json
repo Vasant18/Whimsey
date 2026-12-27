@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "whimsey.held/1",
+  "description": "A held call. The sealed payload is the canonical tree. The plain fields except state and reason are part of the additional data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "agent", "connection", "tool", "approval", "effect_sha256", "created_ms", "expires_ms", "state", "key", "payload"],
+  "properties": {
+    "schema": { "const": "whimsey.held/1" },
+    "id": { "type": "string", "pattern": "^call_[0-9a-f]{32}$" },
+    "agent": { "type": "string", "maxLength": 128 },
+    "connection": { "type": "string" },
+    "tool": { "type": "string" },
+    "approval": { "type": "string", "maxLength": 128 },
+    "effect_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "created_ms": { "type": "integer" },
+    "expires_ms": { "type": "integer" },
+    "state": { "enum": ["pending", "executing", "done", "failed", "outcome_unknown", "cancelled"] },
+    "reason": { "type": "string", "maxLength": 64 },
+    "key": { "$ref": "#/$defs/sealed" },
+    "payload": { "$ref": "#/$defs/sealed" }
+  },
+  "$defs": {
+    "sealed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nonce", "ciphertext"],
+      "properties": { "nonce": { "type": "string" }, "ciphertext": { "type": "string", "maxLength": 1500000 } }
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "whimsey.record/1",
+  "description": "One line of the chain. body is JSON text; its fields by kind are listed in formats.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["seq", "prev", "time_ms", "kind", "body", "hash"],
+  "properties": {
+    "seq": { "type": "integer", "minimum": 1 },
+    "prev": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "time_ms": { "type": "integer" },
+    "kind": {
+      "enum": [
+        "call.intent", "call.result", "call.refused", "call.held", "call.cancelled", "call.resolved", "refused.summary",
+        "cred.add", "cred.rotate", "cred.confirm", "cred.revoke", "cred.refresh.start", "cred.refresh.done",
+        "vault.init", "vault.unseal", "vault.seal", "vault.rekey", "vault.export",
+        "connector.enable", "connector.disable", "taint.clear", "leak.response", "leak.effect", "log.key"
+      ]
+    },
+    "body": { "type": "string", "maxLength": 131072 },
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  }
+}

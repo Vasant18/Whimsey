@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1592" height="506" viewBox="4 40 1592 506" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+<rect x="4" y="40" width="1592" height="506" fill="#1e1e1e"/>
+<rect x="40" y="90" width="1200" height="170" rx="2" fill="#1f262e" stroke="#3d8bd6" stroke-width="1.6"/>
+<rect x="40" y="76" width="294.28125" height="28" fill="#4da3f0"/>
+<text x="51" y="95" font-size="14" font-weight="600" fill="#10202e">Hostile input, no provider secret in reach</text>
+<rect x="40" y="340" width="1200" height="170" rx="2" fill="#2f2224" stroke="#e5484d" stroke-width="1.6"/>
+<rect x="40" y="326" width="282.625" height="28" fill="#e5484d"/>
+<text x="51" y="345" font-size="14" font-weight="600" fill="#fff1f1">Provider side: the answer is hostile too</text>
+<rect x="70" y="135" width="190" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="84" y="163.0" font-size="15" font-weight="600" fill="#ececec">Authenticate</text>
+<text x="84" y="187.0" font-size="12" fill="#a3a3aa">pinned issuer key,</text>
+<text x="84" y="203.0" font-size="12" fill="#a3a3aa">audience, expiry</text>
+<rect x="306" y="135" width="190" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="320" y="163.0" font-size="15" font-weight="600" fill="#ececec">Parse</text>
+<text x="320" y="187.0" font-size="12" fill="#a3a3aa">strict JSON and</text>
+<text x="320" y="203.0" font-size="12" fill="#a3a3aa">argument schema</text>
+<rect x="542" y="135" width="190" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="556" y="163.0" font-size="15" font-weight="600" fill="#ececec">Bound and render</text>
+<text x="556" y="187.0" font-size="12" fill="#a3a3aa">connection bounds,</text>
+<text x="556" y="203.0" font-size="12" fill="#a3a3aa">the full effect</text>
+<rect x="778" y="135" width="190" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="792" y="163.0" font-size="15" font-weight="600" fill="#ececec">Decide</text>
+<text x="792" y="187.0" font-size="12" fill="#a3a3aa">AgentShield says</text>
+<text x="792" y="203.0" font-size="12" fill="#a3a3aa">allow, ask or deny</text>
+<rect x="1014" y="135" width="190" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1028" y="163.0" font-size="15" font-weight="600" fill="#ececec">Record intent</text>
+<text x="1028" y="187.0" font-size="12" fill="#a3a3aa">on the chain,</text>
+<text x="1028" y="203.0" font-size="12" fill="#a3a3aa">synced to disk</text>
+<rect x="1014" y="385" width="190" height="90" rx="7" fill="#331f21" stroke="#e5484d" stroke-width="2"/>
+<text x="1028" y="413.0" font-size="15" font-weight="600" fill="#ececec">Mint and send</text>
+<text x="1028" y="437.0" font-size="12" fill="#a3a3aa">the only use of</text>
+<text x="1028" y="453.0" font-size="12" fill="#a3a3aa">a secret</text>
+<rect x="778" y="385" width="190" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="792" y="413.0" font-size="15" font-weight="600" fill="#ececec">Read the answer</text>
+<text x="792" y="437.0" font-size="12" fill="#a3a3aa">size and time</text>
+<text x="792" y="453.0" font-size="12" fill="#a3a3aa">limits</text>
+<rect x="542" y="385" width="190" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="556" y="413.0" font-size="15" font-weight="600" fill="#ececec">Filter</text>
+<text x="556" y="437.0" font-size="12" fill="#a3a3aa">listed fields, secret</text>
+<text x="556" y="453.0" font-size="12" fill="#a3a3aa">scan, markers</text>
+<rect x="306" y="385" width="190" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="320" y="413.0" font-size="15" font-weight="600" fill="#ececec">Record result</text>
+<text x="320" y="437.0" font-size="12" fill="#a3a3aa">chain, and taint</text>
+<text x="320" y="453.0" font-size="12" fill="#a3a3aa">for the agent</text>
+<rect x="70" y="385" width="190" height="90" rx="7" fill="#1b2c21" stroke="#35b25c" stroke-width="2"/>
+<text x="84" y="413.0" font-size="15" font-weight="600" fill="#ececec">Return</text>
+<text x="84" y="437.0" font-size="12" fill="#a3a3aa">result to the</text>
+<text x="84" y="453.0" font-size="12" fill="#a3a3aa">agent</text>
+<rect x="1280" y="135" width="280" height="147" rx="7" fill="#331f21" stroke="#e5484d" stroke-width="2"/>
+<text x="1294" y="163.0" font-size="15" font-weight="600" fill="#ececec">A refusal stops here</text>
+<text x="1294" y="187.0" font-size="12" fill="#a3a3aa">any doubt before the send</text>
+<text x="1294" y="203.0" font-size="12" fill="#a3a3aa">means nothing is sent:</text>
+<text x="1294" y="219.0" font-size="12" fill="#a3a3aa">no token, bad argument,</text>
+<text x="1294" y="235.0" font-size="12" fill="#a3a3aa">out of bounds, deny, ask,</text>
+<text x="1294" y="251.0" font-size="12" fill="#a3a3aa">control plane unreachable,</text>
+<text x="1294" y="267.0" font-size="12" fill="#a3a3aa">record not writable</text>
+<path d="M260,180.0 L306,180.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M306.0,180.0 L297.0,184.1 L297.0,175.9 Z" fill="#9a9aa0"/>
+<path d="M496,180.0 L542,180.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M542.0,180.0 L533.0,184.1 L533.0,175.9 Z" fill="#9a9aa0"/>
+<path d="M732,180.0 L778,180.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M778.0,180.0 L769.0,184.1 L769.0,175.9 Z" fill="#9a9aa0"/>
+<path d="M968,180.0 L1014,180.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1014.0,180.0 L1005.0,184.1 L1005.0,175.9 Z" fill="#9a9aa0"/>
+<path d="M1014,430.0 L968,430.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M968.0,430.0 L977.0,425.9 L977.0,434.1 Z" fill="#9a9aa0"/>
+<path d="M778,430.0 L732,430.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M732.0,430.0 L741.0,425.9 L741.0,434.1 Z" fill="#9a9aa0"/>
+<path d="M542,430.0 L496,430.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M496.0,430.0 L505.0,425.9 L505.0,434.1 Z" fill="#9a9aa0"/>
+<path d="M306,430.0 L260,430.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M260.0,430.0 L269.0,425.9 L269.0,434.1 Z" fill="#9a9aa0"/>
+<path d="M1109.0,225 L1109.0,385" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1109.0,385.0 L1105.0,376.0 L1113.0,376.0 Z" fill="#9a9aa0"/>
+<rect x="1082.646484375" y="295.0" width="52.70703125" height="20" fill="#1e1e1e"/>
+<text x="1109.0" y="309.5" font-size="12" text-anchor="middle" fill="#dcdcdf">allowed</text>
+</svg>

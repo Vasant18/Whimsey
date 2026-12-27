@@ -1,0 +1,249 @@
+# Connectors
+
+A **connector** is the code for one provider. A **connection** is one configured
+use of it. Connectors are pure: they validate, render an effect, build a request
+and filter a response (see [decisions.md](decisions.md)).
+
+Provider behaviour below comes from documentation, not from live accounts. Each
+connector is labelled `early` until a live run has passed.
+
+## What Whimsey must enforce
+
+| Provider | The provider can narrow | Whimsey must enforce itself |
+|---|---|---|
+| GitHub App | installation token for chosen repositories (up to 500) and chosen permissions, 1 hour | repository and organisation allowlists, text limits, which tools exist |
+| Slack bot | only the OAuth scopes granted at install, workspace-wide | channel allowlist, no direct messages, message size, rate, footer |
+| Google (one user) | only the OAuth scopes granted; none limits recipients, labels or queries | recipients, attendees, labels, query form, sizes, rate |
+| Generic REST | usually nothing | the operation allowlist, parameters, body, base URL |
+
+Where the provider cannot narrow, a stolen access token would be broader than
+the policy. Whimsey never hands one out, so the narrowing that matters is here.
+
+## Rules for every tool
+
+- Arguments are validated against a schema subset: types, `required`, `enum`,
+  string length, pattern, integer range, array length. Unknown keys are refused.
+  No floating point numbers.
+- No argument is a URL, a host, a header or a free path.
+- Outbound text refuses control characters other than newline and tab,
+  bidirectional controls and zero-width characters.
+- Path values are one segment each and percent-encoded by `egress`; `.`, `..`,
+  `/` and `%` are refused in them.
+- Responses are filtered to the listed fields. `untrusted` is true for every
+  tool that returns text someone else could have written.
+- Only the content types a tool lists are read. A result over its cap (256 KiB
+  unless the tool says less) is cut and marked `truncated`.
+- Besides stored and minted secrets, `respond` replaces text shaped like a
+  known token (GitHub, Slack, Google, AWS and Stripe prefixes, JWTs, private
+  key blocks) and counts it in `redactions`.
+- No tool follows a `next` link. A page is chosen by number or by a cursor value
+  taken from the response.
+
+## Connection file
+
+One file per connection, `connections/<name>.toml`. Names are
+`[a-z][a-z0-9-]{0,31}`; `whimsey` is reserved. Schema:
+[formats/connection.schema.json](formats/connection.schema.json).
+
+`connection_version` is the first 16 hex digits of SHA-256 over the file's
+parsed content and the connector's version.
+
+Every connection may set `base_url` (the default is the provider's own) and
+`ca_file`. The origin must be one the credential was added with, so changing the
+file alone sends nothing anywhere new.
+
+## GitHub (`github`)
+
+**Authentication:** a GitHub App owned by the customer. Whimsey signs a JWT with
+the App key (RS256, at most 10 minutes) and asks for an installation token with
+`repositories` set to the one repository of the call and `permissions` set to
+what the tool needs, never more than `permissions_max`. Tokens are cached in
+memory per (repository, permissions) until 5 minutes before expiry. Token text
+is treated as opaque: no length or prefix is assumed.
+
+**Host:** `https://api.github.com`, or an operator's own host.
+
+```toml
+schema = "whimsey.connection/1"
+connector = "github"
+credential = "github-app-key"
+mode = "shared"
+app_id = 123456
+installation_id = 7654321
+
+[bounds]
+repos = ["acme/support", "acme/docs"]
+permissions_max = { issues = "write", contents = "read", pull_requests = "write" }
+internal_repos = ["acme/support"]      # private repositories: writes are not external
+max_title = 256
+max_body = 16000
+footer = true                          # "Sent by agent <name> through Whimsey"
+```
+
+| Tool | Risk | Provider permission | Effect fields | Returns |
+|---|---|---|---|---|
+| `get_file` | read | contents:read | repo, path, ref | path, size, text (UTF-8 only) |
+| `list_issues` | read | issues:read | repo, state, page | number, title, state, author, updated |
+| `get_issue` | read | issues:read | repo, number | number, title, body, state, author, comments |
+| `create_issue` | write | issues:write | repo, title, body | number |
+| `comment_issue` | write | issues:write | repo, number, body | comment id |
+| `get_pull_request` | read | pull_requests:read | repo, number | title, body, state, head, base, author |
+| `create_pull_request` | write | pull_requests:write, contents:read | repo, title, body, head, base | number |
+
+There is no delete, merge, force-push, settings or workflow tool. Bodies refuse
+HTML tags, HTML comments and Markdown images.
+
+`get_file` takes a repository path: its segments are checked and encoded one by
+one.
+
+## Slack (`slack`)
+
+**Authentication:** a bot token stored as `api-key`.
+**Host:** `https://slack.com` (`/api/<method>`).
+Slack answers 200 with `ok: false` for errors; the connector maps `error` codes
+to Whimsey's codes and drops the text.
+
+```toml
+[bounds]
+channels = ["C0123456789", "C0987654321"]   # IDs, not names
+internal_channels = ["C0123456789"]         # others, including Slack Connect, are external
+direct_messages = false
+max_text = 4000
+footer = true
+```
+
+| Tool | Risk | Bot scope | Effect fields | Returns |
+|---|---|---|---|---|
+| `list_channels` | read | channels:read, groups:read | — | the allowed channels only: id, name, topic |
+| `read_history` | read | channels:history, groups:history | channel, limit, cursor | user, text, ts, thread_ts |
+| `read_thread` | read | channels:history, groups:history | channel, ts, cursor | user, text, ts |
+| `post_message` | write | chat:write | channel, text | ts |
+| `reply_thread` | write | chat:write | channel, thread_ts, text | ts |
+
+Text is sent with `&`, `<` and `>` escaped, so `<!channel>` and disguised links
+arrive as the characters the approver read. `link_names`, `unfurl_links` and
+`unfurl_media` are false; `blocks` and `attachments` are never sent. File
+upload and search are left out.
+
+## Google (`gmail`, `gcalendar`)
+
+**Authentication:** the OAuth refresh token of one user, from the customer's own
+internal Google Cloud app, stored as `oauth-refresh`. No domain-wide
+delegation: it would let the key read every mailbox.
+**Hosts:** `https://gmail.googleapis.com`, `https://www.googleapis.com` (Calendar)
+and `https://oauth2.googleapis.com` (token and revoke).
+**Scopes:** `gmail.readonly`, `gmail.compose`, `gmail.send`, `gmail.modify`
+(only if `modify_labels` is used), `calendar.events`.
+
+Both connectors are `mode = "user"` and need `user` and `agents`.
+
+```toml
+schema = "whimsey.connection/1"
+connector = "gmail"
+credential = "gmail-support"
+mode = "user"
+user = "support@acme.example"
+agents = ["support-agent"]
+
+[bounds]
+internal_domains = ["acme.example"]
+send_to_domains = ["acme.example", "customer.example"]   # required; "*" must be written out
+send_to_addresses = []
+max_recipients = 5
+labels = ["Support/*", "INBOX"]
+search_from_labels = ["Support/*"]
+max_subject = 200
+max_body = 16000
+footer = true
+```
+
+A Google connection with no recipient bound does not start.
+
+**Addresses.** An address is `local@domain` in ASCII: local part
+`[A-Za-z0-9._%+-]` with no leading, trailing or double dot; domain in
+letters-digits-hyphen labels. No display names, quotes, comments, groups,
+routes, IP literals or non-ASCII (use the punycode form in both the bound and
+the call). Comparison is case-insensitive. Domains match exactly; subdomains are
+listed separately. `to`, `cc` and `bcc` are separate arrays, and the limit and
+allowlist apply to all of them together.
+
+**Messages.** Whimsey writes the MIME itself: `From` is the connection's user,
+headers come from the normalised values, the subject is RFC 2047 encoded when
+not ASCII, the body is `text/plain; charset=utf-8`. No HTML, no attachments, no
+extra headers.
+
+| Tool | Risk | Effect fields | Returns |
+|---|---|---|---|
+| `search_messages` | read | label (from `search_from_labels`), words, from, newer_than_days, page_token | id, from, to, subject, date, snippet |
+| `get_message` | read | id | headers above, plain text body, attachment names and sizes (never content) |
+| `create_draft` | write | to, cc, bcc, subject, body | draft id |
+| `send_message` | write | to, cc, bcc, subject, body, external_recipients | message id |
+| `modify_labels` | write | id, add, remove | labels |
+
+`search_messages` builds the query itself from these fields; there is no free
+query. `get_message` checks the message carries an allowed label and returns
+`not_found` otherwise. A draft obeys the same recipient bounds as a send.
+
+| Tool (`gcalendar`) | Risk | Effect fields | Returns |
+|---|---|---|---|
+| `list_events` | read | calendar, from, to, page_token | id, title, start, end, attendees |
+| `get_event` | read | calendar, id | the same, plus description and location |
+| `create_event` | write | calendar, title, start, end, description, location, attendees, notify | id |
+
+An invitation is mail: attendees obey the recipient bounds, and an event with an
+external attendee is external. Bounds add `calendars = ["primary"]`.
+
+## Generic REST (`openapi`)
+
+**Authentication:** `header`, `bearer` or `basic` with an `api-key` entry, or
+OAuth client credentials with an `oauth-client` entry. The token URL is in the
+connection file and its origin is on the entry.
+
+```toml
+schema = "whimsey.connection/1"
+connector = "openapi"
+credential = "billing-api"
+mode = "shared"
+base_url = "https://api.billing.example"
+document = "billing.openapi.json"
+auth = { kind = "header", name = "X-Api-Key" }
+
+[[operation]]
+id = "getInvoice"
+tool = "get_invoice"
+fields = ["id", "amount", "status", "customer.name"]
+
+[[operation]]
+id = "createRefund"
+tool = "create_refund"
+external = true
+fields = ["id", "status"]
+limits = { "body.amount_cents" = { maximum = 5000 } }
+```
+
+- Only listed operations become tools. A listed ID that is missing is a startup
+  error.
+- Risk is `read` for GET and HEAD, `write` for POST, PUT and PATCH,
+  `irreversible` for DELETE. `risk` in the file may raise it, never lower it.
+- `external` defaults to true for writes.
+- The importer refuses an operation that uses `$ref` outside the document,
+  `oneOf`, `anyOf`, free-form objects (`additionalProperties`), multipart or
+  non-JSON bodies, header or cookie parameters, a parameter typed as a URL, a
+  number that is not an integer, or a name that matches the secret-name pattern.
+  It says which and why.
+- `limits` can only tighten a schema.
+- `servers` in the document is ignored: the operator's `base_url` is used.
+
+## Later connectors
+
+Microsoft 365, Jira and Confluence, AWS and Cloudflare come after v0.1. A new
+connector adds a package under `internal/connector/`, a fake in `cmd/fakesaas`,
+rows in this table and cases in the attack suite.
+
+## Live self-test
+
+`whimsey selftest --live --connection NAME` runs the connector's read tools, and
+with `--write` one write followed by its undo (a comment then removed, a draft
+then removed) against a test target named in the connection file under
+`[selftest]`. It prints what each call returned in shape only and records the
+date. It never runs in normal tests.

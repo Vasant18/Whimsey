@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HTTP API bodies, /v1",
+  "$defs": {
+    "call_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["connection", "tool", "args"],
+      "properties": {
+        "connection": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+        "tool": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+        "args": { "type": "object" }
+      }
+    },
+    "done": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "call_id", "result", "untrusted", "truncated"],
+      "properties": {
+        "status": { "const": "done" },
+        "call_id": { "$ref": "#/$defs/call_id" },
+        "result": {},
+        "untrusted": { "type": "boolean" },
+        "truncated": { "type": "boolean" },
+        "full_bytes": { "type": "integer" },
+        "redactions": { "type": "integer" },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "pending": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "call_id", "approval", "expires_ms"],
+      "properties": {
+        "status": { "const": "pending_approval" },
+        "call_id": { "$ref": "#/$defs/call_id" },
+        "approval": { "type": "string" },
+        "expires_ms": { "type": "integer" },
+        "reason": { "type": "string" }
+      }
+    },
+    "call_status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["call_id", "status", "connection", "tool", "expires_ms"],
+      "properties": {
+        "call_id": { "$ref": "#/$defs/call_id" },
+        "status": { "enum": ["pending", "approved", "denied", "expired", "executing", "done", "failed", "outcome_unknown", "cancelled"] },
+        "connection": { "type": "string" },
+        "tool": { "type": "string" },
+        "expires_ms": { "type": "integer" }
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "message", "id"],
+          "properties": {
+            "code": { "type": "string" },
+            "message": { "type": "string" },
+            "id": { "type": "string" },
+            "call_id": { "$ref": "#/$defs/call_id" },
+            "step": { "type": "string" },
+            "rule": { "type": "string" },
+            "field": { "type": "string" },
+            "retry_after_s": { "type": "integer" }
+          }
+        }
+      }
+    },
+    "tool_list": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tools"],
+      "properties": {
+        "tools": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["connection", "tool", "risk", "description", "args_schema", "untrusted", "maturity"],
+            "properties": {
+              "connection": { "type": "string" },
+              "tool": { "type": "string" },
+              "risk": { "enum": ["read", "write", "irreversible"] },
+              "description": { "type": "string" },
+              "args_schema": { "type": "object" },
+              "untrusted": { "type": "boolean" },
+              "maturity": { "enum": ["early", "verified"] }
+            }
+          }
+        }
+      }
+    },
+    "call_id": { "type": "string", "pattern": "^call_[0-9a-f]{32}$" }
+  }
+}

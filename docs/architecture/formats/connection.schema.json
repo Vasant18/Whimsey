@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "whimsey.connection/1",
+  "description": "One connection. The file name is the connection name.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "connector", "credential", "mode"],
+  "properties": {
+    "schema": { "const": "whimsey.connection/1" },
+    "connector": { "enum": ["github", "slack", "gmail", "gcalendar", "openapi"] },
+    "credential": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
+    "mode": { "enum": ["shared", "user"] },
+    "user": { "type": "string", "maxLength": 254 },
+    "agents": { "type": "array", "items": { "type": "string" } },
+    "base_url": { "type": "string", "description": "default is the provider's; its origin must be on the credential" },
+    "ca_file": { "type": "string" },
+    "app_id": { "type": "integer", "minimum": 1 },
+    "installation_id": { "type": "integer", "minimum": 1 },
+    "document": { "type": "string", "description": "openapi: path of the JSON document" },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["header", "bearer", "basic", "client-credentials"] },
+        "name": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]{0,63}$" },
+        "username": { "type": "string" }
+      }
+    },
+    "bounds": { "$ref": "#/$defs/bounds" },
+    "operation": { "type": "array", "items": { "$ref": "#/$defs/operation" } },
+    "unattended": { "type": "array", "items": { "type": "string" }, "description": "irreversible tools that may run without a person" },
+    "record_content": { "type": "boolean", "default": false },
+    "selftest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "target": { "type": "string" } }
+    }
+  },
+  "$defs": {
+    "strings": { "type": "array", "items": { "type": "string" } },
+    "bounds": {
+      "type": "object",
+      "description": "Which keys a connector accepts is fixed by the connector; others are refused.",
+      "additionalProperties": false,
+      "properties": {
+        "repos": { "$ref": "#/$defs/strings" },
+        "internal_repos": { "$ref": "#/$defs/strings" },
+        "permissions_max": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "issues": { "enum": ["read", "write"] },
+            "contents": { "enum": ["read"] },
+            "pull_requests": { "enum": ["read", "write"] }
+          }
+        },
+        "channels": { "$ref": "#/$defs/strings" },
+        "internal_channels": { "$ref": "#/$defs/strings" },
+        "direct_messages": { "type": "boolean", "default": false },
+        "internal_domains": { "$ref": "#/$defs/strings" },
+        "send_to_domains": { "$ref": "#/$defs/strings" },
+        "send_to_addresses": { "$ref": "#/$defs/strings" },
+        "max_recipients": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "labels": { "$ref": "#/$defs/strings" },
+        "search_from_labels": { "$ref": "#/$defs/strings" },
+        "calendars": { "$ref": "#/$defs/strings" },
+        "max_title": { "type": "integer", "minimum": 1, "maximum": 1024 },
+        "max_subject": { "type": "integer", "minimum": 1, "maximum": 998 },
+        "max_body": { "type": "integer", "minimum": 1, "maximum": 65536 },
+        "max_text": { "type": "integer", "minimum": 1, "maximum": 40000 },
+        "footer": { "type": "boolean" }
+      }
+    },
+    "operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "tool", "fields"],
+      "properties": {
+        "id": { "type": "string" },
+        "tool": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+        "risk": { "enum": ["read", "write", "irreversible"] },
+        "external": { "type": "boolean" },
+        "fields": { "$ref": "#/$defs/strings" },
+        "limits": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maximum": { "type": "integer" },
+              "minimum": { "type": "integer" },
+              "maxLength": { "type": "integer" },
+              "pattern": { "type": "string" },
+              "enum": { "type": "array" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
