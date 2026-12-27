@@ -18,13 +18,13 @@ Whimsey per customer.
 
 ## Status
 
-Design only. There is no code yet and nothing to run.
+Design and architecture only. There is no code yet and nothing to run.
 
 | Part | Status |
 |---|---|
 | Research | done |
 | Design | done |
-| Architecture | not started |
+| Architecture | done |
 | Build | not started |
 
 Planned first connectors: GitHub, Slack, Google (Gmail and Calendar), and any
@@ -34,3 +34,8 @@ service described by an OpenAPI file.
 
 - [DESIGN.md](DESIGN.md): the problem, goals, how a request flows, the vault, the connectors, the threat model and the limits.
 - [docs/research.md](docs/research.md): how the providers' credentials work and what Whimsey must enforce itself.
+- [Architecture](docs/architecture/overview.md): layers, packages, data flow and trust boundaries.
+- [Decisions](docs/architecture/decisions.md): each choice, what else was considered and why.
+- [Formats](docs/architecture/formats.md), [API](docs/architecture/api.md) and [CLI](docs/architecture/cli.md).
+- [Vault and keys](docs/architecture/vault.md), [connectors](docs/architecture/connectors.md) and [policy with AgentShield](docs/architecture/policy.md).
+- [Security invariants](docs/architecture/security.md), [testing](docs/architecture/testing.md) and the [build plan](docs/architecture/build-plan.md).

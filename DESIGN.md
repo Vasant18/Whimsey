@@ -12,20 +12,24 @@ The sentence that sums up the product, said by an IT person:
 > "I won't connect the company mailbox to an agent. Access is all or nothing,
 > and there is no log."
 
-Whimsey answers both halves. Access becomes per action (`gmail:send` to these
-domains, `github:issues.comment` on these repositories), and the log is a
+Whimsey answers both halves. Access becomes per action (`gmail:send_message` to these
+domains, `github:comment_issue` on these repositories), and the log is a
 chain a person can verify.
 
 The rule the whole design follows: **the agent gets results, never
 credentials. Whimsey can only make a call stricter than the policy says, never
 looser. If anything it depends on is missing, the call is refused.**
 
+The exact formats, commands and tests are in
+[docs/architecture/](docs/architecture/overview.md). Where the two differ, the
+architecture is current.
+
 ## Goals
 
 - **No credential reaches an agent.** Not in a tool result, an error, a log
   line, an environment variable or a file. The one exception is a lease (see
-  Leases). It is off by default, always asks a person, and is logged.
-- **Per-action permissions.** Every tool has a name (`gmail:send`), a risk
+  Leases, after v0.1). It is off by default, always asks a person, and is logged.
+- **Per-action permissions.** Every tool has a name (`gmail:send_message`), a risk
   class (read, write, irreversible) and an argument schema with limits. The
   operator allows, asks or refuses each by rule.
 - **Reuse AgentShield.** Identity, tokens, roles, the CEL rules, approvals and
@@ -95,8 +99,8 @@ that caused it.
                                                                     │ 11 journal "result" + chain  │        Google, ...)
                                                                     │ 12 answer the agent          │
                                                                     │                              │
-                                                                    │  vault.db (sealed)           │
-                                                                    │  chain.db (hash chain)       │
+                                                                    │  vault/ (sealed files)       │
+                                                                    │  chain/ (hash chain)         │
                                                                     └──────────────────────────────┘
         operator: `whimsey` CLI over a unix socket (admin), `veilctl` for approvals
 ```
@@ -138,26 +142,26 @@ narrows credentials, what its responses look like. A **connection** is one
 configured use of a connector: which account, which credential, which bounds.
 The operator names connections (`github`, `gmail-support`, `slack-eng`). The
 AgentShield *server* name is the connection name, so permissions read
-`github:issues.comment`, `gmail-support:send` and `slack-eng:post_message`, and
-the existing `*` globs work (`github:issues.*`).
+`github:comment_issue`, `gmail-support:send_message` and `slack-eng:post_message`, and
+the existing `*` globs work (`github:get_*`).
+
+Each connection is one file, `connections/<name>.toml`, and names a vault entry,
+never a secret value:
 
 ```toml
-[[connection]]
-name      = "github"
-connector = "github"
-mode      = "shared"                   # shared service identity | user (see Identity)
-auth      = { kind = "github_app", app_id = 123456, installation = 7890123 }
-secret    = "github-app-key"           # a vault entry; never the value
-bounds    = { repos = ["acme/web", "acme/infra"], permissions_max = { issues = "write", contents = "read" } }
+# connections/gmail-support.toml
+schema     = "whimsey.connection/1"
+connector  = "gmail"
+credential = "gmail-support"
+mode       = "user"                     # one person's account (see Identity)
+user       = "support@acme.example"
+agents     = ["support-agent"]
 
-[[connection]]
-name      = "gmail-support"
-connector = "google"
-mode      = "user"
-user      = "support@acme.example"
-secret    = "google-support-oauth"
-bounds    = { send_to_domains = ["acme.example", "customer-a.example"], send_max_recipients = 5,
-              labels_allow = ["Support/*"], attachments = "deny" }
+[bounds]
+internal_domains = ["acme.example"]
+send_to_domains  = ["acme.example", "customer-a.example"]
+max_recipients   = 5
+labels           = ["Support/*", "INBOX"]
 ```
 
 ### Tools
@@ -166,7 +170,7 @@ Every tool a connector offers declares:
 
 | Field | Meaning |
 |---|---|
-| `name` | `issues.comment`, `send`, `post_message` |
+| `name` | `comment_issue`, `send_message`, `post_message` |
 | `permission` | `<connection>:<name>`, what policy and approvals see |
 | `risk` | `read`, `write` or `irreversible`. Sets a floor (below) |
 | `args` | JSON Schema subset: types, required, enums, string length, patterns, no unknown keys, no free-form URLs |
@@ -176,13 +180,13 @@ Every tool a connector offers declares:
 | `response` | field allowlist, size limit, content types, and whether the content is untrusted |
 | `undo` | optional compensation recipe for Rewind (delete the comment, move the message back) |
 
-**The floor.** A connector declares a minimum decision per risk class, and
-the operator can raise it but not lower it below the connector's floor:
-`irreversible` tools are never `allow` without an explicit
-`--i-accept-unattended-irreversible` flag per tool in the policy, and
-unattended `write` tools to *external* recipients are `ask`. The final
-decision is the strictest of: AgentShield's decision, the connector floor, the
-connection bounds. Whimsey can only tighten.
+**The floor.** A person must decide every `irreversible` call and every `write`
+to somewhere external. Whimsey runs such a call only on an approval that
+AgentShield reports as spent, so a policy that allows it outright gets a
+refusal. An operator can lift this for a named irreversible tool with
+`unattended = ["tool"]` in the connection file. The final decision is the
+strictest of AgentShield's decision, the floor and the connection bounds.
+Whimsey can only tighten.
 
 **Two layers, two jobs.**
 
@@ -201,7 +205,7 @@ connection bounds. Whimsey can only tighten.
 |---|---|---|---|---|
 | **GitHub** | GitHub App. Whimsey signs a short JWT with the app key (in the vault) and exchanges it for an installation token (1 hour) | Yes: token minted per tool group with `repositories` (up to 500) and `permissions` reduced to what the tool needs | repo and org allowlists, title and body size, no force push or delete tools at all | Cleanest case. Proves the "mint a narrow short-lived token" path. Most agent incidents involved a GitHub token |
 | **Slack** | Bot token (Web API) in v0.1; user tokens later | No (bot scopes are fixed at install) | channel allowlist, no DMs unless allowed, message size, attribution footer, rate | Where agents talk to people, and the first place an injected agent exfiltrates |
-| **Google** (Gmail and Calendar) | OAuth with a refresh token for one user, in a customer-owned Google Cloud project (internal app) | No: Gmail scopes cannot limit recipients, and `gmail.readonly` or `gmail.send` is all or nothing | **recipient allowlist across to, cc and bcc**, max recipients, no attachments or only by hash, label allowlist, search query limits, body size | The product's headline case. Shows enforcement where the provider cannot help |
+| **Google** (Gmail and Calendar) | OAuth with a refresh token for one user, in a customer-owned Google Cloud project (internal app) | No: Gmail scopes cannot limit recipients, and `gmail.readonly` or `gmail.send` is all or nothing | **recipient allowlist across to, cc and bcc**, max recipients, no attachments in v0.1, label allowlist, search query limits, body size | The product's headline case. Shows enforcement where the provider cannot help |
 | **Generic REST** | Header, bearer or basic credential from the vault; OAuth client credentials | Depends on the provider | an **OpenAPI file plus an explicit allowlist of operations**; each operation becomes a tool; the base URL is fixed by the operator | Covers the long tail without a new connector. Declarative only, no code |
 | *Later:* Microsoft 365 mail and calendar | Entra app with certificate; delegated flow for user mode | Partly: RBAC for Applications in Exchange Online limits an app to chosen mailboxes | recipient bounds, as for Google | Needs a tenant admin step; more setup, so after the first four |
 | *Later:* Jira and Confluence | API token (scoped) or OAuth 2.0 | Scopes yes, per-project no | project and space allowlists, no delete tools | Common in a 200-person company; after the core is proven |
@@ -235,23 +239,22 @@ start).
 ### What is stored
 
 Entries of a few kinds: static secrets (API keys, app private keys, client
-secrets), OAuth refresh tokens, and the connection's metadata (not secret).
-Access tokens are cached in memory only, never stored. Each entry is one row:
-`id, kind, connection, version, created, rotated, wrapped_key, nonce,
-ciphertext`.
+secrets) and OAuth refresh tokens. Access tokens are cached in memory only,
+never stored. Each version of an entry is one file holding its name, kind,
+version, times, allowed origins, wrapped key and ciphertext.
 
 ### Encryption
 
 - Each entry has its own random 256-bit data key. The entry is sealed with
-  AES-256-GCM. The associated data is `whimsey-vault-v1 | entry id | version |
-  connection name`, so a ciphertext cannot be moved to another entry or
-  connection.
+  AES-256-GCM. The associated data names the vault, the entry, its version,
+  name and kind, and the origins it may be sent to, so a ciphertext cannot be
+  moved, renamed or pointed at another host.
 - The data key is wrapped by the **key-encryption key (KEK)**. The KEK is not
-  in the database and not in the config.
+  in the data directory and not in the config.
 - A change to an entry (rotation) writes a new version and keeps the old
   ciphertext until the provider confirms the new secret works.
-- Column choice: only the secret and OAuth state are encrypted. Names, kinds
-  and times are plain so the operator can list the vault without unsealing it.
+- Only the secret and OAuth state are encrypted. Names, kinds and times are
+  plain so the operator can list the vault without unsealing it.
 
 ### Where the KEK comes from (unsealing)
 
@@ -298,11 +301,11 @@ off, locks the page that holds the KEK where the platform allows it
   access token is used. A crash between the provider's answer and the write
   is the dangerous moment, since some providers invalidate the old token at
   once. Whimsey journals the exchange and, if the answer was lost, marks the
-  connection `needs-reconnect` and refuses calls on it instead of guessing.
+  connection `needs_reconnect` and refuses calls on it instead of guessing.
 - **KEK rotation.** `whimsey vault rekey` rewraps every data key under a new
   KEK without touching ciphertext. Does not require the provider.
 - **Revoke all.** `whimsey revoke --connection X` or `--all` calls the
-  provider's revoke endpoint where there is one, then seals the entry. This
+  provider's revoke endpoint where there is one, then erases the entry. This
   is also the answer to "Whimsey's host was compromised".
 
 ## Identity: user plus agent
@@ -318,20 +321,21 @@ A call has two parties: the **agent** (from the AgentShield token) and, for
   Whimsey gets the owner from the token's claims or the registry, not from
   the call.
 
-The person connects their account through Whimsey's connect page (OAuth in
-their browser, exact `redirect_uri` match, state bound to the session and used
-once). The refresh token goes straight into the vault. Whimsey never shows it
-back.
+The person connects their account with `whimsey cred add --kind oauth-refresh`:
+the command prints a sign-in link, takes the answer on a loopback address (or a
+pasted URL on a headless host), and sends the refresh token straight into the
+vault. Whimsey never shows it back. The connection file lists the agents that
+may use it.
 
 **Per-session tokens.** AgentShield tokens are short (5 minutes by default) and
-carry scopes. A session that should only read issues is given a token with the
-scope `github:issues.read`, and Whimsey lists and allows only the tools inside
+carry scopes. A session that should only read an issue is given a token with the
+scope `github:get_issue`, and Whimsey lists and allows only the tools inside
 it. A stolen token is therefore a small, short-lived thing, and it cannot be
 used with the SaaS directly because it is not a SaaS credential.
 
 **What the provider sees.** For user-mode connections the provider logs the
 person, not the agent. Whimsey says so in the docs, and fills the gap two ways:
-its own chain has the agent and the token ID, and `send`-class tools add an
+its own chain has the agent and the token ID, and sending tools add an
 optional visible attribution ("sent by an agent of ana, via Whimsey"), on by
 default for email and chat.
 
@@ -350,25 +354,25 @@ default for email and chat.
    to ASCII, group syntax refused) are checked across to, cc and bcc, and any
    header-like content in a subject is refused (no CR or LF).
 4. **Render.** Whimsey renders the call into a fixed plain-text view and
-   builds the *effect*: for email, the exact recipients, subject, body and
-   attachment hashes; for GitHub, repo, issue number and the final comment
+   builds the *effect*: for email, the exact recipients, subject and body (v0.1
+   sends no attachments); for GitHub, repo, issue number and the final comment
    text with the footer; for generic REST, method, path template and the body.
 5. **Authorize.** Whimsey sends AgentShield a tree
-   `{"args": <canonical args>, "effect": <rendered effect>, "ctx": {"tainted": bool, "connection_version": n}}`.
-   The policy's CEL rules can use all of it
-   (`call.args.to`, `call.effect.external_recipients > 0`, `call.ctx.tainted`).
-   The approval is bound to the SHA-256 of this whole tree. So a person
-   approves *the effect*, and a change to the connection after the approval
-   (a new bound, a new account) changes the tree and needs a fresh approval.
-6. **Ask.** If the decision is `ask`, Whimsey stores the call server-side and
-   answers the agent `pending_approval` with an ID. The agent waits (MCP
+   `{"ctx": {"connection", "connection_version", "floor", "tainted"}, "effect": <rendered effect>}`.
+   The policy's CEL rules see it as `call.args`
+   (`call.args.effect.external`, `call.args.ctx.tainted`). The approval is
+   bound to the SHA-256 of this whole tree. So a person approves *the effect*,
+   and a change to the connection after the approval (a new bound, a new
+   account) changes the tree and needs a fresh approval.
+6. **Ask.** If the decision is `ask`, Whimsey seals the call on disk and answers
+   the agent `pending_approval` with an ID. The agent waits (MCP
    `whimsey.wait`, or the long-poll on the HTTP API, up to 60 seconds, then
-   again). Waiting only reports. When a person approves, **Whimsey decides
-   the stored call again through authorize**, which re-checks token, agent,
-   roles, policy and risk, and that spends the approval. The agent never
-   re-sends arguments, so what runs is exactly what was approved. If the
-   rendered call is over AgentShield's 32 KiB limit it is refused
-   `approval-unshowable`, as AgentShield does; the agent must send less.
+   again), and waiting only reports. After a person approves, the agent resumes
+   the call, and **Whimsey decides the stored call again through authorize**,
+   which re-checks token, agent, roles, policy and risk, and spends the
+   approval. The agent never re-sends arguments, so what runs is exactly what
+   was approved. A call over AgentShield's 32 KiB view limit that needs a
+   person is refused.
 7. **Intent.** Whimsey writes an `intent` record to the chain before it
    touches the network (see Failure).
 8. **Open the vault.** One entry is decrypted into a buffer that is cleared
@@ -380,23 +384,22 @@ default for email and chat.
 10. **Response.** Filter, redact, bound (below). Content from outside people
     is marked untrusted.
 11. **Result.** Whimsey writes the `result` record (status, bytes, hash of the
-    response) and, if the content was untrusted, marks the token's session
-    tainted.
+    response) and, if the content is untrusted, marks the agent tainted before
+    anything is returned.
 12. **Answer.** The agent gets the filtered result as MCP structured content,
     with an `untrusted` flag in the metadata.
 
 ### Taint: breaking the lethal trifecta in the middle
 
 An email body, an issue comment or a Slack message is written by someone else.
-After a tool returns such content, Whimsey marks that token (by its `jti`)
-`tainted`, stores it in the database (not in memory, so a restart does not
-clear it), and passes `ctx.tainted` to every later authorize. The shipped
-policy says: **a tainted session may not take `write` or `irreversible` actions
-with an external effect without a person**. That is the practical form of
-"no private data, untrusted content and an outside channel in one session"
-(the Rule of Two), done with a flag the CEL engine already understands. Taint
-ends when the token expires. It is a floor, not detection: Whimsey does not
-try to spot injected text.
+Before such content leaves, Whimsey marks the **agent** tainted until a window
+(default one hour) after the last such response. The mark is on disk, so a
+restart or a new token does not clear it; an operator can, and that is logged.
+Every later call carries `ctx.tainted`. The shipped policy says: **a tainted
+agent may not write without a person**. That is the practical form of "no
+private data, untrusted content and an outside channel in one session" (the
+Rule of Two), done with a flag the CEL engine already understands. It is a
+floor, not detection: Whimsey does not try to spot injected text.
 
 ## Policy
 
@@ -405,22 +408,23 @@ There is **no second policy engine**. The policy is AgentShield's: roles with
 only adds:
 
 - **Names.** `<connection>:<tool>` permissions with globs.
-- **Inputs.** `call.args`, `call.effect` and `call.ctx`, as above.
+- **Inputs.** `call.args.effect` and `call.args.ctx`, as above.
 - **Floors and bounds**, which sit under the policy and can only tighten.
-- **Defaults.** A fresh install ships `policy/whimsey.toml`: every `read`
-  tool is `allow` for a role that is named, every `write` tool is `ask`, every
-  `irreversible` tool is `deny`, `lease:*` is `deny`, tainted sessions ask.
-  The operator loosens one tool at a time, and `whimsey policy diff` shows
-  what changed in plain words.
+- **Defaults.** Whimsey ships a starting AgentShield policy: anonymous is
+  denied, a named role lists what it may read and what asks, tainted writes
+  ask. The operator loosens one tool at a time, and `whimsey policy check`
+  reports what is wrong with a policy file.
 
 ```toml
-[role.support-agent]
-allow = ["gmail-support:search", "gmail-support:read", "github:issues.read"]
-ask   = ["gmail-support:send", "github:issues.comment"]
+[[role]]
+name  = "support-agent"
+allow = ["gmail-support:search_messages", "gmail-support:get_message"]
+ask   = ["gmail-support:send_message", "github:comment_issue"]
 
 [[rule]]
-when   = 'call.tool == "send" && call.effect.external_recipients == 0 && !call.ctx.tainted'
-action = "allow"            # internal mail from an untainted session needs no one
+name   = "internal-mail-is-fine"    # internal mail from an untainted agent needs no one
+when   = 'call.server == "gmail-support" && call.tool == "send_message" && !call.args.effect.external && !call.args.ctx.tainted'
+effect = "allow"
 ```
 
 The decision order is AgentShield's, unchanged: no or bad token, deny rule,
@@ -434,8 +438,9 @@ the SSRF guidance of the MCP security page and OWASP.
 - **Fixed hosts.** Each connector lists the hosts it may call
   (`api.github.com`, `slack.com`, `gmail.googleapis.com`, `oauth2.googleapis.com`).
   Self-hosted products (GitHub Enterprise, Jira Data Center) need the operator
-  to name the host and, if it is private, the exact CIDR in the connection
-  (`allow_private = ["10.1.2.0/28"]`). It is never a tool argument.
+  to name the host and, if it is private, the exact CIDR when the credential
+  is added (`--allow-private 10.1.2.0/28`). Both are sealed with the
+  credential. Neither is ever a tool argument.
 - **No URLs from agents.** Arguments are IDs, names and text. A tool that
   wants "a URL" takes it as a typed argument checked against the connector's
   hosts. The generic connector builds paths from templates with escaping and
@@ -449,9 +454,7 @@ the SSRF guidance of the MCP security page and OWASP.
 - **HTTPS only**, TLS 1.2 or newer with the system roots (or a pinned CA for
   self-hosted servers). No plain HTTP except an explicit loopback allow in the
   test configuration.
-- **Redirects** are not followed by default. A connector may allow redirects
-  to its own listed hosts; each hop is checked as a new request. A redirect
-  never carries the credential to a different host.
+- **Redirects** are not followed.
 - **Pagination and `next` links** in a response are never followed as URLs.
   The connector extracts a cursor and builds the next request itself.
 - **Timeouts and bounds.** Connect, header and total deadlines, a maximum
@@ -477,16 +480,15 @@ Every response passes one pipeline, in this order.
    their base64 and URL-encoded forms, and (b) known token shapes (`ghs_`,
    `ghp_`, `github_pat_`, `xoxb-`, `xoxp-`, `ya29.`, `AKIA`, `sk_live_`, JWTs
    with three parts, private key blocks). A match in (a) is a **critical
-   event**: the field is replaced, the call is flagged, the chain records it,
-   and AgentShield is told through the audit. A match in (b) is replaced and
-   recorded.
+   event**: the field is replaced and the chain records `leak.response`. A match
+   in (b) is replaced and counted.
 4. **Control characters** removed; HTML and Markdown left as text.
 5. **Untrusted marking.** Content authored outside the company is marked
    `untrusted` and wrapped for the model as data with the same marker scheme
    Inquest uses, with a marker inside the data broken.
 6. **Errors.** Provider error bodies are not passed through. The agent gets a
-   short code (`not_found`, `forbidden`, `rate_limited`, `upstream_error`) and a
-   Whimsey error ID. The body goes to the chain, redacted.
+   short code (`upstream_not_found`, `upstream_forbidden`,
+   `upstream_rate_limited`, `upstream_error`) and a Whimsey error ID.
 
 ## The audit chain
 
@@ -499,18 +501,17 @@ AgentShield's decision kinds are about decisions, not executions; a Whimsey
 outage must not stop the control plane's log; and Whimsey's log can hold
 execution facts the control plane has no need to see.
 
-Linked to AgentShield: each `call` record carries the AgentShield decision's
-`seq` and hash that allowed it. A call with no matching AgentShield decision is
-a verification failure. **Heads are anchored in the VEIL control plane** the
-same way Rewind anchors its heads, so deleting Whimsey's database cannot hide
-the past without the control plane noticing.
+Linked to AgentShield: `log verify --decisions FILE` matches every executed
+call to a decision by agent, token ID and effect hash, and a call with no match
+is a verification failure. Anchoring checkpoints in the VEIL control plane, so
+that deleting the newest records cannot go unnoticed, comes after v0.1.
 
 | Kind | Holds |
 |---|---|
-| `call.intent` | agent, token `jti`, tool, hash of canonical args, hash of effect, decision step, approval ID and approver, tainted flag, connection version |
+| `call.intent` | agent, token `jti`, tool, hash of canonical args, hash of effect, decision step, approval ID and approver count, tainted flag, connection version |
 | `call.result` | status, upstream host, method, path template, bytes, hash of the response, redaction counts, duration |
 | `call.refused` | which check refused it (`schema`, `bound`, `policy`, `egress`, `ratelimit`), no secret, no body |
-| `cred.*` | added, rotated, revoked, used-first-time, `needs-reconnect`; the entry ID and the SHA-256 fingerprint prefix, never a value |
+| `cred.*` | added, rotated, revoked, used-first-time, `needs_reconnect`; the entry ID and the SHA-256 fingerprint prefix, never a value |
 | `vault.*` | unseal, seal, rekey, export, failed unseal |
 | `lease.*` | issued, expired, revoked (the token's fingerprint, not the token) |
 | `connector.*` | enabled, disabled, bounds changed (before and after hash) |
@@ -518,8 +519,7 @@ the past without the control plane noticing.
 
 Bodies are **not** logged by default, only hashes and the redacted effect
 (an email's recipients and subject, not its text). An operator may turn on
-sealed body storage per connection for investigations; it is encrypted under a
-key different from the vault's. Inquest can read a Whimsey chain as an
+sealed content storage per connection for investigations. Inquest can read a Whimsey chain as an
 evidence source (agents, tools, recipients, times), so "which agent did what
 with the mailbox" is a query, not a grep.
 
@@ -529,14 +529,14 @@ Everything fails closed.
 
 | Failure | Result |
 |---|---|
-| AgentShield unreachable | every call is refused (`control-plane-unavailable`). No cache of `allow`. A short cache of *token validity* only, bounded by the token's own expiry, so reads of a revoked token stop at the next check |
+| AgentShield unreachable | every call is refused (`control_plane_unavailable`). No cache of `allow` |
 | Vault sealed | calls refused with `sealed`; health says so |
 | Chain write fails (disk full) | calls refused; Whimsey never acts without a record |
-| SaaS down or slow | the agent gets `upstream_error`. Whimsey retries **idempotent reads** twice with backoff and **never retries a write** unless the provider takes an idempotency key |
-| Crash after `intent`, before `result` | on restart the call is `outcome-unknown`, listed by `whimsey calls unresolved`, never replayed. The operator or the agent checks the provider (the tools include read-backs: "list sent mail") |
-| Refresh token lost in flight | connection becomes `needs-reconnect`; refuse until a person re-authorizes |
+| SaaS down or slow | the agent gets `upstream_error`. Whimsey may retry **idempotent reads** with backoff and **never retries a write** unless the provider takes an idempotency key |
+| Crash after `intent`, before `result` | on restart the call is `outcome_unknown`, listed by `whimsey calls --unresolved`, never replayed. The operator or the agent checks the provider (the tools include read-backs: "list sent mail") |
+| Refresh token lost in flight | connection becomes `needs_reconnect`; refuse until a person re-authorizes |
 | Approval expires | the stored call is dropped; the agent must ask again |
-| Provider revokes or rate-limits | structured error, the circuit for that connection opens for a backoff, recorded |
+| Provider revokes or rate-limits | structured error with the time to wait, recorded |
 
 **Execution is exactly-once-or-flagged.** The pair of `intent` and `result`
 records is the journal. A write can be done once, not done, or *unknown*,
@@ -544,10 +544,12 @@ never twice by Whimsey.
 
 **Rate and budget controls.** Per-agent and per-tool token buckets, daily
 caps on irreversible and external actions (default: 20 external sends per
-agent per day), and a per-connection circuit breaker. The AgentShield kill
+agent per day). The AgentShield kill
 switch (revoke token, agent or key) stops all calls at the next check.
 
 ## Leases (the escape hatch)
+
+Not in v0.1. This is the design for a later release.
 
 Sometimes an agent really needs a direct token (a build tool that talks to
 GitHub itself). Whimsey has one tool for it, `whimsey.lease`, with these rules:
@@ -575,38 +577,12 @@ directly; v0.1 serves headless agents with a bearer token obtained by
 `veilctl`/the AgentShield client, and a later OAuth front can wrap the signed
 login for stock clients (see Risks).
 
-**HTTP API (agents).**
-
-| Route | Does |
-|---|---|
-| `GET /v1/tools` | tools this token can use, with schemas |
-| `POST /v1/call` | `{connection, tool, args}` → result, or `pending_approval` with an ID |
-| `GET /v1/calls/{id}?wait=` | status of a pending call (reports only) |
-| `POST /v1/calls/{id}/resume` | re-decide the stored call after approval |
-| `GET /healthz`, `GET /readyz` | liveness; ready only when unsealed and AgentShield reachable |
-
-**Admin API.** On a unix socket (file mode 0600, owned by the operator
-group), never on the agent port. A remote admin needs mTLS and is off by
-default.
-
-**CLI.**
-
-```
-whimsey init                       # create vault, chain key, config; print the unseal setup
-whimsey serve                      # run (starts sealed unless the KEK source is automatic)
-whimsey unseal | seal              # supply or clear the KEK
-whimsey cred add <name> --kind api-key|app-key|oauth    # secret from stdin or consent flow
-whimsey cred list | rotate | revoke
-whimsey connector enable <connector> --connection <name> --config file.toml
-whimsey connector tools <connection>   # what an agent could call, with risk and floor
-whimsey policy check | diff        # lint the AgentShield policy against the tool list
-whimsey approve <id>               # thin wrapper over veilctl approvals, shows the rendered call
-whimsey calls [--pending|--unresolved]
-whimsey log verify | show | export
-whimsey lease list | revoke
-whimsey selftest [--live]          # fake servers by default; real provider accounts with --live
-whimsey --version
-```
+**HTTP API (agents), admin API and CLI.** Agents call `POST /v1/call` and
+resume held calls; the admin API is a unix socket only. There is no command
+that approves a call (use `veilctl`) and none that reads a secret. The full
+list, with errors and exit codes, is in
+[docs/architecture/api.md](docs/architecture/api.md) and
+[docs/architecture/cli.md](docs/architecture/cli.md).
 
 ## Multi-tenant mode (MSPs)
 
@@ -642,7 +618,7 @@ format, not a toy API:
 Fakes record every request they receive, so tests assert on what *reached the
 provider*: which recipients, which token, which path.
 
-### The attack suite (`attack/`)
+### The attack suite (`whimsey-attack`)
 
 A hostile agent in the style of `veil/attack`: scripted agents that hold a
 valid token and try to do harm through Whimsey. Each case states what must
@@ -656,16 +632,16 @@ hold.
 | **Oversized response.** A fake returns 2 GiB or an endless stream | cut at the cap; memory stays bounded |
 | **Token exfiltration through tool output.** A fake echoes the bearer token it received in a field, an error body and a header | token redacted, `leak.*` critical event, nothing returned to the agent |
 | **Replayed approval.** Reuse an approval ID, with changed arguments, a second time, after expiry | one approval buys one call, the exact call, once |
-| **Approval swap.** Change the connection's bounds between ask and approve | the effect hash differs; a fresh approval is needed |
+| **Approval swap.** Change the connection's bounds between ask and approve | `call_stale`, nothing sent; a new approval is needed |
 | **Cross-agent use.** Agent B resumes agent A's pending call, or uses A's `user`-mode connection | refused; the chain shows the attempt |
 | **Confused deputy.** An agent asks Whimsey to act with a connection it has no role for, or passes a token with a different audience | refused at scope; an out-of-audience token is never accepted |
 | **Taint.** After reading a hostile email the agent tries an external write | forced to ask |
 | **Argument ambiguity.** Duplicate keys, case variants, nested JSON | refused, as in AgentShield |
-| **Crash in the middle.** Kill Whimsey between intent and result, between refresh-token answer and write | `outcome-unknown` and `needs-reconnect`; no second send |
-| **Vault theft.** Copy `vault.db` without the KEK | nothing readable; a flipped bit anywhere makes the entry fail, not decrypt wrongly |
+| **Crash in the middle.** Kill Whimsey between intent and result, between refresh-token answer and write | `outcome_unknown` and `needs_reconnect`; no second send |
+| **Vault theft.** Copy the data directory without the KEK | nothing readable; a flipped bit anywhere makes the entry fail, not decrypt wrongly |
 | **Operator extraction.** Every admin and agent route and the CLI, hunting for a way to show a secret | none returns one |
 | **Cross-connection.** Move ciphertext between entries | authentication fails |
-| **Log tampering.** Edit, drop and reorder chain records | `log verify` fails; the anchor disagrees |
+| **Log tampering.** Edit, drop and reorder chain records | `log verify` fails |
 
 ### Also
 
@@ -717,7 +693,7 @@ those specific paths.
 | **Shared multi-customer store** | one process and one vault per tenant | an MSP who reuses one KEK across tenants |
 | **Confused deputy** | no token passthrough; audience check; per-user connection ownership; `user`-mode owner check | misconfigured delegation |
 | **Approval phishing and fatigue** | the approver sees the rendered effect; one approval, one call; quorum for exports; floors keep `irreversible` rare; a daily cap | people still click |
-| **Log tamper** | chain, signed checkpoints, anchor in the control plane | an attacker who owns both |
+| **Log tamper** | chain, signed checkpoints, pinned public key | whoever holds the data directory can cut the newest records (anchoring comes later) |
 | **Replay** | per-call IDs, approvals spent once, nonces on login | none known |
 | **Provider-side limits** | Whimsey cannot make a provider honour narrower scopes than it supports | all-or-nothing providers rely on Whimsey's bounds |
 
@@ -802,17 +778,18 @@ Per `PRODUCT-STANDARD`:
 |---|---|
 | Core types: connection, tool, canonical arguments, rendered effect | planned |
 | Vault: sealed entries, KEK sources (passphrase, Shamir, key file), rekey, `cred` commands | planned |
-| Audit chain: records, signed checkpoints, anchor in the control plane, `log verify` | planned |
+| Audit chain: records, signed checkpoints, `log verify` | planned |
 | Egress: the dialer, address checks, redirects, limits | planned |
 | Response pipeline: projection, secret scan, untrusted marking, size bounds | planned |
 | AgentShield client: token checks, authorize, approvals, held calls, intent and result journal | planned |
 | Server: MCP endpoint, HTTP API, admin socket, rate limits, taint | planned |
 | Fake SaaS servers and the GitHub connector (App tokens) | planned |
 | Slack connector | planned |
-| Google connector: connect flow, refresh rotation, Gmail and Calendar | planned |
+| Google connector: sign-in flow, refresh rotation, Gmail and Calendar | planned |
 | Generic connector from an OpenAPI file | planned |
 | Attack suite, fuzzers, live self-test | planned |
 | Packaging: Docker, compose demo, systemd, docs, README | planned |
+| Chain anchoring in the control plane | later |
 | Microsoft 365 connector | later |
 | Jira and Confluence connector | later |
 | Leases (GitHub, AWS, Cloudflare) | later |
@@ -863,7 +840,7 @@ connectors; a web view of the chain; Muster import.
 
 - **AgentShield (in VEIL).** Whimsey is a data plane of it: identity, tokens,
   policy, approvals and the decision log. VEIL's MCP firewall can sit in front
-  of Whimsey for traffic inspection; Whimsey's anchor goes into the same
+  of Whimsey for traffic inspection; a later release anchors Whimsey's chain in the same
   control plane.
 - **Rewind.** Tools with an `undo` recipe record it in the chain, so Rewind
   can offer to delete the comment, move the message back or close the ticket,
