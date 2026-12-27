@@ -371,8 +371,9 @@ default for email and chat.
    the call, and **Whimsey decides the stored call again through authorize**,
    which re-checks token, agent, roles, policy and risk, and spends the
    approval. The agent never re-sends arguments, so what runs is exactly what
-   was approved. A call over AgentShield's 32 KiB view limit that needs a
-   person is refused.
+   was approved. A call longer than 32 KiB is read by the
+   person in pages and approved by the hash of its whole text; one over
+   AgentShield's 1 MiB text limit is refused.
 7. **Intent.** Whimsey writes an `intent` record to the chain before it
    touches the network (see Failure).
 8. **Open the vault.** One entry is decrypted into a buffer that is cleared

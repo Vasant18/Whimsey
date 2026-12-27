@@ -27,6 +27,8 @@ listed test does not exist in the repository once the part that owns it is in.
 | A token whose `aud` lacks this plane is refused | `TestWrongAudienceRefused` | `token` |
 | For any AgentShield answer, Whimsey never executes what the answer did not allow | `TestNeverLooserThanPolicy` | `broker` |
 | A tool with floor `ask` runs only on a spent approval | `TestFloorNeedsSpentApproval` | `broker` |
+| Every call with floor `ask` is sent to authorize with `require_approval` | `TestFloorAsksAgentShieldToRequireAPerson` | `shield` |
+| A call longer than one page runs only after a person approved the hash of its whole text | `TestLongCallNeedsWholeTextApproval` (against a real control plane in `contracttest/`) | `broker` |
 | An unreachable, slow or unreadable control plane means refusal | `TestControlPlaneFailureRefuses` | `broker` |
 | Bounds are checked when rendering and again before execution | `TestBoundsCheckedTwice` | `broker` |
 | A `user` connection serves only the agents it lists | `TestUserConnectionAgents` | `broker` |

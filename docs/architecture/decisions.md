@@ -3,9 +3,10 @@
 Each entry says what was chosen, what else was considered, and why. A change to
 one of these needs an edit here before the code changes.
 
-Facts about AgentShield below were read from the VEIL repository at tag
-`controlplane/v0.1.0`: its `docs/agentshield.md` and the `controlplane/`
-source.
+Facts about AgentShield below were read from the VEIL repository: its
+`docs/agentshield.md` and the `controlplane/` source. Whimsey needs the first
+tagged control plane with `require_approval` and paged approvals (VEIL 0.1.2);
+earlier tags lack both.
 
 ## Language and packaging
 
@@ -73,8 +74,8 @@ the raw arguments and render separately for display.
 
 **Why:** with one tree, anything that reaches the provider was in what the
 approver saw, and the approval hash covers exactly that. Sending the arguments
-as well would repeat long bodies and halve what fits in AgentShield's 32 KiB
-approval view.
+as well would repeat long bodies, double what an approver has to read, and
+halve what fits under AgentShield's approval text limit.
 
 **Consequence:** rules are written against `call.args.effect.*` and
 `call.args.ctx.*`. AgentShield's rules see `agent`, `call`, `token`, `risk` and
@@ -137,21 +138,26 @@ failed one.
 
 ## The floor requires a spent approval
 
-**Chosen:** Whimsey puts `ctx.floor = "ask"` in the tree when a person must
-decide. It then executes only if AgentShield answers `allow` with step
-`approved`. The shipped policy has an ask rule on `ctx.floor`. If a policy
-allows such a call outright, Whimsey refuses it with `floor_not_met`.
+**Chosen:** when a person must decide, Whimsey puts `ctx.floor = "ask"` in the
+tree and sends `require_approval: true` with the authorize request, so
+AgentShield itself turns an `allow` into an `ask` (step `plane-ask`) and records
+it. Whimsey then executes only if AgentShield answers `allow` with step
+`approved`. If an answer for such a call is anything else, Whimsey refuses it
+with `floor_not_met`: that check stays, so a control plane that ignored the
+field could not run the call unseen.
 
 A person must decide when the tool is irreversible, or when it is a write to
 somewhere external. An operator can lift this for a named irreversible tool with
 `unattended = ["tool"]` in the connection file.
 
-**Alternatives:** change AgentShield so a data plane can demand an ask; put the
-override in the AgentShield policy.
+**Alternatives:** rely on an ask rule in the AgentShield policy alone (the
+first architecture did this, because AgentShield had no way for a data plane to
+demand an ask); put the override in the AgentShield policy.
 
-**Why:** AgentShield creates an approval only when its own policy says ask, and
-a data plane can only read the answer. Refusing is stricter than the policy, so
-it is within what Whimsey may do. It needs no change to AgentShield.
+**Why:** with `require_approval` the floor no longer depends on the operator
+keeping a policy rule, and AgentShield's decision log shows why it asked. The
+field can only make a decision stricter. Keeping the refusal as well means two
+independent checks have to fail before a call runs without a person.
 
 ## Held calls wait on disk and run on resume
 
@@ -268,7 +274,7 @@ memory.
 | Design said | Architecture says |
 |---|---|
 | send `{"args", "effect", "ctx"}`; rules use `call.effect` | send `{"ctx", "effect"}`; rules use `call.args.effect` |
-| the floor is a minimum decision; the override is a policy flag | a spent approval is required; the override is in the connection file |
+| the floor is a minimum decision; the override is a policy flag | AgentShield is asked with `require_approval`, a spent approval is required, and the override is in the connection file |
 | taint lasts as long as the token | taint belongs to the agent for a window |
 | `whimsey approve` wraps `veilctl` | approvals are given with `veilctl` only |
 | the call record carries the decision's sequence and hash | the two logs are joined on effect hash and token ID |

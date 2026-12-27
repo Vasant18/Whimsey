@@ -56,8 +56,8 @@ POST /v1/call
 | `unauthenticated` | 401 | no token, or it failed verification | get a new token |
 | `denied` | 403 | AgentShield denied; `step` and `rule` say why | no |
 | `approval_denied` | 403 | a person said no | no |
-| `approval_unshowable` | 403 | too large or unfit to show an approver | make it smaller |
-| `floor_not_met` | 403 | a person must decide and the policy did not ask one | operator fixes the policy |
+| `approval_unshowable` | 403 | over AgentShield's approval text limit (1 MiB) or unfit to show an approver | make it smaller |
+| `floor_not_met` | 403 | a person must decide and AgentShield's answer was not a spent approval | operator checks the control plane version and the policy |
 | `not_found` | 404 | no such connection, tool or call for this agent | no |
 | `call_stale` | 409 | the connection changed since the call was held | call again |
 | `already_run` | 409 | the held call was already resumed | no |

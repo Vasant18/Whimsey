@@ -6,6 +6,13 @@ schemas in [formats/](formats/) and the test names in
 [security.md](security.md). A part that needs to change the contract writes the
 change and its reason into [decisions.md](decisions.md) in the same commit.
 
+## Before the first part
+
+Whimsey's contract test runs a real AgentShield control plane, so it needs the
+first VEIL tag with `require_approval` and paged approvals (VEIL 0.1.2 and its
+`controlplane/` module tag). Until that tag exists, local work uses a
+git-ignored `go.work` that points at a VEIL checkout.
+
 ## Order
 
 ```
@@ -32,25 +39,26 @@ packaging, demo, documentation
 
 ## Parts
 
-| Part | Builds | Done when | Needs | Sessions |
-|---|---|---|---|---|
-| base and core types | `model`, `strictjson`, `schema`, `safeout`, `clock`, `statefs`, `archtest`, the `connector` interfaces, Makefile, CI | import rules enforced; canonical bytes and strict decoding pass property tests; `make check` green | — | 1 |
-| vault | sealing, the three key sources, unseal, rekey, the `Secret` type | the vault invariants pass; an interrupted rekey recovers | base | 1 |
-| chain | records, checkpoints, verify, key rotation | the record invariants pass; a torn line recovers; 10,000 records verify | base | 1 |
-| egress and mint | the dialer, request building, credential attachment, App JWT, installation, refresh and client-credential tokens | the network invariants pass; mint works against a stub | base, the vault interface | 1 to 2 |
-| token and shield | token verification, the client, `contracttest/`, the shipped policy | the hash test passes against a real control plane; every answer in [policy.md](policy.md) is covered | base | 1 |
-| respond | projection, secret scan, markers, size caps, truncation | output invariants pass; the scanner is fuzzed | base | 1 |
-| GitHub | the connector and the fake GitHub | every tool has golden effects and requests; the fake enforces narrowing | egress and mint, respond | 1 |
-| broker, server, admin, CLI | the pipeline, held calls, taint, limits, configuration, the commands | the end-to-end script runs a read, a held write, an approval with `veilctl`, a resume and `log verify`; decision invariants pass | all above | 2 |
-| Slack | connector and fake | tools, bounds, golden tests | broker | 1 |
-| Gmail and Calendar | connectors, fake, the sign-in flow | recipient invariants pass; MIME golden tests; refresh rotation handled | broker | 2 |
-| generic OpenAPI | importer, connector, fake | refusals listed with reasons; the fuzzer finds no panic | broker | 1 |
-| MCP | `/mcp` | a conformance test against the published revision; the same refusals as the HTTP API | broker | 1 |
-| export and import | the file, the approval path, import | export without approval is impossible; round trip into a new vault | broker | 1 |
-| attack suite | `whimsey-attack`, fuzz targets, `selftest` | every scenario in [testing.md](testing.md) passes | the parts it attacks | 1 to 2 |
-| packaging and docs | Makefile targets, Docker, systemd unit, examples, demo, README, deploy, configure and operate pages, SECURITY, CHANGELOG | the quick start run from a clean clone prints what the README shows | all above | 1 to 2 |
+| Part | Builds | Done when | Needs | Sessions | Status |
+|---|---|---|---|---|---|
+| base and core types | `model`, `strictjson`, `schema`, `safeout`, `clock`, `statefs`, `archtest`, the `connector` interfaces, Makefile, CI | import rules enforced; canonical bytes and strict decoding pass property tests; `make check` green | — | 1 | not started |
+| vault | sealing, the three key sources, unseal, rekey, the `Secret` type | the vault invariants pass; an interrupted rekey recovers | base | 1 | not started |
+| chain | records, checkpoints, verify, key rotation | the record invariants pass; a torn line recovers; 10,000 records verify | base | 1 | not started |
+| egress and mint | the dialer, request building, credential attachment, App JWT, installation, refresh and client-credential tokens | the network invariants pass; mint works against a stub | base, the vault interface | 1 to 2 | not started |
+| token and shield | token verification, the client, `contracttest/`, the shipped policy | the hash test passes against a real control plane; every answer in [policy.md](policy.md) is covered | base | 1 | not started |
+| respond | projection, secret scan, markers, size caps, truncation | output invariants pass; the scanner is fuzzed | base | 1 | not started |
+| GitHub | the connector and the fake GitHub | every tool has golden effects and requests; the fake enforces narrowing | egress and mint, respond | 1 | not started |
+| broker, server, admin, CLI | the pipeline, held calls, taint, limits, configuration, the commands | the end-to-end script runs a read, a held write, an approval with `veilctl`, a resume and `log verify`; decision invariants pass | all above | 2 | not started |
+| Slack | connector and fake | tools, bounds, golden tests | broker | 1 | not started |
+| Gmail and Calendar | connectors, fake, the sign-in flow | recipient invariants pass; MIME golden tests; refresh rotation handled | broker | 2 | not started |
+| generic OpenAPI | importer, connector, fake | refusals listed with reasons; the fuzzer finds no panic | broker | 1 | not started |
+| MCP | `/mcp` | a conformance test against the published revision; the same refusals as the HTTP API | broker | 1 | not started |
+| export and import | the file, the approval path, import | export without approval is impossible; round trip into a new vault | broker | 1 | not started |
+| attack suite | `whimsey-attack`, fuzz targets, `selftest` | every scenario in [testing.md](testing.md) passes | the parts it attacks | 1 to 2 | not started |
+| real accounts | one run of every connector against throwaway GitHub, Slack and Google accounts, and an OpenAPI service, by the owner with their own test accounts; each connector's label set from `early` to `verified` only for what ran | every tool of every connector ran once for real, or is labelled `early` with the reason; no credential is kept after the run | the connectors, attack suite | 1 | not started |
+| packaging and docs | Makefile targets, Docker, systemd unit, examples, demo, README, deploy, configure and operate pages, SECURITY, CHANGELOG | the quick start run from a clean clone prints what the README shows | all above | 1 to 2 | not started |
 
-Estimate: 17 to 20 builder sessions. With the parallel groups run together, the
+Estimate: 18 to 21 builder sessions, counting the run on real accounts. With the parallel groups run together, the
 longest chain is 9 to 12 sessions: base, egress and mint, GitHub, broker, Gmail
 and Calendar, attack suite, packaging.
 
@@ -78,6 +86,10 @@ and Calendar, attack suite, packaging.
 
 ## Later releases
 
+Each later release starts with an architecture page for every new connector
+(what the provider can narrow, what Whimsey enforces itself, the fake, the
+tests), reviewed before any code, in the same form as [connectors.md](connectors.md).
+
 | Release | Adds |
 |---|---|
 | 0.2 | Microsoft 365, Jira and Confluence; a signed-login helper for MCP clients |
@@ -89,9 +101,9 @@ and Calendar, attack suite, packaging.
 - **MCP clients and short tokens.** AgentShield tokens live at most 15 minutes
   and stock MCP clients cannot sign a new login. v0.1 serves clients that can
   set the header per request. A small local helper would close the gap.
-- **Approval size.** AgentShield shows at most 32 KiB, so a long mail or file
-  that needs a person is refused.
-- **A data plane cannot force an ask.** Whimsey relies on the policy and refuses
-  when the floor is not met. A minimum-decision field in AgentShield would be
-  cleaner.
+- **Approval size.** Settled: AgentShield shows a long call in pages and the
+  person approves the hash of the whole text. The limit is now 1 MiB of text.
+- **A data plane cannot force an ask.** Settled: AgentShield takes
+  `require_approval` from a data plane. Whimsey sends it and still refuses a
+  call that ran without a spent approval.
 - **Real accounts.** Nothing here has been run against a provider.

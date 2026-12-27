@@ -95,6 +95,8 @@ name  = "support-agent"
 allow = ["gmail-support:search_messages", "gmail-support:get_message"]
 ask   = ["gmail-support:create_draft"]
 
+# Whimsey also sends require_approval for these calls; the rule keeps the
+# floor visible in the policy and covers a control plane without the field.
 [[rule]]
 name   = "whimsey-floor"
 when   = 'has(call.args.ctx) && call.args.ctx.floor == "ask"'
@@ -161,8 +163,12 @@ needs a new approval. One approval runs one call, once.
 2. An identical call from the same agent while one is held returns the same
    call ID. It is matched before authorize, so it asks nothing new and can never
    spend the approval: only resume does that.
-3. A person reads it with `veilctl approvals` and answers. The view shows the
-   whole tree, up to 32 KiB. A larger call that needs a person is refused.
+3. A person reads it with `veilctl approvals` and answers. A tree of up to
+   32 KiB is shown whole. A longer one (a long mail, a file) is shown in pages
+   of 32 KiB (`veilctl approvals ID -page N`), and the person approves the
+   SHA-256 of the whole text (`veilctl approve ID -sha256 HASH`), which
+   AgentShield accepts only after every page was served to that person. A tree
+   over AgentShield's text limit (1 MiB) is refused with `approval_unshowable`.
 4. `GET /v1/calls/{id}?wait=` long-polls AgentShield's approval and only reports.
 5. On resume Whimsey checks, in order: the caller is the same agent; the held
    call has not expired or run; the connection version is unchanged; `Check`
