@@ -96,6 +96,21 @@ tests), reviewed before any code, in the same form as [connectors.md](connectors
 | 0.3 | AWS and Cloudflare; short leases for tools that cannot go through a broker |
 | later | KMS key source, chain anchoring, tenants, a web page for connecting accounts |
 
+## Ready to sell (1.0)
+
+What a buyer asks before they hand a credential broker their company's keys.
+Several parts need the owner, an outside reviewer or a customer.
+
+| Part | Builds | Done when | Needs | Sessions | Status |
+|---|---|---|---|---|---|
+| Signed releases | archives and container images signed; checksum files signed | the release notes say how to check each signature, and a check in CI does it | owner (signing keys) | 1 | not started |
+| SBOM and provenance | an SBOM per archive and image, and a signed build provenance attestation from CI | a rebuild from the tag matches the provenance | — | 1 | not started |
+| Backup and restore | `whimsey backup` and `whimsey restore` of the sealed vault and the chain, and a restore drill in the tests | a restore into a new host serves the same connections; a backup never holds an unsealed secret; the operate page has the drill | — | 1 | not started |
+| Independent security review | an outside review of the vault, egress, mint and approval paths | the report is published with each finding's fix or reason | owner | owner | not started |
+| Design partners | two to three companies run Whimsey for their agents for a month | what they asked for is in this plan; each connector they used is labelled `verified` | owner | owner | not started |
+| Support and upgrade policy | `docs/support.md`: supported versions, how the vault and chain formats migrate, how security fixes reach customers | the page exists and matches what releases do | — | 1 | not started |
+| Data-handling statement | `docs/data-handling.md`: what Whimsey stores, what it never stores or logs, where keys live, how to delete a connection and its history | each claim points at the code or test that makes it true | — | 1 | not started |
+
 ## Open questions
 
 - **MCP clients and short tokens.** AgentShield tokens live at most 15 minutes
