@@ -141,7 +141,10 @@ Requests with no valid token are counted in memory and summarised in
 `refused.summary`, so they cannot fill the disk.
 
 A torn last line, with no newline, is cut off at start. Nothing was done on it:
-work starts only after `fsync` returns.
+work starts only after `fsync` returns. Start checks the whole chain first and
+changes nothing in one that does not verify. It also refuses to carry on a chain
+whose key the vault does not hold. After a write that fails, nothing more is
+written until a restart.
 
 ## Vault
 
