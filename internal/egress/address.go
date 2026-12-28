@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
+	"time"
 )
 
 func ranges(s ...string) []netip.Prefix {
@@ -71,7 +72,7 @@ func blocked(a netip.Addr, sealed []netip.Prefix) bool {
 // blocked, and dials the addresses it checked. Nothing looks the name up again,
 // so it cannot be changed between the check and the connection.
 func (c *Client) connect(ctx context.Context, e endpoint, sealed []netip.Prefix, roots *x509.CertPool) (*tls.Conn, error) {
-	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	ctx, cancel := context.WithTimeout(ctx, c.connectTimeout)
 	defer cancel()
 	var addrs []netip.Addr
 	if a, err := netip.ParseAddr(e.host); err == nil {
@@ -88,8 +89,13 @@ func (c *Client) connect(ctx context.Context, e endpoint, sealed []netip.Prefix,
 		}
 	}
 	var raw net.Conn
+	// Each address has a share of the time, so that a silent one does not use
+	// it all.
+	share := c.connectTimeout / time.Duration(len(addrs))
 	for _, a := range addrs {
-		conn, err := c.dial(ctx, "tcp", netip.AddrPortFrom(a.Unmap(), e.port).String())
+		attempt, stop := context.WithTimeout(ctx, share)
+		conn, err := c.dial(attempt, "tcp", netip.AddrPortFrom(a.Unmap(), e.port).String())
+		stop()
 		if err == nil {
 			raw = conn
 			break

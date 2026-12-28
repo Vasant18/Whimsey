@@ -86,9 +86,10 @@ type Options struct {
 // Client sends calls. It keeps no connection, cookie or token between them, and
 // uses no proxy.
 type Client struct {
-	timeout       time.Duration
-	maxResponse   int
-	perConnection int
+	connectTimeout time.Duration
+	timeout        time.Duration
+	maxResponse    int
+	perConnection  int
 
 	lookup func(ctx context.Context, host string) ([]netip.Addr, error)
 	dial   func(ctx context.Context, network, address string) (net.Conn, error)
@@ -99,7 +100,7 @@ type Client struct {
 
 // New makes a client.
 func New(o Options) *Client {
-	c := &Client{timeout: o.Timeout, maxResponse: o.MaxResponse, perConnection: o.PerConnection, busy: map[string]int{}}
+	c := &Client{connectTimeout: connectTimeout, timeout: o.Timeout, maxResponse: o.MaxResponse, perConnection: o.PerConnection, busy: map[string]int{}}
 	if c.timeout <= 0 {
 		c.timeout = defaultTimeout
 	}

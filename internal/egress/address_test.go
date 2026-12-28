@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/netip"
 	"testing"
+	"time"
 )
 
 func prefixes(s ...string) []netip.Prefix {
@@ -131,6 +132,36 @@ func TestTheCheckedAddressIsTheOneDialled(t *testing.T) {
 	want := []string{"1.1.1.1:8443", "[2606:4700::1]:8443"}
 	if lookups != 1 || !errors.Is(err, ErrConnect) || len(made.list) != 2 || made.list[0] != want[0] || made.list[1] != want[1] {
 		t.Errorf("%d lookups, dialled %v, %v", lookups, made.list, err)
+	}
+}
+
+func TestOneSilentAddressDoesNotUseAllTheTime(t *testing.T) {
+	c := New(Options{})
+	c.lookup = answers("1.1.1.1", "8.8.8.8")
+	made := &attempts{}
+	c.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if len(made.list) == 0 {
+			made.list = append(made.list, address)
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return made.dial(ctx, network, address)
+	}
+	c.connectTimeout = 400 * time.Millisecond
+	c.connect(context.Background(), endpoint{host: "api.test", port: 443}, nil, nil)
+	if len(made.list) != 2 {
+		t.Fatalf("dialled %v", made.list)
+	}
+}
+
+// The system's resolver goes through the same check.
+func TestLocalhostIsRefused(t *testing.T) {
+	_, err := New(Options{}).connect(context.Background(), endpoint{host: "localhost", port: 443}, nil, nil)
+	if !errors.Is(err, ErrAddress) {
+		t.Fatal(err)
 	}
 }
 
