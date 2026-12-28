@@ -76,6 +76,7 @@ listed test does not exist in the repository once the part that owns it is in.
 | The intent is on disk before the first byte goes to a provider | `TestIntentBeforeNetwork` | `broker` |
 | Any edit, deletion, reorder or cut before a checkpoint is detected | `TestChainTamperDetected` | `chain` |
 | Verification with a pinned key rejects a chain signed by another | `TestVerifyNeedsPinnedKey` | `chain` |
+| Records added to the file while no server ran are reported as unproven, also after the server has signed past them | `TestForgedTailIsNotSignedAway` | `chain` |
 | State files are created private and refused if they are not | `TestStateFilesPrivate` | `statefs` |
 | The import rules in [overview.md](overview.md) hold | `TestImportRules` | `archtest` |
 

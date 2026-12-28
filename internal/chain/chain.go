@@ -59,7 +59,9 @@ type Chain struct {
 	head        string
 	signedMs    int64
 	keys        []ed25519.PublicKey // the last is in use
-	trusted     bool                // the signer holds the key in use
+	version     int64               // the signer's version of it, 0 until found
+	inherited   *Span               // unsigned records found by Open, not yet named
+	recoveries  int64               // log.recovery records after the last checkpoint
 	recovered   bool
 	broken      error
 }
@@ -70,7 +72,7 @@ func Create(dataDir string, lock *statefs.Lock, signer Signer, clk clock.Clock, 
 	if lock == nil {
 		return nil, errors.New("chain: take the data directory's lock first")
 	}
-	_, key, err := signer.SigningKey()
+	version, key, err := signer.SigningKey()
 	if err != nil {
 		return nil, fmt.Errorf("chain: the checkpoint key: %w", err)
 	}
@@ -83,7 +85,7 @@ func Create(dataDir string, lock *statefs.Lock, signer Signer, clk clock.Clock, 
 	if err != nil {
 		return nil, fmt.Errorf("chain: %w", err)
 	}
-	c := &Chain{dir: dir, signer: signer, clock: clk, head: zeroHash, keys: []ed25519.PublicKey{key}, trusted: true}
+	c := &Chain{dir: dir, signer: signer, clock: clk, head: zeroHash, keys: []ed25519.PublicKey{key}, version: version}
 	if err := c.start(body); err != nil {
 		c.closeFiles()
 		return nil, err
@@ -134,7 +136,8 @@ func (c *Chain) closeFiles() error {
 }
 
 // Open checks the whole chain, cuts off a torn last line and carries it on. A
-// damaged chain is left exactly as it is.
+// damaged chain is left exactly as it is. Unsigned records after the last
+// checkpoint are not taken on trust: see Inherited.
 func Open(dataDir string, lock *statefs.Lock, signer Signer, clk clock.Clock) (*Chain, error) {
 	if lock == nil {
 		return nil, errors.New("chain: take the data directory's lock first")
@@ -163,6 +166,7 @@ func (c *Chain) load() error {
 		return damaged("%s does not list the keys the records show", keysName)
 	}
 	c.seq, c.head, c.signed, c.signedMs, c.keys = r.seq, r.head, r.last.Seq, r.last.TimeMs, r.keys()
+	c.recoveries, c.inherited = r.exempt, inherited(r.last.Seq, r.open)
 	// While sealed this waits for the first write or checkpoint.
 	if err := c.trust(); err != nil && !errors.Is(err, vault.ErrSealed) {
 		return err
@@ -188,11 +192,38 @@ func (c *Chain) load() error {
 	return nil
 }
 
+// inherited is the range of the unsigned records that nothing names yet.
+func inherited(signed int64, open []unsigned) *Span {
+	var span *Span
+	for i, record := range open {
+		if record.signed || record.named {
+			continue
+		}
+		seq := signed + 1 + int64(i)
+		if span == nil {
+			span = &Span{From: seq}
+		}
+		span.To, span.AfterClose = seq, span.AfterClose || record.afterClose
+	}
+	return span
+}
+
+// Inherited is the range of unsigned records Open found, if any. Verify goes on
+// reporting them as unproven. Read it before the first checkpoint.
+func (c *Chain) Inherited() (Span, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.inherited == nil {
+		return Span{}, false
+	}
+	return *c.inherited, true
+}
+
 func (c *Chain) key() ed25519.PublicKey { return c.keys[len(c.keys)-1] }
 
-// version finds the signer's version of the key in use. After an interrupted
+// find looks up the signer's version of the key in use. After an interrupted
 // change of key it is not the newest.
-func (c *Chain) version() (int64, error) {
+func (c *Chain) find() (int64, error) {
 	newest, public, err := c.signer.SigningKey()
 	if err != nil {
 		return 0, err
@@ -215,12 +246,29 @@ func (c *Chain) version() (int64, error) {
 
 // trust makes sure, once, that the chain is this vault's.
 func (c *Chain) trust() error {
-	if c.trusted {
+	if c.version != 0 {
 		return nil
 	}
-	_, err := c.version()
-	c.trusted = err == nil
+	version, err := c.find()
+	c.version = version
 	return err
+}
+
+// use signs with the key in use.
+func (c *Chain) use(message []byte) ([]byte, error) {
+	if err := c.trust(); err != nil {
+		return nil, err
+	}
+	signature, err := c.signature(c.version, c.key(), message)
+	if err == nil || errors.Is(err, vault.ErrSealed) {
+		return signature, err
+	}
+	// The version may have moved; look again.
+	c.version = 0
+	if err := c.trust(); err != nil {
+		return nil, err
+	}
+	return c.signature(c.version, c.key(), message)
 }
 
 // signature signs with the key in use, and checks what it was given.
@@ -239,7 +287,7 @@ func (c *Chain) signature(version int64, key ed25519.PublicKey, message []byte) 
 // types strictjson.Canonical takes: integers are int64.
 func (c *Chain) Append(kind Kind, body map[string]any) (Record, error) {
 	switch {
-	case kind == KindLogKey || !kinds[kind]:
+	case kind.ofTheChain() || !kinds[kind]:
 		return Record{}, errors.New("chain: not a kind of record that can be appended")
 	case body == nil:
 		return Record{}, errors.New("chain: a record needs a body")
@@ -278,7 +326,7 @@ func (c *Chain) room() error {
 	if err := c.trust(); err != nil && !errors.Is(err, vault.ErrSealed) {
 		return err
 	}
-	if c.seq-c.signed >= maxTail {
+	if c.seq-c.signed-c.recoveries >= maxTail {
 		if err := c.sign(); err != nil {
 			return fmt.Errorf("%w: %w", ErrUnsigned, err)
 		}
@@ -286,22 +334,54 @@ func (c *Chain) room() error {
 	return nil
 }
 
-func (c *Chain) write(kind Kind, body string, timeMs int64) (Record, error) {
+// next is the record that would follow the last one.
+func (c *Chain) next(kind Kind, body string, timeMs int64) Record {
 	r := Record{Seq: c.seq + 1, Prev: c.head, TimeMs: timeMs, Kind: kind, Body: body}
 	r.Hash = r.sum()
+	return r
+}
+
+// write adds a record, signed if the vault is unsealed.
+func (c *Chain) write(kind Kind, body string, timeMs int64) (Record, error) {
+	r := c.next(kind, body, timeMs)
+	signature, err := c.use(recordMessage(r.Hash))
+	switch {
+	case err == nil:
+		r.Sig = encodeKey(signature)
+	case !errors.Is(err, vault.ErrSealed) || kind.mustBeSigned():
+		return Record{}, fmt.Errorf("chain: the record cannot be signed: %w", err)
+	}
+	return r, c.put(r)
+}
+
+func (c *Chain) put(r Record) error {
 	if err := c.records.Append(append(r.encode(), '\n')); err != nil {
 		c.broken = fmt.Errorf("%w: %w", ErrBroken, err)
-		return Record{}, c.broken
+		return c.broken
 	}
 	c.seq, c.head = r.Seq, r.Hash
-	return r, nil
+	return nil
+}
+
+// name records that the unsigned records found at the start are not vouched for,
+// before a checkpoint covers them.
+func (c *Chain) name() error {
+	if c.inherited == nil {
+		return nil
+	}
+	body := encode(recovery{c.inherited.From, c.inherited.To})
+	if _, err := c.write(KindLogRecovery, string(body), c.now()); err != nil {
+		return err
+	}
+	c.inherited, c.recoveries = nil, c.recoveries+1
+	return nil
 }
 
 // due reports whether there is something to sign and it is time to.
 func (c *Chain) due() bool {
 	age := c.now() - c.signedMs
 	// A clock that went back says nothing about how long it has been.
-	return c.seq > c.signed && (c.seq-c.signed >= maxTail || age >= signEvery.Milliseconds() || age < 0)
+	return c.seq > c.signed && (c.seq-c.signed-c.recoveries >= maxTail || age >= signEvery.Milliseconds() || age < 0)
 }
 
 // sign writes a checkpoint of the head, if it has none.
@@ -309,12 +389,11 @@ func (c *Chain) sign() error {
 	if c.seq == c.signed {
 		return nil
 	}
-	version, err := c.version()
-	if err != nil {
+	if err := c.name(); err != nil {
 		return err
 	}
 	now := c.now()
-	signature, err := c.signature(version, c.key(), checkpointMessage(c.seq, c.head, now))
+	signature, err := c.use(checkpointMessage(c.seq, c.head, now))
 	if err != nil {
 		return err
 	}
@@ -323,7 +402,7 @@ func (c *Chain) sign() error {
 		c.broken = fmt.Errorf("%w: %w", ErrBroken, err)
 		return c.broken
 	}
-	c.signed, c.signedMs, c.trusted = c.seq, now, true
+	c.signed, c.signedMs, c.recoveries = c.seq, now, 0
 	return nil
 }
 
@@ -335,7 +414,7 @@ func (c *Chain) Checkpoint() error {
 	if c.broken != nil {
 		return c.broken
 	}
-	if _, err := c.version(); err != nil {
+	if _, err := c.find(); err != nil {
 		return err
 	}
 	return c.sign()
@@ -364,8 +443,9 @@ func (c *Chain) Head() (int64, string) {
 // Recovered reports that Open cut off a torn line.
 func (c *Chain) Recovered() bool { return c.recovered }
 
-// Close signs what is new and lets go of the files. Close the chain before the
-// vault is sealed. An error means the last records are unsigned.
+// Close writes the signed record of a clean shutdown, signs it and lets go of
+// the files. Close the chain before the vault is sealed. An error means the last
+// records are unsigned.
 func (c *Chain) Close() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -374,8 +454,26 @@ func (c *Chain) Close() error {
 	}
 	err := c.broken
 	if err == nil {
-		err = c.sign()
+		err = c.markClosed()
 	}
 	c.broken = errClosed
 	return errors.Join(err, c.closeFiles())
+}
+
+func (c *Chain) markClosed() error {
+	_, err := c.find()
+	switch {
+	// Sealed with everything signed is a shutdown with nothing left to say.
+	case errors.Is(err, vault.ErrSealed):
+		return c.sign()
+	case err != nil:
+		return err
+	}
+	if err := c.room(); err != nil {
+		return err
+	}
+	if _, err := c.write(KindLogClose, "{}", c.now()); err != nil {
+		return err
+	}
+	return c.sign()
 }

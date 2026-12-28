@@ -6,6 +6,7 @@ package chain
 
 import (
 	"bytes"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/Vasant18/whimsey/internal/strictjson"
 )
@@ -44,8 +46,11 @@ const (
 	KindTaintClear       Kind = "taint.clear"
 	KindLeakResponse     Kind = "leak.response"
 	KindLeakEffect       Kind = "leak.effect"
-	// KindLogKey is a change of checkpoint key. Only Rotate writes it.
-	KindLogKey Kind = "log.key"
+	// The chain alone writes the log kinds: a change of checkpoint key, a clean
+	// shutdown, and unsigned records found on disk at a start.
+	KindLogKey      Kind = "log.key"
+	KindLogClose    Kind = "log.close"
+	KindLogRecovery Kind = "log.recovery"
 )
 
 var kinds = map[Kind]bool{
@@ -54,8 +59,14 @@ var kinds = map[Kind]bool{
 	KindCredRevoke: true, KindCredRefreshStart: true, KindCredRefreshDone: true, KindVaultInit: true,
 	KindVaultUnseal: true, KindVaultSeal: true, KindVaultRekey: true, KindVaultExport: true,
 	KindConnectorEnable: true, KindConnectorDisable: true, KindTaintClear: true, KindLeakResponse: true,
-	KindLeakEffect: true, KindLogKey: true,
+	KindLeakEffect: true, KindLogKey: true, KindLogClose: true, KindLogRecovery: true,
 }
+
+func (k Kind) ofTheChain() bool { return strings.HasPrefix(string(k), "log.") }
+
+// mustBeSigned are the kinds that are only written while the vault is unsealed:
+// the chain's own, and the history of the credentials.
+func (k Kind) mustBeSigned() bool { return k.ofTheChain() || strings.HasPrefix(string(k), "cred.") }
 
 const (
 	maxBody = 128 << 10
@@ -76,6 +87,9 @@ type Record struct {
 	Kind   Kind   `json:"kind"`
 	Body   string `json:"body"`
 	Hash   string `json:"hash"`
+	// Sig is by the checkpoint key over the hash, and empty for a record written
+	// while the vault was sealed.
+	Sig string `json:"sig"`
 }
 
 func hashHex(data []byte) string {
@@ -90,6 +104,13 @@ func (r Record) sum() string {
 	b = strconv.AppendInt(b, r.TimeMs, 10)
 	b = append(append(append(b, '\n'), r.Kind...), '\n')
 	return hashHex(append(b, r.Body...))
+}
+
+func recordMessage(hash string) []byte { return []byte("whimsey record signature v1\x00" + hash) }
+
+func (r Record) signedBy(key ed25519.PublicKey) bool {
+	signature, err := decodeExact(r.Sig, ed25519.SignatureSize)
+	return err == nil && ed25519.Verify(key, recordMessage(r.Hash), signature)
 }
 
 // encode is the only way a value is written, so a line that differs from it is
@@ -153,6 +174,13 @@ func parseRecord(line []byte) (Record, error) {
 		return Record{}, errors.New("a kind that is not known")
 	case r.Hash != r.sum():
 		return Record{}, errors.New("the hash does not match the record")
+	case r.Sig == "" && r.Kind.mustBeSigned():
+		return Record{}, errors.New("a kind of record that is always signed has no signature")
+	}
+	if r.Sig != "" {
+		if _, err := decodeExact(r.Sig, ed25519.SignatureSize); err != nil {
+			return Record{}, err
+		}
 	}
 	if _, err := bodyTree(r.Body); err != nil {
 		return Record{}, err

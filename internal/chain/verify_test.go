@@ -36,6 +36,7 @@ func (f *forge) key() ed25519.PrivateKey { return f.keys[len(f.keys)-1] }
 func (f *forge) record(kind Kind, body string) Record {
 	r := Record{Seq: f.seq + 1, Prev: f.head, TimeMs: 1000 + f.seq, Kind: kind, Body: body}
 	r.Hash = r.sum()
+	r.Sig = encodeKey(ed25519.Sign(f.key(), recordMessage(r.Hash)))
 	f.seq, f.head = r.Seq, r.Hash
 	f.records = append(f.records, string(r.encode()))
 	return r
@@ -64,11 +65,11 @@ func (f *forge) sign() {
 func (f *forge) rotate(next byte) {
 	old, fresh := f.key(), testKey(next)
 	m := keyChangeMessage(f.seq+1, f.head, 1000+f.seq, public(old), public(fresh))
+	f.keys = append(f.keys, fresh)
 	f.record(KindLogKey, string(encode(keyChange{
 		NewKey: encodeKey(public(fresh)), NewKid: keyID(public(fresh)), NewSignature: encodeKey(ed25519.Sign(fresh, m)),
 		OldKey: encodeKey(public(old)), OldKid: keyID(public(old)), OldSignature: encodeKey(ed25519.Sign(old, m)),
 	})))
-	f.keys = append(f.keys, fresh)
 	f.sign()
 }
 
@@ -330,11 +331,11 @@ func TestForgedKeyChangeIsRefused(t *testing.T) {
 	// change writes a log.key record with any keys and signers.
 	change := func(f *forge, old, next, oldSigner, newSigner ed25519.PrivateKey, seq int64, prev string) {
 		m := keyChangeMessage(seq, prev, 1000+f.seq, public(old), public(next))
+		f.keys = append(f.keys, next)
 		f.record(KindLogKey, string(encode(keyChange{
 			NewKey: encodeKey(public(next)), NewKid: keyID(public(next)), NewSignature: encodeKey(ed25519.Sign(newSigner, m)),
 			OldKey: encodeKey(public(old)), OldKid: keyID(public(old)), OldSignature: encodeKey(ed25519.Sign(oldSigner, m)),
 		})))
-		f.keys = append(f.keys, next)
 		f.sign()
 	}
 	k1, k2, evil := testKey(1), testKey(2), testKey(66)
@@ -355,8 +356,8 @@ func TestForgedKeyChangeIsRefused(t *testing.T) {
 			r, err := decode[Record]([]byte(real.records[1]))
 			must(t, err)
 			f.add(1)
-			f.record(KindLogKey, r.Body)
 			f.keys = append(f.keys, k2)
+			f.record(KindLogKey, r.Body)
 			f.sign()
 		},
 	} {

@@ -27,7 +27,7 @@ func (c *Chain) Rotate() (ed25519.PublicKey, error) {
 	if err := c.room(); err != nil {
 		return nil, err
 	}
-	version, err := c.version()
+	version, err := c.find()
 	if err != nil {
 		return nil, err
 	}
@@ -63,10 +63,17 @@ func (c *Chain) Rotate() (ed25519.PublicKey, error) {
 		NewKey: encodeKey(next), NewKid: keyID(next), NewSignature: encodeKey(newSignature),
 		OldKey: encodeKey(c.key()), OldKid: keyID(c.key()), OldSignature: encodeKey(oldSignature),
 	})
-	if _, err := c.write(KindLogKey, string(body), now); err != nil {
+	record := c.next(KindLogKey, string(body), now)
+	// From its own record on, the new key is the one in use.
+	recordSignature, err := c.signature(nextVersion, next, recordMessage(record.Hash))
+	if err != nil {
 		return nil, err
 	}
-	c.keys = append(c.keys, next)
+	record.Sig = encodeKey(recordSignature)
+	if err := c.put(record); err != nil {
+		return nil, err
+	}
+	c.keys, c.version = append(c.keys, next), nextVersion
 	return slices.Clone(next), c.finishRotation()
 }
 

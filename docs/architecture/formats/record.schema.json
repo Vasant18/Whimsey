@@ -4,7 +4,7 @@
   "description": "One line of the chain. body is JSON text; its fields by kind are listed in formats.md.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["seq", "prev", "time_ms", "kind", "body", "hash"],
+  "required": ["seq", "prev", "time_ms", "kind", "body", "hash", "sig"],
   "properties": {
     "seq": { "type": "integer", "minimum": 1 },
     "prev": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
@@ -14,10 +14,12 @@
         "call.intent", "call.result", "call.refused", "call.held", "call.cancelled", "call.resolved", "refused.summary",
         "cred.add", "cred.rotate", "cred.confirm", "cred.revoke", "cred.refresh.start", "cred.refresh.done",
         "vault.init", "vault.unseal", "vault.seal", "vault.rekey", "vault.export",
-        "connector.enable", "connector.disable", "taint.clear", "leak.response", "leak.effect", "log.key"
+        "connector.enable", "connector.disable", "taint.clear", "leak.response", "leak.effect",
+        "log.key", "log.close", "log.recovery"
       ]
     },
     "body": { "type": "string", "maxLength": 131072 },
-    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "sig": { "type": "string", "pattern": "^([A-Za-z0-9_-]{86})?$" }
   }
 }

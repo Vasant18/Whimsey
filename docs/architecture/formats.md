@@ -75,12 +75,17 @@ test compares the two for a set of hard strings.
 
 ## Chain
 
-A record is `{seq, prev, time_ms, kind, body, hash}`. `body` is a string holding
-JSON, kept as the exact bytes hashed.
+A record is `{seq, prev, time_ms, kind, body, hash, sig}`. `body` is a string
+holding JSON, kept as the exact bytes hashed.
 
 ```
 hash = SHA-256("whimsey record v1\0" ‖ seq ‖ "\n" ‖ prev ‖ "\n" ‖ time_ms ‖ "\n" ‖ kind ‖ "\n" ‖ body)
 ```
+
+`sig` is the checkpoint key's Ed25519 signature over
+`"whimsey record signature v1\0" ‖ hash`, made as the record is written. It is
+empty for a record written while the vault was sealed. `cred.*` and `log.*`
+records are always signed: they are written only while the vault is unsealed.
 
 The first record has `seq` 1 and `prev` 64 zeros. A checkpoint is
 `{schema, seq, head, time_ms, kid, signature}` with an Ed25519 signature over
@@ -107,8 +112,9 @@ A chain verifies when all of this holds:
 - the records are numbered 1, 2, 3 and each `prev` is the `hash` before it;
 - each checkpoint signs a later record than the one before it, names the record's
   hash and is signed by the key in use at that record;
-- no record is more than 100 after the last checkpoint ahead of it, and there is
-  at least one checkpoint;
+- every `sig` that is not empty is by the key in use at that record;
+- no record is more than 100 after the last checkpoint ahead of it, not counting
+  `log.recovery` records, and there is at least one checkpoint;
 - no checkpoint signs a record that is not there;
 - the pinned key, when one is given, is one of the chain's keys. Each change is
   signed by both sides, so any one of them vouches for the line. Without a pinned
@@ -116,6 +122,19 @@ A chain verifies when all of this holds:
 
 A checkpoint line kept outside the data directory can be given as well: the chain
 must still hold the record it signs.
+
+### Records that are not proven
+
+A start does not take unsigned records after the last checkpoint on trust: the
+server did not see them written. Before its first checkpoint it writes a
+`log.recovery` record with the body `{"from", "to"}`, naming from the first such
+record to the last. A clean shutdown writes a `log.close` record with the body
+`{}` and then a checkpoint.
+
+A chain that verifies can still hold unproven records, and verification lists
+them: the unsigned records a `log.recovery` names, which stay listed for good,
+and the unsigned records after the last checkpoint. Each run says whether it
+follows a clean shutdown, where the server leaves nothing behind it.
 
 | Kind | Body |
 |---|---|
@@ -133,6 +152,8 @@ must still hold the record it signs.
 | `taint.clear` | agent, by |
 | `leak.response`, `leak.effect` | call_id, connection, entry name, encoding |
 | `log.key` | both public keys, both key IDs, both signatures |
+| `log.close` | none |
+| `log.recovery` | from, to |
 
 The redacted effect in `call.intent` replaces `body`, `text` and other fields a
 tool marks as content with `{"sha256": …, "bytes": …}`. A connection with

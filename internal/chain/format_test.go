@@ -76,6 +76,8 @@ func TestRecordLineHasOneReading(t *testing.T) {
 		"reordered":      `{"prev":"` + r.Prev + `",` + strings.Replace(s[1:], `"prev":"`+r.Prev+`",`, "", 1),
 		"other escape":   strings.Replace(s, `vault.init`, `vault\u002einit`, 1),
 		"two values":     s + s,
+		"missing sig":    strings.Replace(s, `,"sig":""`, "", 1),
+		"short sig":      strings.Replace(s, `"sig":""`, `"sig":"AAAA"`, 1),
 		"too long":       `{"body":"` + strings.Repeat("a", maxLine) + `"}`,
 	} {
 		if _, err := parseRecord([]byte(bad)); err == nil {
@@ -98,6 +100,8 @@ func TestRecordLineHasOneReading(t *testing.T) {
 		"body with a fraction": func(r *Record) { r.Body = `{"a":1.5}` },
 		"body too large":       func(r *Record) { r.Body = `{"a":"` + strings.Repeat("a", maxBody) + `"}` },
 		"wrong hash":           func(r *Record) { r.Hash = zeroHash },
+		"an unsigned cred":     func(r *Record) { r.Kind = KindCredRevoke },
+		"an unsigned close":    func(r *Record) { r.Kind, r.Body = KindLogClose, "{}" },
 	} {
 		r := goodRecord()
 		change(&r)

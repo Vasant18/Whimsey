@@ -50,9 +50,11 @@ type Report struct {
 	Head        string
 	// LastCheckpoint is worth keeping outside the data directory.
 	LastCheckpoint []byte
-	// Unsigned is the number of records after the last checkpoint. Nothing
-	// shows that they are the ones written.
+	// Unsigned is the number of records after the last checkpoint. They can be
+	// cut without a trace.
 	Unsigned int64
+	// Unproven are the records that may have been written by someone else.
+	Unproven []Span
 	// Torn is a last line cut short, which was left out.
 	Torn bool
 	// Keys are the public checkpoint keys, the first one first.
@@ -177,8 +179,15 @@ func Verify(dataDir string, opts Options) (Report, error) {
 			return Report{}, fmt.Errorf("%w: the saved checkpoint is not signed by this chain's key", ErrWrongKey)
 		}
 	}
+	// Those with no signature, no checkpoint and no recovery record yet.
+	for i, record := range r.open {
+		if !record.signed && !record.named {
+			r.doubt(r.last.Seq+1+int64(i), record.afterClose)
+		}
+	}
 	return Report{
 		Records: r.seq, Checkpoints: r.count, Head: r.head, LastCheckpoint: r.last.encode(),
 		Unsigned: r.seq - r.last.Seq, Torn: r.records.torn() || r.checkpoints.torn(), Keys: r.keys(),
+		Unproven: r.unproven,
 	}, nil
 }

@@ -208,7 +208,7 @@ func TestAppendRefuses(t *testing.T) {
 	must(t, err)
 	must(t, e.Close())
 	must(t, e.reopen())
-	if r := e.report(); r.Records != 3 {
+	if r := e.report(); r.Records != 4 {
 		t.Errorf("%+v", r)
 	}
 }
@@ -299,7 +299,7 @@ func TestTornLineRecovers(t *testing.T) {
 		}
 		e.add(1)
 		must(t, e.Close())
-		if r := e.report(); r.Records != 5 || r.Torn || r.Unsigned != 0 {
+		if r := e.report(); r.Records != 6 || r.Torn || r.Unsigned != 0 || r.Unproven != nil {
 			t.Errorf("%s: %+v", name, r)
 		}
 	}
@@ -371,7 +371,7 @@ func TestSealedVaultStopsTheChainAtTheLimit(t *testing.T) {
 	e.unseal()
 	e.add(1)
 	// The last ones are signed before the new one is written.
-	if r := e.report(); r.Unsigned != 1 || r.Records != maxTail+4 {
+	if r := e.report(); r.Unsigned != 1 || r.Records != maxTail+4 || r.Unproven != nil {
 		t.Errorf("after unsealing: %+v", r)
 	}
 }
@@ -431,7 +431,7 @@ func TestAWriteThatFailsStopsTheChain(t *testing.T) {
 		}
 		e.add(1)
 		must(t, e.Close())
-		if r := e.report(); r.Records != 4 || r.Unsigned != 0 {
+		if r := e.report(); r.Records != 5 || r.Unsigned != 0 {
 			t.Errorf("%s: %+v", name, r)
 		}
 		openLog = real
@@ -457,7 +457,7 @@ func TestTenThousandRecordsVerify(t *testing.T) {
 	c, err := Create(e.data, e.lock, e.vault, e.clock, initBody)
 	must(t, err)
 	e.Chain = c
-	e.add(9999)
+	e.add(9998)
 	must(t, e.Close())
 	r := e.report()
 	if r.Records != 10_000 || r.Unsigned != 0 || r.Checkpoints != 101 {
@@ -496,7 +496,7 @@ func TestManyWritersAndAReader(t *testing.T) {
 		}
 	}
 	must(t, e.Close())
-	if r := e.report(); r.Records != 241 || r.Unsigned != 0 {
+	if r := e.report(); r.Records != 242 || r.Unsigned != 0 {
 		t.Errorf("%+v", r)
 	}
 }

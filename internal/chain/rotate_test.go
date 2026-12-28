@@ -62,7 +62,7 @@ func TestKeyRotation(t *testing.T) {
 	must(t, e.reopen())
 	e.add(1)
 	must(t, e.Close())
-	if r := e.verifiesFor(first, second, third); r.Records != 10 || r.Unsigned != 0 {
+	if r := e.verifiesFor(first, second, third); r.Records != 12 || r.Unsigned != 0 {
 		t.Errorf("%+v", r)
 	}
 }
@@ -210,7 +210,7 @@ func TestRotationAtTheLimit(t *testing.T) {
 	fail = false
 	second := e.rotate()
 	must(t, e.Close())
-	if r := e.verifiesFor(first, second); r.Records != maxTail+2 {
+	if r := e.verifiesFor(first, second); r.Records != maxTail+3 || r.Unproven != nil {
 		t.Errorf("%+v", r)
 	}
 }

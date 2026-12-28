@@ -255,6 +255,24 @@ and after it without trusting `keys.json`.
 **Consequence:** while the vault is sealed only 100 records can be written past
 the last checkpoint, and a sealing broker signs before it drops the key.
 
+## Records are signed as they are written
+
+**Chosen:** each record carries its own signature by the checkpoint key, unless
+the vault was sealed. A start names the unsigned records it finds after the last
+checkpoint in a signed `log.recovery` record before it signs a checkpoint over
+them, and they are reported as unproven from then on.
+
+**Alternatives:** sign at the next checkpoint whatever is on disk; a MAC under a
+key derived in the vault; refuse to start with an unsigned tail.
+
+**Why:** whoever can write the data directory could otherwise append records
+while the server is down and have them signed for him. A signature can be checked
+away from the host with the public key, and a MAC cannot. Refusing to start
+would let a crash while sealed stop the broker.
+
+**Consequence:** every record costs one signature. Records written while sealed
+are proven only if the same server lives to sign a checkpoint.
+
 ## Connecting a Google account from the command line
 
 **Chosen:** `whimsey cred add` runs the installed-app OAuth flow with PKCE and a
