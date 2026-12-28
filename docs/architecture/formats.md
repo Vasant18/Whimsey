@@ -117,7 +117,13 @@ work starts only after `fsync` returns.
 ## Vault
 
 The sealing and its additional data are in [vault.md](vault.md). The header's
-`check` is `HMAC-SHA-256(KEK, "whimsey kek check v1" ‖ vault_id)`.
+`check` is `HMAC-SHA-256(KEK, "whimsey kek check v1" ‖ vault_id)`, where
+`vault_id` is the 32 hex characters.
+
+An entry file is `<entry id>.<version>.json`; all versions of a credential have
+its ID. The header and entries are read as strictly as they are written: a
+missing key, or an empty value that would not be written, is refused. The vault
+directory and a generation hold nothing else.
 
 ## Held call
 
@@ -139,8 +145,9 @@ whimsey-share-1:<set>:<k>:<x>:<y>:<sum>
 
 `set` is 8 random bytes in hex, shared by one split. `k` is the threshold,
 `x` the share number from 1 to 255, `y` the 32 bytes in base64url, `sum` the
-first 8 hex digits of SHA-256 over everything before it. Arithmetic is over
-GF(256) with the polynomial 0x11b.
+first 8 hex digits of SHA-256 over everything before it, not counting the colon
+in front of the sum. Arithmetic is over GF(256) with the polynomial 0x11b.
+Numbers have no sign or leading zero.
 
 ## Export file
 

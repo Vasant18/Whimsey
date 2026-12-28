@@ -49,6 +49,13 @@ one of these, chosen at `whimsey init`:
 
 A KMS source is left for later.
 
+A new passphrase may not hold a control or unseen character. A rekey to a key
+file needs a new path: a file that exists is never written over, and the key
+already in use is refused. Afterwards `[key] file` must name the new file.
+
+A new set of shares is handed out before the header is written, so a vault is
+never sealed under shares that nobody received.
+
 `vault.json` holds a check value,
 `HMAC-SHA-256(KEK, "whimsey kek check v1" ‖ vault id)`, so a wrong passphrase
 or a mixed set of shares is refused without opening any entry. Shares carry a
@@ -123,12 +130,40 @@ vault's KEK. It never prints a secret.
 
 `rekey` writes every new entry file beside the old one, then swaps `vault.json`
 last. An interrupted rekey leaves the old KEK working and is finished or removed
-at the next start.
+at the next unseal. If writing `vault.json` itself fails, the vault seals and
+says that either key may be the one; both are kept until an unseal shows which.
+Calls go on while new shares are handed out; other changes wait.
 
 A refresh exchange is journalled: `cred.refresh.start` before the request,
 `cred.refresh.done` after the new token is stored. If the answer is lost, the
 connection is `needs_reconnect` and every call through it is refused until the
 operator connects it again.
+
+## What is checked, and when
+
+Unsealing opens every version of every entry. One that is changed, moved,
+missing its newer version or not expected keeps the vault sealed, and nothing is
+removed. Only after that are the leftovers of interrupted changes removed: other
+generations, replaced versions and temporary files.
+
+While unsealed the vault remembers which version of each credential is live. A
+file rolled back, added or removed by anyone else is refused at its next use or
+at the next change.
+
+What a restart cannot see, because no record of the set of entries is kept: an
+entry deleted whole, or the whole data directory put back as it was earlier.
+Restore a backup into an empty directory, so that newer files are not mixed with
+older ones.
+
+The name `checkpoint-key` belongs to Whimsey. The signing key never leaves the
+vault; the chain asks for signatures.
+
+When a provider replaces a refresh token the vault is given only the new token;
+the client, the URLs, the scopes and the destinations are carried over from the
+entry it has proved.
+
+A secret that goes into a header or a form must be printable ASCII with no space
+at either end.
 
 ## Revoking
 

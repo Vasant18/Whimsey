@@ -338,6 +338,42 @@ one a reviewed line; a list of banned ones lets the next one through.
 **Why:** expiry, taint, approval windows and daily counts are security rules,
 and each is tested by moving a clock.
 
+## Unsealing opens everything first
+
+**Chosen:** unseal decrypts and checks every entry before it removes anything an
+interrupted change left. One bad entry keeps the vault sealed.
+
+**Alternatives:** unseal and refuse only the damaged credential; finish or remove
+an interrupted rekey before the key is known.
+
+**Why:** the header alone cannot say which generation is good. Removing on the
+word of a restored or edited header could destroy the only usable entries. A
+damaged vault is a reason to stop, not to serve the rest.
+
+## A secret is read without becoming a string
+
+**Chosen:** the sealed plaintext is read token by token into byte slices, and
+`vault.Secret` holds them behind a function value. Its JSON and text marshalling
+fail. The key encryption key is in a locked page outside the Go heap.
+
+**Alternatives:** decode into a struct; a `String` method that returns a
+placeholder and marshalling that writes it.
+
+**Why:** a string cannot be overwritten. A printer that walks fields by
+reflection finds only an address. A placeholder that serialises could be stored
+and later read as the value.
+
+## The vault is given the data directory's lock
+
+**Chosen:** `vault.Open` and `vault.Init` require the caller's
+`*statefs.Lock`.
+
+**Alternatives:** the vault takes the lock itself.
+
+**Why:** one process holds one lock over the vault, the chain and the state
+files. `vault.List` alone reads without it, so `cred list` works while the
+server runs.
+
 ## What changed from DESIGN.md
 
 | Design said | Architecture says |

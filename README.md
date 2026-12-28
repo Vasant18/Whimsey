@@ -27,7 +27,7 @@ Linux or macOS).
 | Research | done |
 | Design | done |
 | Architecture | done |
-| Build | started: core types, strict decoding, argument schemas, state files, connector interfaces |
+| Build | started: core types, strict decoding, argument schemas, state files, connector interfaces, the sealed vault |
 
 Planned first connectors: GitHub, Slack, Google (Gmail and Calendar), and any
 service described by an OpenAPI file.
