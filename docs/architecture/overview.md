@@ -98,7 +98,8 @@ Linux and macOS:
    `String`, `MarshalJSON` or `Format` output.
 4. **Only `egress`, `shield` and the client in `admin` dial**, the last of them
    the unix socket. Only `server` and `admin` listen. `mint` sends its token
-   requests through `egress`.
+   requests through `egress`. Of the network packages only `net`, `net/http`
+   and `crypto/tls` are imported at all.
 5. **No process execution** in any package of the `whimsey` binary, directly or
    through a dependency.
 6. **Dependencies** are only those in [decisions.md](decisions.md), each

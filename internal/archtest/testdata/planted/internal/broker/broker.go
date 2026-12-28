@@ -19,3 +19,9 @@ func call() {
 	net.Listen("tcp", "x")
 	time.Now()
 }
+
+var opener = vault.Open
+
+var all = vault.All()
+
+var tree = vault.Grow()

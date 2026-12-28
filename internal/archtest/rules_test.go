@@ -77,7 +77,7 @@ var dependencies = map[string]string{
 var helpers = []string{"cmd/fakesaas", "cmd/whimsey-attack"}
 
 var (
-	networkImporters = append([]string{"internal/egress", "internal/shield", "internal/server", "internal/admin"}, helpers...)
+	networkImporters = []string{"internal/egress", "internal/shield", "internal/server", "internal/admin"}
 	dialers          = append([]string{"internal/egress", "internal/shield", "internal/admin"}, helpers...)
 	listeners        = append([]string{"internal/server", "internal/admin"}, helpers...)
 	secretHolders    = []string{"internal/vault", "internal/mint", "internal/egress"}
@@ -91,12 +91,14 @@ var (
 			"LookupAddr", "LookupCNAME", "LookupHost", "LookupIP", "LookupMX", "LookupNS", "LookupSRV", "LookupTXT"},
 		"crypto/tls": {"Dial", "DialWithDialer", "Dialer", "Client"},
 		"net/http":   {"Get", "Head", "Post", "PostForm", "Client", "Transport", "DefaultClient", "DefaultTransport"},
+		"syscall":    {"Connect", "Socket", "Socketpair"},
 	}
 	listenSymbols = map[string][]string{
 		"net": {"Listen", "ListenPacket", "ListenTCP", "ListenUDP", "ListenUnix", "ListenUnixgram", "ListenIP",
 			"ListenMulticastUDP", "ListenConfig", "FileListener"},
 		"crypto/tls": {"Listen", "NewListener"},
 		"net/http":   {"ListenAndServe", "ListenAndServeTLS", "Serve", "ServeTLS", "Server"},
+		"syscall":    {"Bind", "Listen"},
 	}
 	processSymbols = map[string][]string{"os": {"StartProcess"}, "syscall": {"Exec", "ForkExec", "StartProcess"}}
 	timeSymbols    = map[string][]string{"time": {"Now", "Since", "Until"}}
@@ -255,6 +257,13 @@ func network(imp string) bool {
 	return imp == "net" || strings.HasPrefix(imp, "net/") || imp == "crypto/tls" || imp == "log/syslog"
 }
 
+// mayImportNetwork allows the three packages the broker needs, in the packages
+// that dial or listen. Others, such as net/smtp, would dial out of sight.
+func mayImportNetwork(rel, imp string) bool {
+	return slices.Contains(helpers, rel) ||
+		slices.Contains(networkImporters, rel) && (imp == "net" || imp == "net/http" || imp == "crypto/tls")
+}
+
 func (c *checker) imports(rel string, p listed) {
 	at, known := layers[rel]
 	if !known && !testOnly(rel) {
@@ -284,7 +293,7 @@ func (c *checker) imports(rel string, p listed) {
 		case (at.level == base || at.level == core) && !slices.Contains(pure, imp):
 			c.report("%s: a pure package may not import %s", rel, imp)
 		}
-		if network(imp) && !slices.Contains(networkImporters, rel) {
+		if network(imp) && !mayImportNetwork(rel, imp) {
 			c.report("%s: may not import the network package %s", rel, imp)
 		}
 		if (imp == "os/exec" || imp == "plugin" || imp == "unsafe" || imp == "C") && !slices.Contains(helpers, rel) {
@@ -329,40 +338,53 @@ func named(obj types.Object, symbols map[string][]string) bool {
 	return slices.Contains(symbols[obj.Pkg().Path()], name)
 }
 
-// holds reports whether a value of type t is, or gives, a vault.Secret.
-func (c *checker) holds(t types.Type) bool {
+// holds reports whether a value of type t is, or gives, a vault.Secret. A
+// named struct is not looked into: taking a field out of it is what counts.
+func (c *checker) holds(t types.Type) bool { return c.holdsIn(t, map[*types.Named]bool{}) }
+
+func (c *checker) holdsIn(t types.Type, seen map[*types.Named]bool) bool {
+	in := func(t types.Type) bool { return c.holdsIn(t, seen) }
 	switch t := types.Unalias(t).(type) {
 	case *types.Named:
 		o := t.Obj()
 		if o.Name() == "Secret" && o.Pkg() != nil && o.Pkg().Path() == c.module+"/internal/vault" {
 			return true
 		}
+		if seen[t] {
+			return false
+		}
+		seen[t] = true
 		for a := range t.TypeArgs().Types() {
-			if c.holds(a) {
+			if in(a) {
 				return true
 			}
 		}
+		switch u := t.Underlying().(type) {
+		case *types.Struct, *types.Interface:
+		default:
+			return in(u)
+		}
 	case *types.Pointer:
-		return c.holds(t.Elem())
+		return in(t.Elem())
 	case *types.Slice:
-		return c.holds(t.Elem())
+		return in(t.Elem())
 	case *types.Array:
-		return c.holds(t.Elem())
+		return in(t.Elem())
 	case *types.Chan:
-		return c.holds(t.Elem())
+		return in(t.Elem())
 	case *types.Map:
-		return c.holds(t.Key()) || c.holds(t.Elem())
+		return in(t.Key()) || in(t.Elem())
 	case *types.Signature:
-		return c.holds(t.Params()) || c.holds(t.Results())
+		return in(t.Params()) || in(t.Results())
 	case *types.Tuple:
 		for v := range t.Variables() {
-			if c.holds(v.Type()) {
+			if in(v.Type()) {
 				return true
 			}
 		}
 	case *types.Struct:
 		for f := range t.Fields() {
-			if c.holds(f.Type()) {
+			if in(f.Type()) {
 				return true
 			}
 		}
@@ -400,7 +422,6 @@ func (c *checker) symbols(rel, importPath string, fset *token.FileSet, imp types
 		}
 	}
 	for ident, obj := range info.Uses {
-		secret(ident, obj.Type())
 		if named(obj, dialSymbols) && !slices.Contains(dialers, rel) {
 			c.report("%s: may not dial (%s)", at(ident), obj.Name())
 		}

@@ -61,13 +61,23 @@ func TestPlantedViolationsAreCaught(t *testing.T) {
 		"internal/server/server.go:8: may not dial (Do)",
 		"internal/shield/shield.go:7: names vault.Secret",
 		"internal/held: may not import os/exec",
-		"internal/held/held.go:9: may not start a process (StartProcess)",
+		"internal/held/held.go:12: may not start a process (StartProcess)",
+		"internal/held/held.go:9: may not dial (Connect)",
+		"internal/held/held.go:9: may not listen (Bind)",
+		"internal/broker/broker.go:23: names vault.Secret",
+		"internal/broker/broker.go:25: names vault.Secret",
+		"internal/respond: may not import internal/shield",
+		"internal/server: may not import the network package net/smtp",
 		"internal/config: imports test-only internal/testkit outside a test",
 		"internal/strictjson: may not import unsafe",
 		"internal/weird: not in the layer table",
 		"internal/statefs/hidden.go: not built for linux or darwin",
 	})
 	for _, g := range got {
+		// A type that names itself and holds no secret is not one.
+		if strings.HasPrefix(g, "internal/broker/broker.go:27:") {
+			t.Errorf("allowed, but reported: %s", g)
+		}
 		for _, allowed := range []string{"internal/admin", "internal/egress", "internal/mint", "internal/vault", "internal/clock"} {
 			if strings.HasPrefix(g, allowed+":") || strings.HasPrefix(g, allowed+"/") {
 				t.Errorf("allowed, but reported: %s", g)
