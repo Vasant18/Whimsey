@@ -28,6 +28,7 @@ says what a schema cannot.
 | sealed plaintext of an entry | by `kind` | [secret](formats/secret.schema.json) | vault |
 | chain record | `whimsey.record/1` | [record](formats/record.schema.json) | chain |
 | checkpoint | `whimsey.checkpoint/1` | [checkpoint](formats/checkpoint.schema.json) | chain |
+| public checkpoint keys `chain/keys.json` | `whimsey.keys/1` | [keys](formats/keys.schema.json) | chain |
 | held call | `whimsey.held/1` | [held](formats/held.schema.json) | broker |
 | taint and counters | `whimsey.taint/1`, `whimsey.limits/1` | [state](formats/state.schema.json) | broker |
 | call tree sent to AgentShield | `tool_version` in the effect | [tree](formats/tree.schema.json) | broker |
@@ -86,6 +87,34 @@ The first record has `seq` 1 and `prev` 64 zeros. A checkpoint is
 `"whimsey checkpoint v1\0" ‖ seq ‖ "\n" ‖ head ‖ "\n" ‖ time_ms`, written every
 100 records, every minute when there are new records, and at clean shutdown.
 
+A line is exactly what Whimsey writes: the fields in the order above, no space
+and no other spelling. `body` is one object in canonical form, of at most
+131,072 bytes. `kid` is the first 16 hex characters of the SHA-256 of the public
+key. `chain/keys.json` lists the public keys, the first one first; it is not
+signed.
+
+A change of key is a `log.key` record with the body
+`{"new_key","new_kid","new_signature","old_key","old_kid","old_signature"}`.
+Both keys sign
+`"whimsey key change v1\0" ‖ seq ‖ "\n" ‖ prev ‖ "\n" ‖ time_ms ‖ "\n" ‖ old_key ‖ "\n" ‖ new_key`,
+the keys as base64url. A checkpoint at or after that record is signed by the new
+key.
+
+A chain verifies when all of this holds:
+
+- the records are numbered 1, 2, 3 and each `prev` is the `hash` before it;
+- each checkpoint signs a later record than the one before it, names the record's
+  hash and is signed by the key in use at that record;
+- no record is more than 100 after the last checkpoint ahead of it, and there is
+  at least one checkpoint;
+- no checkpoint signs a record that is not there;
+- the pinned key, when one is given, is one of the chain's keys. Each change is
+  signed by both sides, so any one of them vouches for the line. Without a pinned
+  key `keys.json` must list the first of the keys the records show.
+
+A checkpoint line kept outside the data directory can be given as well: the chain
+must still hold the record it signs.
+
 | Kind | Body |
 |---|---|
 | `call.intent` | call_id, agent, jti, connection, tool, args_sha256, effect_sha256, step, rule, approval, approver_count, tainted, floor, connection_version, effect (redacted) |
@@ -101,7 +130,7 @@ The first record has `seq` 1 and `prev` 64 zeros. A checkpoint is
 | `connector.enable`, `connector.disable` | connection, connector, connection_version |
 | `taint.clear` | agent, by |
 | `leak.response`, `leak.effect` | call_id, connection, entry name, encoding |
-| `log.key` | old kid, new kid, both signatures |
+| `log.key` | both public keys, both key IDs, both signatures |
 
 The redacted effect in `call.intent` replaces `body`, `text` and other fields a
 tool marks as content with `{"sha256": …, "bytes": …}`. A connection with

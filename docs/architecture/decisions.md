@@ -236,6 +236,25 @@ host is left for a later release.
 **Why:** the authorize answer does not carry them. The decision log stores the
 same effect hash and token ID, which is enough to join on.
 
+## What a chain must show to verify
+
+**Chosen:** a line is read only if it is byte for byte what Whimsey would write.
+No more than 100 records may follow a checkpoint: the writer signs before it
+would pass that, and writes nothing if it cannot sign. A key change carries both
+public keys and both signatures over its place in the chain.
+
+**Alternatives:** accept any strict JSON; report unsigned records and let the
+reader judge; name the keys by ID only.
+
+**Why:** a second spelling of a record is a second thing to argue about. Without
+a limit, someone who deletes the later checkpoints can rewrite everything after
+an early one and it still verifies; with it, at most the last 100 records can be
+rewritten. With the keys in the record, a pinned key vouches for the ones before
+and after it without trusting `keys.json`.
+
+**Consequence:** while the vault is sealed only 100 records can be written past
+the last checkpoint, and a sealing broker signs before it drops the key.
+
 ## Connecting a Google account from the command line
 
 **Chosen:** `whimsey cred add` runs the installed-app OAuth flow with PKCE and a
