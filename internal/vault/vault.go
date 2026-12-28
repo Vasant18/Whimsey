@@ -169,10 +169,10 @@ func Init(dataDir string, lock *statefs.Lock, clk clock.Clock, opts KeyOptions, 
 	if err != nil {
 		return nil, err
 	}
-	committing := false
 	defer func() {
-		// Until the header is written there is no vault, so take it all back.
-		if err != nil && !committing {
+		// Without a header there is no vault, so take back what was written. A
+		// header that may be there keeps its entries.
+		if names, e := dir.Names(); err != nil && e == nil && !slices.Contains(names, headerName) {
 			removeGeneration(dir, generationName(1))
 		}
 	}()
@@ -184,7 +184,6 @@ func Init(dataDir string, lock *statefs.Lock, clk clock.Clock, opts KeyOptions, 
 			return nil, fmt.Errorf("vault: the shares were not delivered, so no vault was made: %w", err)
 		}
 	}
-	committing = true
 	if err := writeFile(dir, headerName, head.encode()); err != nil {
 		return nil, fmt.Errorf("vault: the vault may or may not have been made; keep what was shown: %w", err)
 	}
@@ -193,6 +192,10 @@ func Init(dataDir string, lock *statefs.Lock, clk clock.Clock, opts KeyOptions, 
 
 // Open opens the vault of a data directory, sealed. The caller holds the lock.
 func Open(dataDir string, lock *statefs.Lock, clk clock.Clock) (*Vault, error) {
+	// Before any key is in memory.
+	if err := noCoreDumps(); err != nil {
+		return nil, err
+	}
 	dir, err := openDir(dataDir, lock)
 	if err != nil {
 		return nil, err
@@ -243,7 +246,8 @@ func (v *Vault) Sealed() bool {
 	return v.key == nil
 }
 
-// Seal drops the key. It never waits for an unseal or a rekey in progress.
+// Seal drops the key. It does not wait for a passphrase to be stretched or for
+// shares to be handed out.
 func (v *Vault) Seal() {
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -367,9 +371,6 @@ func (v *Vault) unseal(h *header, kek []byte, seals uint64) error {
 	defer clear(kek)
 	if !matches(h, kek) {
 		return ErrWrongKey
-	}
-	if err := noCoreDumps(); err != nil {
-		return err
 	}
 	index, err := v.load(h, kek)
 	if err != nil {

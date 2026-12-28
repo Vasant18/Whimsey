@@ -216,8 +216,9 @@ func removeGeneration(vaultDir *statefs.Dir, name string) error {
 		return err
 	}
 	for _, f := range files {
+		// The name was found on disk, so it is shown only through safeout.
 		if err := removeName(dir, f); err != nil {
-			return err
+			return damaged(f, "it cannot be removed")
 		}
 	}
 	return removeName(vaultDir, name)

@@ -10,7 +10,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	"github.com/Vasant18/whimsey/internal/clock"
 )
 
 func TestAddListUse(t *testing.T) {
@@ -516,5 +520,114 @@ func TestShareByShare(t *testing.T) {
 	}
 	if err := e.UnsealKeyFile(e.key); err == nil {
 		t.Error("another source was tried")
+	}
+}
+
+// A provider exchanges a refresh token while the old one is in use, and calls
+// run beside changes and seals.
+func TestUseBesideChanges(t *testing.T) {
+	e := newEnv(t, SourceKeyFile)
+	fields := goodDocuments(t)[KindOAuthRefresh][0]
+	_, err := e.Add("google", KindOAuthRefresh, testOrigins, nil, doc(t, fields))
+	must(t, err)
+	e.add("github", filler("tok-", 4))
+	must(t, e.Use("google", func(c Credential) error {
+		_, err := e.Replace("google", c.Version, doc(t, fields))
+		return err
+	}))
+
+	want := filler("tok-", 4)
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for range 50 {
+				got, err := e.value("github")
+				if err == nil && got != want || err != nil && !errors.Is(err, ErrSealed) {
+					t.Errorf("use: %v", err)
+					return
+				}
+				e.List()
+			}
+		})
+	}
+	wg.Go(func() {
+		for range 10 {
+			if _, err := e.Rotate("google", doc(t, fields)); err != nil && !errors.Is(err, ErrSealed) {
+				t.Error(err)
+			}
+		}
+	})
+	wg.Go(func() {
+		for range 10 {
+			e.Seal()
+			if err := e.unseal(); err != nil && !errors.Is(err, ErrSealed) {
+				t.Error(err)
+			}
+		}
+	})
+	wg.Wait()
+}
+
+// A name found on disk never reaches a terminal as it is.
+func TestHostileFileNames(t *testing.T) {
+	hostile := "x\r\x1b[2Jok"
+	for name, where := range map[string]string{"in the vault": ".", "in the entries": "entries.1", "in old entries": "entries.7"} {
+		e := newEnv(t, SourceKeyFile)
+		dir := filepath.Join(e.data, "vault", where)
+		if where == "entries.7" {
+			// A directory inside cannot be removed.
+			must(t, os.MkdirAll(filepath.Join(dir, hostile, "inside"), 0o700))
+		} else {
+			writeRaw(t, filepath.Join(dir, hostile), nil)
+		}
+		err := e.restart()
+		if err == nil {
+			t.Fatalf("%s: unsealed", name)
+		}
+		if strings.ContainsAny(err.Error(), "\r\x1b") {
+			t.Errorf("%s: %q", name, err.Error())
+		}
+	}
+}
+
+func TestInitThatCannotWriteCanBeRunAgain(t *testing.T) {
+	entries := 0
+	for n := 1; ; n++ {
+		base := t.TempDir()
+		data := filepath.Join(base, "data")
+		lock := lockData(t, data)
+		opts := KeyOptions{Source: SourceKeyFile, KeyFile: filepath.Join(base, "key")}
+		now := clock.NewManual(time.UnixMilli(1))
+		count, stopped := 0, ""
+		step = func(op string) error {
+			if count++; count == n {
+				stopped = op
+				return errStopped
+			}
+			return nil
+		}
+		_, err := Init(data, lock, now, opts, nil)
+		step = func(string) error { return nil }
+		if stopped == "" {
+			must(t, err)
+			break
+		}
+		if err == nil {
+			t.Fatalf("stopped at %q and reported done", stopped)
+		}
+		v, openErr := Open(data, lock, now)
+		if openErr == nil {
+			// The header was written, so the vault is whole.
+			must(t, v.UnsealKeyFile(opts.KeyFile))
+			v.Close()
+			continue
+		}
+		if _, err := Init(data, lock, now, opts, nil); err != nil {
+			t.Fatalf("stopped at %q, and cannot be run again: %v", stopped, err)
+		}
+		entries++
+	}
+	if entries < 4 {
+		t.Errorf("only %d failures were tried", entries)
 	}
 }

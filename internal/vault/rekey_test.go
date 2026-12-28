@@ -370,7 +370,7 @@ func TestRekeyRefusalsChangeNothing(t *testing.T) {
 
 // A generation is only removed once the current one has been opened in full.
 func TestNothingIsRemovedUnlessTheCurrentEntriesOpen(t *testing.T) {
-	e, values := filled(t, SourceKeyFile)
+	e, _ := filled(t, SourceKeyFile)
 	header := readRaw(t, filepath.Join(e.data, "vault", headerName))
 	_, _, rekey := e.rekeyTo(SourceKeyFile)
 	step = func(op string) error {
@@ -396,5 +396,4 @@ func TestNothingIsRemovedUnlessTheCurrentEntriesOpen(t *testing.T) {
 	if len(e.files()) != before {
 		t.Error("files were removed")
 	}
-	_ = values
 }

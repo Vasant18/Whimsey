@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -9,7 +10,6 @@ import (
 	"errors"
 	"regexp"
 	"strconv"
-	"strings"
 )
 
 const (
@@ -93,33 +93,34 @@ func (s share) body() string {
 	return sharePrefix + ":" + s.set + ":" + strconv.Itoa(s.k) + ":" + strconv.Itoa(s.x) + ":" + strictURL.EncodeToString(s.y[:])
 }
 
-func shareSum(body string) string {
-	sum := sha256.Sum256([]byte(body))
+func shareSum(body []byte) string {
+	sum := sha256.Sum256(body)
 	return hex.EncodeToString(sum[:4])
 }
 
 func (s share) format() string {
 	body := s.body()
-	return body + ":" + shareSum(body)
+	return body + ":" + shareSum([]byte(body))
 }
 
 // parseShare reads one share line. Its errors never quote the line.
 func parseShare(text []byte) (share, error) {
-	line := strings.Trim(string(text), " \t\r\n")
-	m := shareText.FindStringSubmatch(line)
+	// Kept as bytes, so no copy of the share is made that cannot be overwritten.
+	line := bytes.Trim(text, " \t\r\n")
+	m := shareText.FindSubmatch(line)
 	if m == nil {
 		return share{}, errShare
 	}
-	s := share{set: m[1]}
-	s.k, _ = strconv.Atoi(m[2])
-	s.x, _ = strconv.Atoi(m[3])
-	y, err := strictURL.DecodeString(m[4])
+	s := share{set: string(m[1])}
+	s.k, _ = strconv.Atoi(string(m[2]))
+	s.x, _ = strconv.Atoi(string(m[3]))
+	y, err := strictURL.AppendDecode(make([]byte, 0, keySize+1), m[4])
 	defer clear(y)
 	if err != nil || len(y) != keySize || s.k < 2 || s.k > 255 || s.x > 255 {
 		return share{}, errShare
 	}
 	copy(s.y[:], y)
-	if subtle.ConstantTimeCompare([]byte(shareSum(line[:len(line)-9])), []byte(m[5])) != 1 {
+	if subtle.ConstantTimeCompare([]byte(shareSum(line[:len(line)-len(m[5])-1])), m[5]) != 1 {
 		return share{}, errShare
 	}
 	return s, nil
