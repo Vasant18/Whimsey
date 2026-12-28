@@ -97,13 +97,13 @@ func (w *world) history() []string {
 	return slices.Clone(w.events)
 }
 
-// requests are those whose path starts with prefix.
-func (w *world) requests(prefix string) []request {
+// requests are those whose path holds part.
+func (w *world) requests(part string) []request {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	var found []request
 	for _, r := range w.list {
-		if strings.HasPrefix(r.path, prefix) {
+		if strings.Contains(r.path, part) {
 			found = append(found, r)
 		}
 	}
@@ -136,7 +136,7 @@ func newWorld(t testing.TB) *world {
 		w.list = append(w.list, request{r.Method, r.URL.EscapedPath(), string(body), r.Header.Clone()})
 		token, api := w.token, w.api
 		w.mu.Unlock()
-		if strings.HasPrefix(r.URL.Path, "/app/") || r.URL.Path == "/token" {
+		if strings.Contains(r.URL.Path, "/app/") || r.URL.Path == "/token" {
 			token(rw, r, string(body))
 		} else if api != nil {
 			api(rw, r)

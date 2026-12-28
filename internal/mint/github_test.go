@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Vasant18/whimsey/internal/egress"
+	"github.com/Vasant18/whimsey/internal/model"
 	"github.com/Vasant18/whimsey/internal/vault"
 )
 
@@ -73,7 +75,6 @@ func TestInstallationTokenRefusedBeforeItIsAsked(t *testing.T) {
 		"no installation":              func(c *Call) { c.Connection.InstallationID = -1 },
 		"a static key":                 func(c *Call) { c.Connection.Credential = "static" },
 		"auth that is not read":        func(c *Call) { c.Connection.Auth.Kind = "bearer" },
-		"a CA file that was not read":  func(c *Call) { c.CA, c.Connection.CAFile = nil, "ca.pem" },
 		"another connector":            func(c *Call) { c.Connection.Connector = "nothing" },
 	} {
 		call := w.githubCall()
@@ -84,6 +85,11 @@ func TestInstallationTokenRefusedBeforeItIsAsked(t *testing.T) {
 	}
 	if n := len(w.requests("/")); n != 0 {
 		t.Fatalf("%d requests", n)
+	}
+	unread := w.githubCall()
+	unread.CA, unread.Connection.CAFile = nil, "ca.pem"
+	if err := w.send(unread); code(err) != model.CodeInternal {
+		t.Errorf("a CA file that was not read: %v", err)
 	}
 	upper := w.githubCall()
 	upper.Repository = "Acme/Support"
@@ -129,14 +135,16 @@ func TestATokenBroaderThanAskedIsNotUsed(t *testing.T) {
 		},
 		"no token":                 func(a map[string]any) { delete(a, "token") },
 		"an empty token":           func(a map[string]any) { a["token"] = "" },
-		"a token with a line":      func(a map[string]any) { a["token"] = "abc\r\nHost: x" },
+		"a token with a line":      func(a map[string]any) { a["token"] = "abcdefgh\r\nHost: x" },
+		"a token with a space":     func(a map[string]any) { a["token"] = "abcd efgh" },
 		"a token that is a number": func(a map[string]any) { a["token"] = 7 },
 		"a second spelling":        func(a map[string]any) { a["Permissions"] = map[string]any{"administration": "write"} },
 	} {
 		w.m.Forget()
 		w.handle(w.github(change))
 		err := w.send(w.githubCall())
-		if code(err) != "upstream_error" {
+		var e *egress.Error
+		if code(err) != "upstream_error" || errors.As(err, &e) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -194,6 +202,12 @@ func TestInstallationTokensAreCachedNarrowly(t *testing.T) {
 	installation := w.githubCall()
 	installation.Connection.InstallationID = 9
 	step("another installation", installation, true)
+	elsewhere := w.githubCall()
+	elsewhere.Connection.BaseURL += "/api/v3"
+	step("another base URL", elsewhere, true)
+	roots := w.githubCall()
+	roots.CA = append(slices.Clone(roots.CA), '\n')
+	step("another CA file", roots, true)
 
 	// Bounds that are tightened apply to what is cached.
 	tight := w.githubCall()

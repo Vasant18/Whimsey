@@ -86,6 +86,53 @@ func TestATokenThatCannotBeStoredIsNotUsed(t *testing.T) {
 	}
 }
 
+type countingVault struct {
+	*vault.Vault
+	replaced int
+}
+
+func (v *countingVault) Replace(name string, from int64, token []byte) (vault.Info, error) {
+	v.replaced++
+	return v.Vault.Replace(name, from, token)
+}
+
+func TestANewTokenThatIsNoTextIsNotStored(t *testing.T) {
+	for _, value := range []string{`null`, `1`, `""`, `{}`} {
+		w := newWorld(t)
+		w.addRefresh()
+		counting := &countingVault{Vault: w.vault}
+		w.m = New(counting, egress.New(egress.Options{}), w.clock, w)
+		w.handle(oauth(200, `{"access_token":"abcdefgh","token_type":"bearer","refresh_token":`+value+`}`))
+		if err := w.send(w.gmailCall()); code(err) != model.CodeNeedsReconnect || counting.replaced != 0 {
+			t.Errorf("%s: %v, %d writes", value, err, counting.replaced)
+		}
+	}
+}
+
+// An operator who connects the account again during an exchange wins.
+func TestACredentialRotatedDuringTheExchange(t *testing.T) {
+	w := newWorld(t)
+	w.addRefresh()
+	again := mustJSON(w.refreshDocument(filler("rt-again")))
+	w.handle(func(rw http.ResponseWriter, _ *http.Request, _ string) {
+		if _, err := w.vault.Rotate("google", again); err != nil {
+			t.Error(err)
+		}
+		io.WriteString(rw, grantBody(filler("at"), filler("rt-new")))
+	})
+	if err := w.send(w.gmailCall()); code(err) != model.CodeUpstreamError {
+		t.Fatal(err)
+	}
+	if w.storedRefresh() != filler("rt-again") || len(w.requests("/messages")) != 0 {
+		t.Fatal("the operator's token was replaced, or the old grant was used")
+	}
+	w.handle(oauth(200, grantBody(filler("at"), "")))
+	must(t, w.send(w.gmailCall()))
+	if got := form(t, w.requests("/token")[1].body).Get("refresh_token"); got != filler("rt-again") {
+		t.Fatalf("offered %q", got)
+	}
+}
+
 // The token that came with an unusable answer is still stored.
 func TestARotatedTokenIsKeptWhateverElseIsWrong(t *testing.T) {
 	w := newWorld(t)
@@ -289,8 +336,8 @@ func TestAccessTokens(t *testing.T) {
 		{`{"access_token":"abcdefgh","expires_in":3600}`, 2, false, ""},
 		{`{"access_token":"","token_type":"bearer"}`, 2, false, ""},
 		{`{"token_type":"bearer"}`, 2, false, ""},
-		{`{"access_token":"a b","token_type":"bearer"}`, 2, false, ""},
-		{`{"access_token":"a\r\nb","token_type":"bearer"}`, 2, false, ""},
+		{`{"access_token":"abcd efgh","token_type":"bearer"}`, 2, false, ""},
+		{`{"access_token":"abcd\r\nefgh","token_type":"bearer"}`, 2, false, ""},
 		{`{"access_token":"abcdefgh","token_type":"bearer","expires_in":"3600"}`, 2, false, ""},
 		{`{"access_token":"abcdefgh","token_type":"bearer","expires_in":-1}`, 2, false, ""},
 		{`{"access_token":"abcdefgh","token_type":"bearer","expires_in":3.5}`, 2, false, ""},
