@@ -144,3 +144,26 @@ func TestWorkflows(t *testing.T) {
 		t.Errorf("%d findings: %q", len(got), got)
 	}
 }
+
+// The go tool reports resolved directories, so a checkout reached through a
+// link, as /tmp is on macOS, must still match its files.
+func TestRulesThroughASymlink(t *testing.T) {
+	planted, err := filepath.Abs("testdata/planted")
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(planted, link); err != nil {
+		t.Fatal(err)
+	}
+	got, err := check(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, got, []string{"internal/weird: not in the layer table", "internal/statefs/hidden.go: not built"})
+	for _, g := range got {
+		if strings.HasPrefix(g, "internal/vault/") {
+			t.Errorf("a built file was not recognised: %s", g)
+		}
+	}
+}

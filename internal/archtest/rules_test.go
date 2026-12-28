@@ -146,6 +146,9 @@ func testOnly(rel string) bool {
 // check returns every rule the module at root breaks.
 func check(root string) ([]string, error) {
 	root, err := filepath.Abs(root)
+	if err == nil {
+		root, err = filepath.EvalSymlinks(root)
+	}
 	if err != nil {
 		return nil, err
 	}
