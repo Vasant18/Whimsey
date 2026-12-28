@@ -45,7 +45,7 @@ var reservedHeaders = []string{
 // Send puts a stored api-key on a request and sends it. Call it inside
 // vault.Use: the key is gone when that returns.
 func (c *Client) Send(ctx context.Context, conn string, t Target, r model.Request, cred vault.Credential, how connector.Auth) (Reply, error) {
-	if cred.Kind != vault.KindAPIKey || cred.Value.Len() == 0 {
+	if cred.Kind != vault.KindAPIKey || cred.Value.Len() < minCredential {
 		return Reply{}, fail(ErrCredential, "only an open api-key goes on a request as it is")
 	}
 	value := string(cred.Value.Reveal())
@@ -67,7 +67,7 @@ func (c *Client) Send(ctx context.Context, conn string, t Target, r model.Reques
 
 // SendToken puts a minted token on a request and sends it.
 func (c *Client) SendToken(ctx context.Context, conn string, t Target, r model.Request, token Token) (Reply, error) {
-	if token.open == nil || len(token.open()) == 0 {
+	if token.open == nil || len(token.open()) < minCredential {
 		return Reply{}, fail(ErrCredential, "there is no token")
 	}
 	value := string(token.open())
@@ -184,21 +184,25 @@ func (c *Client) exchange(ctx context.Context, conn string, e endpoint, sealed S
 		return Reply{}, fail(ErrRefused, "the request cannot be made")
 	}
 	header.Set("User-Agent", "whimsey")
+	// Without this a server may compress as it likes.
+	header.Set("Accept-Encoding", "identity")
 	request.URL, request.Header = u, header
 
 	// One transport for one connection that is already open and checked. It
 	// has no proxy and can dial nothing else.
-	handed := false
+	conns := make(chan net.Conn, 1)
+	conns <- tlsConn
 	transport := &http.Transport{
 		DialContext: func(context.Context, string, string) (net.Conn, error) {
 			return nil, ErrConnect
 		},
 		DialTLSContext: func(context.Context, string, string) (net.Conn, error) {
-			if handed {
+			select {
+			case conn := <-conns:
+				return conn, nil
+			default:
 				return nil, ErrConnect
 			}
-			handed = true
-			return tlsConn, nil
 		},
 		DisableKeepAlives:      true,
 		DisableCompression:     true,

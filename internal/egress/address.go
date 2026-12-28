@@ -29,7 +29,7 @@ var (
 		netip.MustParseAddr("169.254.170.23"), netip.MustParseAddr("100.100.100.200"),
 		netip.MustParseAddr("192.0.0.192"), netip.MustParseAddr("168.63.129.16"),
 		netip.MustParseAddr("fd00:ec2::254"), netip.MustParseAddr("fd00:ec2::23"),
-		netip.MustParseAddr("fd20:ce::254"),
+		netip.MustParseAddr("fd20:ce::254"), netip.MustParseAddr("fe80::a9fe:a9fe"),
 	}
 
 	// IPv4 space that is not the public internet.

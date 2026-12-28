@@ -23,6 +23,9 @@ const (
 	maxRequestBody       = 4 << 20
 	maxURL               = 16 << 10
 	maxRetryAfter        = 24 * 60 * 60
+	// No shorter credential is sent, so taking one out of an answer never
+	// makes the answer longer.
+	minCredential = len(redacted)
 )
 
 // Why a call failed. Their texts, and every text added to them, are written

@@ -271,7 +271,7 @@ func TestTheRequestIsSentAsAsked(t *testing.T) {
 		t.Errorf("sent %+v", got)
 	}
 	if got.header.Get("Accept") != "application/vnd.github+json" || got.header.Get("X-Github-Api-Version") != "2022-11-28" ||
-		got.header.Get("User-Agent") != "whimsey" || got.header.Get("Accept-Encoding") != "" || got.header.Get("Cookie") != "" {
+		got.header.Get("User-Agent") != "whimsey" || got.header.Get("Accept-Encoding") != "identity" || got.header.Get("Cookie") != "" {
 		t.Errorf("headers %v", got.header)
 	}
 	if reply.Status != 429 || reply.ContentType != "application/json" || string(reply.Body) != `{"ok":false}` || reply.RetryAfterS != 30 || reply.Echoed {
@@ -608,6 +608,47 @@ func TestAnEchoedCredentialIsTakenOut(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A marker longer than what it replaces would let an answer grow with each
+// pass, so nothing that short is ever sent.
+func TestAShortTokenIsNotSent(t *testing.T) {
+	s := newStub(t, func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, strings.Repeat("e", 64)) })
+	c := New(Options{})
+	stored(t, []string{s.URL}, []string{"127.0.0.0/8"}, key(), func(cred vault.Credential) {
+		for _, short := range []string{"e", "1234567"} {
+			token := NewToken([]byte(short), SealedBy(cred))
+			if _, err := c.SendToken(context.Background(), "conn", s.target(), get("x"), token); !errors.Is(err, ErrCredential) {
+				t.Errorf("%q: %v", short, err)
+			}
+		}
+		// The shortest that is sent cannot make an answer longer.
+		reply, err := c.SendToken(context.Background(), "conn", s.target(), get("x"), NewToken([]byte("eeeeeeee"), SealedBy(cred)))
+		if err != nil || len(reply.Body) != 64 || !reply.Echoed {
+			t.Errorf("%d bytes, %v", len(reply.Body), err)
+		}
+	})
+	if len(s.requests()) != 1 {
+		t.Fatalf("%d requests", len(s.requests()))
+	}
+}
+
+func TestOneAuthorisationAtATokenEndpoint(t *testing.T) {
+	s := newStub(t, nil)
+	stored(t, []string{s.URL}, []string{"127.0.0.0/8"}, key(), func(cred vault.Credential) {
+		for name, x := range map[string]Exchange{
+			"both":               {Bearer: []byte("b"), BasicUser: "u"},
+			"a key with no user": {BasicKey: "k"},
+		} {
+			x.Conn, x.URL, x.RootCAs, x.Sealed = "conn", s.URL+"/token", s.ca, SealedBy(cred)
+			if _, err := New(Options{}).Exchange(context.Background(), x); !errors.Is(err, ErrRefused) {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
+	})
+	if len(s.requests()) != 0 {
+		t.Fatal("sent")
 	}
 }
 

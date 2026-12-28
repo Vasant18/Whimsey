@@ -38,12 +38,12 @@ func (c *Client) Exchange(ctx context.Context, x Exchange) (model.Response, erro
 		header.Set(name, value)
 	}
 	switch {
-	case len(x.Bearer) > 0 && x.BasicUser == "":
-		header.Set("Authorization", "Bearer "+string(x.Bearer))
-	case len(x.Bearer) == 0 && x.BasicUser != "":
-		header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(x.BasicUser+":"+x.BasicKey)))
-	case len(x.Bearer) > 0:
+	case x.BasicUser == "" && x.BasicKey != "", len(x.Bearer) > 0 && x.BasicUser != "":
 		return model.Response{}, fail(ErrRefused, "one kind of authorisation at a time")
+	case len(x.Bearer) > 0:
+		header.Set("Authorization", "Bearer "+string(x.Bearer))
+	case x.BasicUser != "":
+		header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(x.BasicUser+":"+x.BasicKey)))
 	}
 	reply, err := c.exchange(ctx, x.Conn, e, x.Sealed, x.RootCAs, "POST", u, header, x.Body, maxTokenResponse)
 	return reply.Response, err

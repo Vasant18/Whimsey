@@ -62,6 +62,8 @@ func TestSealedRangesAllowOnlyWhatTheyName(t *testing.T) {
 		{"169.254.169.254", "169.254.0.0/16", false},
 		{"169.254.169.254", "128.0.0.0/1", false},
 		{"fd00:ec2::254", "fc00::/7", false},
+		{"fe80::a9fe:a9fe", "fe80::/10", false},
+		{"fe80::a9fe:a9fe", "fe80::a9fe:a9fe/128", true},
 		{"168.63.129.16", "128.0.0.0/1", false},
 		{"169.254.169.254", "169.254.169.254/32", true},
 		{"fd00:ec2::254", "fd00:ec2::254/128", true},
