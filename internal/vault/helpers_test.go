@@ -191,3 +191,32 @@ func editEntry(t testing.TB, path string, change func(map[string]any)) []byte {
 	writeRaw(t, path, data)
 	return data
 }
+
+// snapshot returns a way to put the vault back as it is now, so that a test can
+// stop one change at every step without making a new vault each time.
+func (e *env) snapshot() func() {
+	e.t.Helper()
+	files, opts, shares := e.files(), e.opts, e.shares
+	root := filepath.Join(e.data, "vault")
+	var dirs []string
+	found, err := filepath.Glob(filepath.Join(root, "entries.*"))
+	must(e.t, err)
+	dirs = append(dirs, found...)
+	return func() {
+		e.t.Helper()
+		e.Vault.Close()
+		e.Vault = nil
+		must(e.t, os.RemoveAll(root))
+		must(e.t, os.Mkdir(root, 0o700))
+		for _, dir := range dirs {
+			must(e.t, os.Mkdir(dir, 0o700))
+		}
+		for name, content := range files {
+			if name != "lock" {
+				writeRaw(e.t, filepath.Join(e.data, name), []byte(content))
+			}
+		}
+		e.opts, e.shares = opts, shares
+		must(e.t, e.restart())
+	}
+}

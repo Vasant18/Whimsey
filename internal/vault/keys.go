@@ -9,6 +9,7 @@ import (
 	"crypto/sha512"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"io/fs"
 	"os"
@@ -28,13 +29,14 @@ const (
 var (
 	newIterations = 600_000
 	euid          = os.Geteuid
+	stretch       = pbkdf2.Key[hash.Hash]
 )
 
 func passphraseKey(pass, salt []byte, iterations int) ([]byte, error) {
 	if len(pass) == 0 || len(pass) > maxPassphrase {
 		return nil, ErrWrongKey
 	}
-	return pbkdf2.Key(sha512.New, string(pass), salt, iterations, keySize)
+	return stretch(sha512.New, string(pass), salt, iterations, keySize)
 }
 
 // checkNewPassphrase applies to a passphrase being chosen. A character a person
