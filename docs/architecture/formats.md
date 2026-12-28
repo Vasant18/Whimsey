@@ -98,7 +98,9 @@ A change of key is a `log.key` record with the body
 Both keys sign
 `"whimsey key change v1\0" ‖ seq ‖ "\n" ‖ prev ‖ "\n" ‖ time_ms ‖ "\n" ‖ old_key ‖ "\n" ‖ new_key`,
 the keys as base64url. A checkpoint at or after that record is signed by the new
-key.
+key, and the old key is erased once that checkpoint is on disk. A change that is
+interrupted leaves one key in use, the old or the new, and can be asked for
+again.
 
 A chain verifies when all of this holds:
 
