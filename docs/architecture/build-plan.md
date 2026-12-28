@@ -44,7 +44,7 @@ packaging, demo, documentation
 | base and core types | `model`, `strictjson`, `schema`, `safeout`, `clock`, `statefs`, `archtest`, the `connector` interfaces, Makefile, CI | import rules enforced; canonical bytes and strict decoding pass property tests; `make check` green | — | 1 | built |
 | vault | sealing, the three key sources, unseal, rekey, the `Secret` type | the vault invariants pass; an interrupted rekey recovers | base | 1 | built |
 | chain | records, checkpoints, verify, key rotation | the record invariants pass; a torn line recovers; 10,000 records verify | base | 1 | not started |
-| egress and mint | the dialer, request building, credential attachment, App JWT, installation, refresh and client-credential tokens | the network invariants pass; mint works against a stub | base, the vault interface | 1 to 2 | not started |
+| egress and mint | the dialer, request building, credential attachment, App JWT, installation, refresh and client-credential tokens | the network invariants pass; mint works against a stub | base, the vault interface | 1 to 2 | built |
 | token and shield | token verification, the client, `contracttest/`, the shipped policy | the hash test passes against a real control plane; every answer in [policy.md](policy.md) is covered | base | 1 | not started |
 | respond | projection, secret scan, markers, size caps, truncation | output invariants pass; the scanner is fuzzed | base | 1 | not started |
 | GitHub | the connector and the fake GitHub | every tool has golden effects and requests; the fake enforces narrowing | egress and mint, respond | 1 | not started |

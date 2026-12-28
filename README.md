@@ -19,7 +19,7 @@ Whimsey per customer.
 ## Status
 
 Early. The core packages exist and are tested; there is no program to run yet,
-and nothing connects to any service. `make check` runs the tests (Go 1.27,
+and nothing has been run against a real service. `make check` runs the tests (Go 1.27,
 Linux or macOS).
 
 | Part | Status |
@@ -27,7 +27,7 @@ Linux or macOS).
 | Research | done |
 | Design | done |
 | Architecture | done |
-| Build | started: core types, strict decoding, argument schemas, state files, connector interfaces, the sealed vault |
+| Build | started: core types, strict decoding, argument schemas, state files, connector interfaces, the sealed vault, provider calls and token minting (against stubs only) |
 
 Planned first connectors: GitHub, Slack, Google (Gmail and Calendar), and any
 service described by an OpenAPI file.

@@ -374,6 +374,63 @@ and later read as the value.
 files. `vault.List` alone reads without it, so `cred list` works while the
 server runs.
 
+## Calls leave by one narrow road
+
+**Chosen:** HTTPS only, HTTP/1.1, a new connection for every call, no proxy, no
+redirect and no retry. The name is looked up once, the whole answer is refused
+if any address in it is blocked, and the checked address is the one dialled.
+Cloud metadata addresses are opened only by sealing that single address, not by
+a range that holds it; unspecified, multicast and broadcast addresses are never
+dialled. A provider's answer over 8 MiB is refused, not cut: `respond` cuts
+results. A credential under 8 characters is not sent.
+
+**Alternatives:** a plain HTTP switch for tests; pooled connections; dialling
+whichever addresses of an answer pass.
+
+**Why:** a test makes its own certificate authority, so no switch is needed that
+could be left on. A pooled connection opened under one credential's private
+ranges could carry another's request. A name that answers with a public and a
+private address is not one to guess about. A secret taken out of an answer is
+replaced by a marker of 8 characters, so nothing shorter is sent and an answer
+cannot grow.
+
+**Consequence:** where IPv4 is reached through NAT64 the translated addresses
+are blocked unless their range is sealed.
+
+## The credential just sent is taken out of the answer
+
+**Chosen:** `egress` replaces the key or token it attached, plain or in base64,
+percent or JSON form, with `[secret]` and marks the answer as echoed.
+`respond` still scans every answer; the mark is what records `leak.response`.
+
+**Why:** `egress` is the last place that holds the value, and a minted token is
+known nowhere else.
+
+## A minted token must say what it covers
+
+**Chosen:** an installation token is used only if the answer names exactly the
+one repository asked for, no permission beyond those asked (`metadata: read`,
+which GitHub adds, aside), and an expiry. A tool that names no right gets no
+token, because an empty list of permissions asks GitHub for all of them.
+
+## When a refresh token is lost
+
+**Chosen:** the exchange is recorded before it is sent and marked done only once
+it is known which token is stored.
+
+| What happened | Recorded done | The connection |
+|---|---|---|
+| not sent; 429 or 503; a 4xx other than `invalid_grant` | yes, unchanged | can be tried again |
+| 200 with a readable answer | yes, after the new token is stored | served |
+| `invalid_grant`, another status, no answer, an unreadable answer, or the new token cannot be stored | no | `needs_reconnect` |
+
+A caller that goes away does not cancel an exchange already started; its
+timeout still applies.
+
+**Why:** an agent must not be able to cost the operator a connection by hanging
+up. `mint` remembers a lost token until the credential changes; after a restart
+the broker reads the same from a start with no done.
+
 ## What changed from DESIGN.md
 
 | Design said | Architecture says |
@@ -386,3 +443,4 @@ server runs.
 | a web connect page | a command-line OAuth flow |
 | attachments by hash | no attachments in v0.1 |
 | checkpoints anchored in the VEIL control plane | anchoring comes after v0.1 |
+| plain HTTP to loopback in the test configuration | no plain HTTP; tests make a certificate authority |

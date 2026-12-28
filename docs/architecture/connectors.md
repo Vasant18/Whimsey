@@ -198,8 +198,8 @@ external attendee is external. Bounds add `calendars = ["primary"]`.
 ## Generic REST (`openapi`)
 
 **Authentication:** `header`, `bearer` or `basic` with an `api-key` entry, or
-OAuth client credentials with an `oauth-client` entry. The token URL is in the
-connection file and its origin is on the entry.
+OAuth client credentials with an `oauth-client` entry. The token URL is sealed
+in that entry and its origin is one of the entry's.
 
 ```toml
 schema = "whimsey.connection/1"
