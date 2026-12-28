@@ -241,6 +241,26 @@ func TestCompileRefuses(t *testing.T) {
 	}
 }
 
+// Everything in the published schema is read by the model.
+func TestPublishedTextHidesNothing(t *testing.T) {
+	for name, hidden := range map[string]string{
+		"U+FE0F": "a\ufe0f", "U+E0100": "a\U000e0100", "U+3164": "a\u3164", "U+2800": "a\u2800", "invalid UTF-8": "a\xff",
+	} {
+		for where, p := range map[string]*Schema{
+			"description": {Type: String, Description: hidden},
+			"enum":        {Type: String, Enum: []any{hidden}},
+			"pattern":     {Type: String, Pattern: hidden},
+		} {
+			if _, err := Compile(Schema{Type: Object, Properties: map[string]*Schema{"a": p}}); err == nil {
+				t.Errorf("%s in a %s compiled", name, where)
+			}
+		}
+		if _, err := Compile(Schema{Type: Object, Description: hidden}); err == nil {
+			t.Errorf("%s in the root description compiled", name)
+		}
+	}
+}
+
 func TestPublishedSchema(t *testing.T) {
 	c, err := Compile(Schema{Type: Object, Required: []string{"b", "a"}, Properties: map[string]*Schema{
 		"a": {Type: String, Description: "the a", Pattern: "x+", MinLength: new(1), MaxLength: new(3)},

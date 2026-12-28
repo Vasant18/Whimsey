@@ -108,6 +108,20 @@ func TestInfoRefusals(t *testing.T) {
 	}
 }
 
+// A description is read by the model and by the approver.
+func TestDescriptionHidesNothing(t *testing.T) {
+	for name, d := range map[string]string{
+		"U+FE0F": "send\ufe0f", "U+E0100": "send\U000e0100", "U+3164": "send \u3164", "U+2800": "send \u2800",
+		"invalid UTF-8": "send\xff", "newline": "send\nmail",
+	} {
+		i := info(t, "send", model.RiskWrite)
+		i.Description = d
+		if err := CheckInfo(i); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
 func TestEffectMustMatchItsTool(t *testing.T) {
 	i := info(t, "send", model.RiskIrreversible)
 	good := func() model.Effect {

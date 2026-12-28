@@ -11,9 +11,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
+	"github.com/Vasant18/whimsey/internal/safeout"
 	"github.com/Vasant18/whimsey/internal/strictjson"
 )
 
@@ -102,8 +102,8 @@ func compile(s *Schema, depth int) (*node, error) {
 		return nil, errors.New("bad length bounds")
 	case s.Minimum != nil && s.Maximum != nil && *s.Minimum > *s.Maximum:
 		return nil, errors.New("the minimum is above the maximum")
-	case strings.ContainsFunc(s.Description, func(r rune) bool { return !unicode.IsPrint(r) }):
-		return nil, errors.New("a description holds a character that cannot be seen")
+	case hidden(s.Description) || hidden(s.Pattern):
+		return nil, errors.New("a description or pattern holds a character that cannot be seen")
 	}
 	n := &node{Schema: Schema{
 		Type: s.Type, Description: s.Description, Pattern: s.Pattern,
@@ -117,6 +117,9 @@ func compile(s *Schema, depth int) (*node, error) {
 		_, isInt := v.(int64)
 		if str && !isText || num && !isInt {
 			return nil, fmt.Errorf("an enum value of a %s has another type", s.Type)
+		}
+		if text, _ := v.(string); hidden(text) {
+			return nil, errors.New("an enum value holds a character that cannot be seen")
 		}
 	}
 	if s.Pattern != "" {
@@ -162,6 +165,11 @@ func compile(s *Schema, depth int) (*node, error) {
 		}
 	}
 	return n, nil
+}
+
+// hidden reports text that the model or an approver could not fully read.
+func hidden(s string) bool {
+	return !utf8.ValidString(s) || strings.ContainsFunc(s, safeout.Invisible)
 }
 
 func ordered(lo, hi *int) bool {

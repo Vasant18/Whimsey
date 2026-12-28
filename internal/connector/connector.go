@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/Vasant18/whimsey/internal/model"
 	"github.com/Vasant18/whimsey/internal/schema"
@@ -79,7 +78,7 @@ func CheckInfo(i Info) error {
 		return fmt.Errorf("tool %s: the version starts at 1", i.Name)
 	case !i.Risk.Valid():
 		return fmt.Errorf("tool %s: unknown risk", i.Name)
-	case i.Description == "" || strings.ContainsFunc(i.Description, func(r rune) bool { return !unicode.IsPrint(r) }):
+	case i.Description == "" || CheckLine(i.Description) != nil:
 		return fmt.Errorf("tool %s: needs a description of visible characters", i.Name)
 	case i.Args == nil:
 		return fmt.Errorf("tool %s: no argument schema", i.Name)
