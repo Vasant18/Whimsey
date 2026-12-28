@@ -156,8 +156,8 @@ at the next change.
 
 The vault itself keeps no record of the set of entries, so after a restart it
 does not see an entry deleted whole. The chain does: its credential records say
-which versions the vault should hold, and the broker compares the two after
-unsealing.
+which entry and version the vault should hold for each name, and the broker
+compares the two after unsealing.
 
 What the data directory alone cannot show is that all of it was put back as it
 was earlier. Verifying against a checkpoint saved outside the host shows that;

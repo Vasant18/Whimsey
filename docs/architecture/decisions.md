@@ -275,13 +275,15 @@ are proven only if the same server lives to sign a checkpoint.
 
 ## The chain says what the vault should hold
 
-**Chosen:** the chain adds up the credential records to a version for each name,
-and `Compare` holds that against the vault's list. A saved checkpoint line can be
+**Chosen:** the chain adds up the credential records to an entry ID and version
+for each name, and `Compare` holds that against the vault's. A saved checkpoint line can be
 given to verification.
 
 **Alternatives:** a sealed list of entries in the vault.
 
-**Why:** a list inside the data directory is put back with everything else. The
+**Why:** a version alone starts again at 1 after a revoke, so the old entry would
+pass for the new one. A list inside the data directory is put back with
+everything else. The
 chain is already signed and already records each change, and one of its
 checkpoints kept elsewhere also dates the whole directory.
 

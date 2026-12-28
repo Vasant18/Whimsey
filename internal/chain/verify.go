@@ -59,8 +59,8 @@ type Report struct {
 	Torn bool
 	// Keys are the public checkpoint keys, the first one first.
 	Keys []ed25519.PublicKey
-	// Credentials is the version of each credential as the records show it.
-	Credentials map[string]int64
+	// Credentials is each credential as the records show it.
+	Credentials map[string]Credential
 }
 
 // openDir opens the chain's directory, which must be there.

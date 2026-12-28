@@ -23,6 +23,7 @@ var (
 // proves nothing until the entry is used.
 type Info struct {
 	Name         string
+	ID           string // the entry's: a name revoked and added again has another
 	Kind         Kind
 	Version      int64
 	State        string
@@ -33,7 +34,7 @@ type Info struct {
 }
 
 func (e *entry) info() Info {
-	return Info{e.Name, e.Kind, e.Version, e.State, e.CreatedMs, e.Origins, e.AllowPrivate, e.Fingerprint}
+	return Info{e.Name, e.ID, e.Kind, e.Version, e.State, e.CreatedMs, e.Origins, e.AllowPrivate, e.Fingerprint}
 }
 
 // newEntry checks a secret and seals it into e.

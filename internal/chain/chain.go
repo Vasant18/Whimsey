@@ -69,7 +69,7 @@ type Chain struct {
 	inherited   *Span               // unsigned records found by Open, not yet named
 	recoveries  int64               // log.recovery records after the last checkpoint
 	recovered   bool
-	credentials map[string]int64
+	credentials map[string]Credential
 	broken      error
 }
 
@@ -93,7 +93,7 @@ func Create(dataDir string, lock *statefs.Lock, signer Signer, clk clock.Clock, 
 		return nil, fmt.Errorf("chain: %w", err)
 	}
 	c := &Chain{dir: dir, signer: signer, clock: clk, head: zeroHash, keys: []ed25519.PublicKey{key}, version: version,
-		credentials: map[string]int64{}}
+		credentials: map[string]Credential{}}
 	if err := c.start(body); err != nil {
 		c.closeFiles()
 		return nil, err
@@ -307,7 +307,7 @@ func (c *Chain) Append(kind Kind, body map[string]any) (Record, error) {
 	if len(text) > maxBody {
 		return Record{}, fmt.Errorf("chain: the body is %d bytes, over the limit of %d", len(text), maxBody)
 	}
-	name, version, isCredential, err := credential(kind, body)
+	name, held, isCredential, err := credential(kind, body)
 	if err != nil {
 		return Record{}, fmt.Errorf("chain: %w", err)
 	}
@@ -321,7 +321,7 @@ func (c *Chain) Append(kind Kind, body map[string]any) (Record, error) {
 		return Record{}, err
 	}
 	if isCredential {
-		apply(c.credentials, kind, name, version)
+		apply(c.credentials, kind, name, held)
 	}
 	// The record is on disk, so a failure here is not this call's. One to sign
 	// is tried again, and at the limit it stops the chain.

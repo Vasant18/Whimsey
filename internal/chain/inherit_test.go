@@ -186,7 +186,7 @@ func TestForgedRecordsThatAreRefused(t *testing.T) {
 		kind      Kind
 		body, sig string
 	}{
-		"a revoked credential":     {KindCredRevoke, `{"name":"github","version":1}`, ""},
+		"a revoked credential":     {KindCredRevoke, `{"id":"` + entryID("a") + `","name":"github","version":1}`, ""},
 		"a close":                  {KindLogClose, `{}`, ""},
 		"a recovery":               {KindLogRecovery, `{"from":1,"to":1}`, ""},
 		"a signature not ours":     {KindCallResult, `{}`, encodeKey(make([]byte, 64))},
@@ -212,7 +212,7 @@ func TestOnlyTheChainWritesItsOwnKinds(t *testing.T) {
 		}
 	}
 	e.vault.Seal()
-	if _, err := e.Append(KindCredRevoke, map[string]any{"name": "github", "version": int64(1)}); !errors.Is(err, vault.ErrSealed) {
+	if _, err := e.Append(KindCredRevoke, map[string]any{"name": "github", "id": entryID("a"), "version": int64(1)}); !errors.Is(err, vault.ErrSealed) {
 		t.Errorf("an unsigned credential record: %v", err)
 	}
 	if seq, _ := e.Head(); seq != 1 {

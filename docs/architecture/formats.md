@@ -147,8 +147,8 @@ follows a clean shutdown, where the server leaves nothing behind it.
 | `call.cancelled` | call_id, reason |
 | `call.resolved` | call_id, outcome, by |
 | `refused.summary` | agent, code, count, since_ms |
-| `cred.add`, `cred.rotate`, `cred.confirm`, `cred.revoke` | name, kind, version, origins, provider_answer |
-| `cred.refresh.start`, `cred.refresh.done` | name, from_version, to_version |
+| `cred.add`, `cred.rotate`, `cred.confirm`, `cred.revoke` | name, id, kind, version, origins, provider_answer |
+| `cred.refresh.start`, `cred.refresh.done` | name, id, from_version, to_version |
 | `vault.init`, `vault.unseal`, `vault.seal`, `vault.rekey`, `vault.export` | source, recipient_fingerprint, file_sha256, entries |
 | `connector.enable`, `connector.disable` | connection, connector, connection_version |
 | `taint.clear` | agent, by |
@@ -157,11 +157,11 @@ follows a clean shutdown, where the server leaves nothing behind it.
 | `log.close` | none |
 | `log.recovery` | from, to |
 
-The chain reads the credential records: `cred.add`, `cred.rotate`,
-`cred.confirm` and `cred.revoke` carry `name` and `version`, `cred.refresh.start`
-`name` and `from_version`, `cred.refresh.done` `name` and `to_version`. One
-without them is refused. The versions they add up to are compared with the
-vault's after unsealing.
+The chain reads the credential records: all carry `name` and `id`, the vault
+entry's ID; `cred.add`, `cred.rotate`, `cred.confirm` and `cred.revoke` also
+`version`, `cred.refresh.start` `from_version`, `cred.refresh.done`
+`to_version`. One without them is refused. The entry and version they add up to
+for each name are compared with the vault's after unsealing.
 
 The redacted effect in `call.intent` replaces `body`, `text` and other fields a
 tool marks as content with `{"sha256": …, "bytes": …}`. A connection with
