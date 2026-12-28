@@ -32,7 +32,12 @@ const (
 	tempPrefix = ".tmp-"
 )
 
-var euid = os.Geteuid
+// Tests replace these: the running user, and the moment between looking at a
+// name and opening it.
+var (
+	euid   = os.Geteuid
+	looked = func() {}
+)
 
 // Dir is an open private directory. Names given to it are single file names, so
 // nothing reaches outside it.
@@ -138,6 +143,7 @@ func (d *Dir) Sub(name string) (*Dir, error) {
 	if err := private(before, fs.ModeDir); err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
+	looked()
 	root, err := d.root.OpenRoot(name)
 	if err != nil {
 		return nil, err
@@ -165,6 +171,7 @@ func (d *Dir) open(name string, flag int) (*os.File, error) {
 		}
 		how &^= os.O_CREATE
 	}
+	looked()
 	f, err := d.root.OpenFile(name, how, fileMode)
 	if created && errors.Is(err, fs.ErrExist) {
 		return d.open(name, flag) // another caller made it first

@@ -152,6 +152,38 @@ func TestRefusesAnotherOwner(t *testing.T) {
 	}
 }
 
+// What is opened must be what was looked at, even if it was swapped between.
+func TestRefusesASwappedFile(t *testing.T) {
+	d, path := newDir(t)
+	must(t, d.WriteFile("f", []byte("mine")))
+	sub, err := d.Sub("s")
+	must(t, err)
+	sub.Close()
+	swap := func(name string) {
+		p := filepath.Join(path, name)
+		looked = func() {
+			looked = func() {}
+			must(t, os.Rename(p, p+"-moved"))
+			if name == "f" {
+				must(t, os.WriteFile(p, []byte("theirs"), 0o600))
+			} else {
+				must(t, os.Mkdir(p, 0o700))
+			}
+		}
+	}
+	t.Cleanup(func() { looked = func() {} })
+
+	swap("f")
+	if _, err := d.ReadFile("f", limit); !errors.Is(err, ErrNotPrivate) {
+		t.Errorf("file: %v", err)
+	}
+	swap("s")
+	if got, err := d.Sub("s"); !errors.Is(err, ErrNotPrivate) {
+		t.Errorf("directory: %v", err)
+		got.Close()
+	}
+}
+
 func TestRefusesDirectoriesThatAreNotPrivate(t *testing.T) {
 	d, path := newDir(t)
 	sub, err := d.Sub("held")
