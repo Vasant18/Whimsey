@@ -1,0 +1,205 @@
+package mint
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/url"
+	"strings"
+
+	"github.com/Vasant18/whimsey/internal/egress"
+	"github.com/Vasant18/whimsey/internal/model"
+	"github.com/Vasant18/whimsey/internal/vault"
+)
+
+const formType = "application/x-www-form-urlencoded"
+
+// refreshed gives an access token from a refresh token.
+func (m *Minter) refreshed(ctx context.Context, c Call) (token egress.Token, key string, err error) {
+	unlock, err := m.lock(ctx, c.Connection.Credential)
+	if err != nil {
+		return egress.Token{}, "", err
+	}
+	defer unlock()
+	generation := m.generation()
+	err = m.vault.Use(c.Connection.Credential, func(cred vault.Credential) error {
+		if cred.Kind != vault.KindOAuthRefresh {
+			return refuse(model.CodeDenied, "this connection needs an oauth-refresh credential")
+		}
+		current := identity(cred, cred.RefreshToken.Reveal())
+		if m.isLost(current) {
+			return reconnect()
+		}
+		key = digest([]byte(current), c.CA)
+		var ok bool
+		if token, ok = m.cached(key); ok {
+			return nil
+		}
+		grant, next, err := m.exchangeRefresh(ctx, c, cred)
+		if err != nil {
+			return err
+		}
+		defer clear(grant.access)
+		key = digest([]byte(next), c.CA)
+		token = egress.NewToken(grant.access, egress.SealedBy(cred))
+		if grant.lifetime > 0 {
+			m.keep(generation, key, token, m.clock.Now().Add(grant.lifetime))
+		}
+		return nil
+	})
+	return token, key, err
+}
+
+func reconnect() *Error {
+	return refuse(model.CodeNeedsReconnect, "the refresh token was lost or revoked; connect the account again")
+}
+
+func (m *Minter) isLost(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.lost[id]
+}
+
+// spent marks a refresh token that may no longer work, until it is replaced.
+func (m *Minter) spent(id string) *Error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.lost[id] = true
+	return reconnect()
+}
+
+// exchangeRefresh offers the refresh token once. It returns the grant and the
+// identity of the credential as it is now stored.
+func (m *Minter) exchangeRefresh(ctx context.Context, c Call, cred vault.Credential) (grant, string, error) {
+	name, from := cred.Name, cred.Version
+	current := identity(cred, cred.RefreshToken.Reveal())
+	fail := func(err error) (grant, string, error) { return grant{}, "", err }
+	body := []byte(url.Values{
+		"grant_type":    {"refresh_token"},
+		"refresh_token": {string(cred.RefreshToken.Reveal())},
+		"client_id":     {cred.ClientID},
+		"client_secret": {string(cred.ClientSecret.Reveal())},
+	}.Encode())
+	defer clear(body)
+	if err := m.journal.RefreshStart(name, from); err != nil {
+		return fail(refuse(model.CodeChainUnavailable, "the exchange cannot be recorded"))
+	}
+	// unchanged records that the stored token is still the one to use.
+	unchanged := func(out *Error) (grant, string, error) {
+		if err := m.journal.RefreshDone(name, from, from); err != nil {
+			return fail(refuse(model.CodeChainUnavailable, "the exchange cannot be recorded"))
+		}
+		return fail(out)
+	}
+	// A caller that goes away must not cut off an answer that holds the only
+	// copy of the next token. Egress still bounds the time.
+	response, err := m.net.Exchange(context.WithoutCancel(ctx), egress.Exchange{
+		Conn: c.Connection.Name, URL: cred.TokenURL, RootCAs: c.CA, Sealed: egress.SealedBy(cred), Body: body,
+		Header: map[string]string{"Accept": "application/json", "Content-Type": formType},
+	})
+	if err != nil {
+		var e *egress.Error
+		if errors.As(err, &e) && !e.Sent {
+			return unchanged(unreached("the token request", err))
+		}
+		return fail(m.spent(current))
+	}
+	defer clear(response.Body)
+	switch status := response.Status; {
+	case status == 200:
+	case status == 429:
+		return unchanged(refuse(model.CodeUpstreamRateLimited, "the provider is limiting token requests"))
+	case status == 503:
+		return unchanged(refuse(model.CodeUpstreamError, "the token endpoint is unavailable"))
+	case status >= 400 && status < 500 && oauthError(response.Body) != "invalid_grant":
+		return unchanged(refuse(model.CodeUpstreamForbidden, "the provider refused the client"))
+	default:
+		return fail(m.spent(current))
+	}
+
+	answer, err := parseObject(response.Body, "access_token", "token_type", "expires_in", "refresh_token")
+	if err != nil {
+		return fail(m.spent(current))
+	}
+	defer answer.wipe()
+	next, present, ok := answer.text("refresh_token")
+	defer clear(next)
+	if present && (!ok || len(next) == 0) {
+		return fail(m.spent(current))
+	}
+	// The new token is stored before anything else in the answer is looked at.
+	stored, to := current, from
+	if present && !bytes.Equal(next, cred.RefreshToken.Reveal()) {
+		info, err := m.vault.Replace(name, from, next)
+		if errors.Is(err, vault.ErrVersionChanged) {
+			return unchanged(refuse(model.CodeUpstreamError, "the credential was changed during the exchange; call again"))
+		}
+		if err != nil {
+			return fail(m.spent(current))
+		}
+		stored, to = identity(cred, next), info.Version
+	}
+	if err := m.journal.RefreshDone(name, from, to); err != nil {
+		return fail(refuse(model.CodeChainUnavailable, "the exchange cannot be recorded"))
+	}
+	g, err := answer.grant()
+	if err != nil {
+		return fail(refuse(model.CodeUpstreamError, "the access token is not used: "+err.Error()))
+	}
+	return g, stored, nil
+}
+
+// client gives an access token from client credentials.
+func (m *Minter) client(ctx context.Context, c Call) (token egress.Token, key string, err error) {
+	unlock, err := m.lock(ctx, c.Connection.Credential)
+	if err != nil {
+		return egress.Token{}, "", err
+	}
+	defer unlock()
+	generation := m.generation()
+	err = m.vault.Use(c.Connection.Credential, func(cred vault.Credential) error {
+		if cred.Kind != vault.KindOAuthClient {
+			return refuse(model.CodeDenied, "client-credentials needs an oauth-client credential")
+		}
+		key = digest([]byte(identity(cred, nil)), c.CA)
+		var ok bool
+		if token, ok = m.cached(key); ok {
+			return nil
+		}
+		form := url.Values{"grant_type": {"client_credentials"}}
+		if len(cred.Scopes) > 0 {
+			form.Set("scope", strings.Join(cred.Scopes, " "))
+		}
+		response, err := m.net.Exchange(ctx, egress.Exchange{
+			Conn: c.Connection.Name, URL: cred.TokenURL, RootCAs: c.CA, Sealed: egress.SealedBy(cred),
+			// RFC 6749 section 2.3.1 form-encodes both before Basic.
+			BasicUser: url.QueryEscape(cred.ClientID), BasicKey: url.QueryEscape(string(cred.ClientSecret.Reveal())),
+			Body:   []byte(form.Encode()),
+			Header: map[string]string{"Accept": "application/json", "Content-Type": formType},
+		})
+		if err != nil {
+			return unreached("the token request", err)
+		}
+		defer clear(response.Body)
+		switch status := response.Status; {
+		case status == 200:
+		case status == 429:
+			return refuse(model.CodeUpstreamRateLimited, "the provider is limiting token requests")
+		case status >= 400 && status < 500:
+			return refuse(model.CodeUpstreamForbidden, "the provider refused the client")
+		default:
+			return refuse(model.CodeUpstreamError, "the token endpoint failed")
+		}
+		g, err := parseGrant(response.Body)
+		if err != nil {
+			return refuse(model.CodeUpstreamError, "the access token is not used: "+err.Error())
+		}
+		defer clear(g.access)
+		token = egress.NewToken(g.access, egress.SealedBy(cred))
+		if g.lifetime > 0 {
+			m.keep(generation, key, token, m.clock.Now().Add(g.lifetime))
+		}
+		return nil
+	})
+	return token, key, err
+}
