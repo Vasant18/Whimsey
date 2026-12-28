@@ -40,7 +40,9 @@ when the call is decided.
 
 A `user` connection also lists the agent names that may use it (`agents` in the
 connection file). Whimsey refuses every other agent with `not_found`, before
-asking AgentShield.
+asking AgentShield. A shared connection with an `agents` list is restricted the
+same way. Only a missing key serves every agent: an empty list is refused when
+the connection is loaded.
 
 ## The call tree
 

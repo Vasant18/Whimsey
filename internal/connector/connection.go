@@ -121,6 +121,8 @@ func (c Connection) Check() error {
 		return fail("bad credential name")
 	case c.Mode != ModeShared && c.Mode != ModeUser:
 		return fail("mode must be shared or user")
+	case c.Agents != nil && len(c.Agents) == 0:
+		return fail("agents is empty; remove the key to serve every agent")
 	case c.Mode == ModeUser && (c.User == "" || len(c.User) > 254 || len(c.Agents) == 0):
 		return fail("a user connection needs a user and the agents that may use it")
 	}
@@ -133,9 +135,9 @@ func (c Connection) Check() error {
 }
 
 // Allows reports whether an agent may use the connection at all. A list of
-// agents restricts a shared connection too.
+// agents restricts a shared connection too, and an empty list admits nobody.
 func (c Connection) Allows(agent string) bool {
-	if c.Mode == ModeShared && len(c.Agents) == 0 {
+	if c.Mode == ModeShared && c.Agents == nil {
 		return true
 	}
 	return (c.Mode == ModeShared || c.Mode == ModeUser) && slices.Contains(c.Agents, agent)

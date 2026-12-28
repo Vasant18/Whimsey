@@ -60,6 +60,32 @@ func TestAllows(t *testing.T) {
 	}
 }
 
+// An operator who empties the list must not thereby open the connection to all.
+func TestEmptyAgentList(t *testing.T) {
+	c := conn()
+	c.Agents = []string{}
+	if c.Allows("any") {
+		t.Error("an empty list allows every agent")
+	}
+	if err := c.Check(); err == nil || !strings.Contains(err.Error(), "agents is empty; remove the key to serve every agent") {
+		t.Errorf("Check: %v", err)
+	}
+	data, err := os.ReadFile("../../docs/architecture/formats/connection.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Properties struct {
+			Agents struct {
+				MinItems int `json:"minItems"`
+			} `json:"agents"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil || doc.Properties.Agents.MinItems != 1 {
+		t.Errorf("the schema must refuse an empty list too: %v %+v", err, doc)
+	}
+}
+
 // Every bound is refused unless the connector says it enforces it.
 func TestBoundsOnly(t *testing.T) {
 	fields := reflect.TypeFor[Bounds]()
