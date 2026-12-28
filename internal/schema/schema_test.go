@@ -29,13 +29,13 @@ func compiled(t testing.TB) *Compiled {
 	return c
 }
 
-const max = 1 << 16
+const limit = 1 << 16
 
 const full = `{"to":["a@b.example"],"body":"héllo","repo":"acme/docs","number":100,"state":"open","page":2,"draft":false,"meta":{"id":"x"}}`
 
 func TestStrictArguments(t *testing.T) {
 	c := compiled(t)
-	if _, err := c.Parse([]byte(full), max); err != nil {
+	if _, err := c.Parse([]byte(full), limit); err != nil {
 		t.Fatal(err)
 	}
 	with := func(extra string) string { return `{"to":["a"],"body":"x",` + extra + `}` }
@@ -73,7 +73,7 @@ func TestStrictArguments(t *testing.T) {
 		{"trailing", `{"to":["a"],"body":"x"}{}`, ""},
 	}
 	for _, tc := range cases {
-		v, err := c.Parse([]byte(tc.in), max)
+		v, err := c.Parse([]byte(tc.in), limit)
 		if err == nil {
 			t.Errorf("%s: accepted", tc.name)
 			continue
@@ -111,7 +111,7 @@ func TestErrorsDoNotQuoteInput(t *testing.T) {
 		`{"to":["a"],"body":"x","state":"` + marker + `"}`,
 		`{"to":["a"],"body":"x","repo":"` + marker + `"}`,
 	} {
-		_, err := c.Parse([]byte(in), max)
+		_, err := c.Parse([]byte(in), limit)
 		if err == nil || strings.Contains(err.Error(), marker[:6]) {
 			t.Errorf("%s: %v", in, err)
 		}
@@ -124,7 +124,7 @@ func TestLimitsReportTheCount(t *testing.T) {
 		`{"to":["a"],"body":"abcdefg"}`:   "7 characters, more than 5",
 		`{"to":["a","b","c"],"body":"x"}`: "3 items, more than 2",
 	} {
-		if _, err := c.Parse([]byte(in), max); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := c.Parse([]byte(in), limit); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", in, err)
 		}
 	}
@@ -134,7 +134,7 @@ func TestLimitsReportTheCount(t *testing.T) {
 }
 
 func TestValue(t *testing.T) {
-	v, err := compiled(t).Parse([]byte(full), max)
+	v, err := compiled(t).Parse([]byte(full), limit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,13 +186,13 @@ func TestCompiledIsACopy(t *testing.T) {
 	s.Properties["evil"] = &Schema{Type: String}
 	s.Required[0] = "evil"
 	s.Properties["state"].Enum[0] = "merged"
-	if _, err := c.Parse([]byte(`{"to":["a"],"body":"abcdef"}`), max); err == nil {
+	if _, err := c.Parse([]byte(`{"to":["a"],"body":"abcdef"}`), limit); err == nil {
 		t.Error("the bound was loosened after compiling")
 	}
-	if _, err := c.Parse([]byte(`{"to":["a"],"body":"x","evil":"1"}`), max); err == nil {
+	if _, err := c.Parse([]byte(`{"to":["a"],"body":"x","evil":"1"}`), limit); err == nil {
 		t.Error("a property was added after compiling")
 	}
-	if _, err := c.Parse([]byte(`{"to":["a"],"body":"x","state":"open"}`), max); err != nil {
+	if _, err := c.Parse([]byte(`{"to":["a"],"body":"x","state":"open"}`), limit); err != nil {
 		t.Error(err)
 	}
 }
@@ -268,7 +268,7 @@ func FuzzArguments(f *testing.F) {
 	f.Add([]byte(`{"to":["a"],"body":"x","BODY":1}`))
 	c := compiled(f)
 	f.Fuzz(func(t *testing.T, data []byte) {
-		v, err := c.Parse(data, max)
+		v, err := c.Parse(data, limit)
 		if err != nil {
 			return
 		}
