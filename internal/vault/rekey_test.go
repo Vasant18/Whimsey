@@ -287,13 +287,13 @@ func TestInterruptedChangesRecover(t *testing.T) {
 		"remove": {func(e *env) { e.add("c", one); rotateTo(e, two) }, func(e *env) error { return e.Remove("c") },
 			api, []string{two, "gone"}},
 		"replace": {func(e *env) { _, err := e.Add("c", KindOAuthRefresh, testOrigins, nil, token(one)); must(e.t, err) },
-			func(e *env) error { _, err := e.Replace("c", 1, token(two)); return err }, refresh, []string{one, two}},
+			func(e *env) error { _, err := e.Replace("c", 1, []byte(two)); return err }, refresh, []string{one, two}},
 		"replace while rotating": {func(e *env) {
 			_, err := e.Add("c", KindOAuthRefresh, testOrigins, nil, token(one))
 			must(e.t, err)
 			_, err = e.Rotate("c", token(two))
 			must(e.t, err)
-		}, func(e *env) error { _, err := e.Replace("c", 2, token(three)); return err }, refresh, []string{two, three}},
+		}, func(e *env) error { _, err := e.Replace("c", 2, []byte(three)); return err }, refresh, []string{two, three}},
 		"signing key": {func(e *env) { e.add("c", one) }, func(e *env) error { _, _, err := e.RotateSigningKey(); return err },
 			api, []string{one}},
 	} {

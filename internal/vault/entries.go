@@ -3,6 +3,7 @@
 package vault
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -368,9 +369,10 @@ func erase(dir *statefs.Dir, versions []*entry) error {
 	return nil
 }
 
-// Replace stores a refresh token the provider exchanged for the one in version
-// from. When it returns nil the new one is on disk.
-func (v *Vault) Replace(name string, from int64, secret []byte) (Info, error) {
+// Replace stores the refresh token a provider gave in exchange for the one in
+// version from. Nothing else of the secret changes. When it returns nil the new
+// token is on disk.
+func (v *Vault) Replace(name string, from int64, refreshToken []byte) (Info, error) {
 	if err := userName(name); err != nil {
 		return Info{}, err
 	}
@@ -386,6 +388,19 @@ func (v *Vault) Replace(name string, from int64, secret []byte) (Info, error) {
 		if live.Version != from {
 			return ErrVersionChanged
 		}
+		d, err := openEntry(live, v.key.bytes(), v.head.VaultID)
+		if err != nil {
+			return err
+		}
+		defer d.wipe()
+		clear(d.refreshToken)
+		// A copy, which is wiped here; the caller goes on to use its own.
+		d.refreshToken = bytes.Clone(refreshToken)
+		secret, err := d.encodeRefresh()
+		if err != nil {
+			return err
+		}
+		defer clear(secret)
 		next, err := v.successor(groups, live, live.State, secret)
 		if err != nil {
 			return err

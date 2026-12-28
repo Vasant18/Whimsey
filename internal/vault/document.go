@@ -35,6 +35,51 @@ type document struct {
 	scopes       []string
 }
 
+// encodeRefresh writes an oauth-refresh document, again without making a string
+// of a secret. The caller overwrites it.
+func (d *document) encodeRefresh() ([]byte, error) {
+	size := 256
+	for _, b := range [][]byte{d.clientID, d.clientSecret, d.refreshToken, d.tokenURL, d.revokeURL} {
+		size += 6*len(b) + 2
+	}
+	for _, s := range d.scopes {
+		size += 6*len(s) + 3
+	}
+	// Room for the longest spelling, so that growing leaves no copy behind.
+	out := append(make([]byte, 0, size), '{')
+	var err error
+	add := func(key string, value []byte) {
+		if len(out) > 1 {
+			out = append(out, ',')
+		}
+		out = append(append(append(out, '"'), key...), '"', ':')
+		if err == nil {
+			out, err = jsontext.AppendQuote(out, value)
+		}
+	}
+	add("client_id", d.clientID)
+	add("client_secret", d.clientSecret)
+	add("refresh_token", d.refreshToken)
+	add("token_url", d.tokenURL)
+	if d.revokeURL != nil {
+		add("revoke_url", d.revokeURL)
+	}
+	out = append(out, `,"scopes":[`...)
+	for i, s := range d.scopes {
+		if i > 0 {
+			out = append(out, ',')
+		}
+		if err == nil {
+			out, err = jsontext.AppendQuote(out, s)
+		}
+	}
+	if err != nil {
+		clear(out[:cap(out)])
+		return nil, d.fail("a value is not text")
+	}
+	return append(out, `]}`...), nil
+}
+
 // primary is the value the fingerprint is taken of.
 func (d *document) primary() []byte {
 	switch d.kind {

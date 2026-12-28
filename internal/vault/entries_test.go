@@ -230,45 +230,55 @@ func TestRotateAndConfirm(t *testing.T) {
 
 func TestReplaceRefreshToken(t *testing.T) {
 	e := newEnv(t, SourceKeyFile)
-	fields := goodDocuments(t)[KindOAuthRefresh][0]
-	token := func(v string) []byte {
-		fields["refresh_token"] = v
-		return doc(t, fields)
-	}
-	_, err := e.Add("google", KindOAuthRefresh, testOrigins, nil, token("first"))
+	fields := goodDocuments(t)[KindOAuthRefresh][1]
+	fields["refresh_token"] = "first"
+	_, err := e.Add("google", KindOAuthRefresh, testOrigins, nil, doc(t, fields))
 	must(t, err)
 	use := func() (got string, version int64) {
 		t.Helper()
 		must(t, e.Use("google", func(c Credential) error {
 			got, version = string(c.RefreshToken.Reveal()), c.Version
+			// Only the token changes.
+			if string(c.ClientSecret.Reveal()) != fields["client_secret"] || c.ClientID != fields["client_id"] ||
+				c.TokenURL != fields["token_url"] || c.RevokeURL != fields["revoke_url"] ||
+				!slices.Equal(c.Scopes, fields["scopes"].([]string)) || !slices.Equal(c.Origins, testOrigins) {
+				t.Errorf("something else changed: %+v", c)
+			}
 			return nil
 		}))
 		return got, version
 	}
-	info, err := e.Replace("google", 1, token("second"))
+	second := []byte(`sec"ond\token`)
+	info, err := e.Replace("google", 1, second)
 	must(t, err)
-	if got, v := use(); got != "second" || v != 2 || info.Version != 2 || info.State != "current" {
+	if string(second) != `sec"ond\token` {
+		t.Error("the caller's token was overwritten; it has yet to be used")
+	}
+	if got, v := use(); got != string(second) || v != 2 || info.Version != 2 || info.State != "current" {
 		t.Errorf("%s %d %+v", got, v, info)
 	}
 	if got := e.versions("google"); !slices.Equal(got, []string{"2 current"}) {
 		t.Errorf("the replaced token is still there: %v", got)
 	}
-	if _, err := e.Replace("google", 1, token("late")); !errors.Is(err, ErrVersionChanged) {
+	if _, err := e.Replace("google", 1, []byte("late")); !errors.Is(err, ErrVersionChanged) {
 		t.Errorf("a late answer: %v", err)
 	}
+	for name, bad := range map[string]string{"empty": "", "a return": "a\r\nb", "not utf-8": "a\xff"} {
+		if _, err := e.Replace("google", 2, []byte(bad)); err == nil {
+			t.Errorf("%s: stored", name)
+		}
+	}
 	// While a rotation waits, the confirmed version is still kept.
-	_, err = e.Rotate("google", token("rotated"))
+	fields["refresh_token"] = "rotated"
+	_, err = e.Rotate("google", doc(t, fields))
 	must(t, err)
-	_, err = e.Replace("google", 3, token("exchanged"))
+	_, err = e.Replace("google", 3, []byte("exchanged"))
 	must(t, err)
 	if got := e.versions("google"); !slices.Equal(got, []string{"2 previous", "4 unconfirmed"}) {
 		t.Errorf("%v", got)
 	}
-	if got, _ := use(); got != "exchanged" {
-		t.Error(got)
-	}
 	e.add("plain", filler("p-", 4))
-	if _, err := e.Replace("plain", 1, apiDoc(filler("q-", 4))); err == nil {
+	if _, err := e.Replace("plain", 1, []byte("token")); err == nil {
 		t.Error("an api key was replaced as a refresh token")
 	}
 	// The new token is on disk when Replace returns.
@@ -533,7 +543,7 @@ func TestUseBesideChanges(t *testing.T) {
 	must(t, err)
 	e.add("github", filler("tok-", 4))
 	must(t, e.Use("google", func(c Credential) error {
-		_, err := e.Replace("google", c.Version, doc(t, fields))
+		_, err := e.Replace("google", c.Version, []byte("exchanged"))
 		return err
 	}))
 
@@ -707,7 +717,7 @@ func TestAlteredDestinationIsNeverCopied(t *testing.T) {
 	fields := goodDocuments(t)[KindOAuthRefresh][0]
 	for name, change := range map[string]func(e *env) error{
 		"rotate":  func(e *env) error { _, err := e.Rotate("google", doc(t, fields)); return err },
-		"replace": func(e *env) error { _, err := e.Replace("google", 1, doc(t, fields)); return err },
+		"replace": func(e *env) error { _, err := e.Replace("google", 1, []byte("x")); return err },
 		"confirm": func(e *env) error { return e.Confirm("google") },
 	} {
 		e := newEnv(t, SourceKeyFile)
