@@ -288,6 +288,25 @@ func TestReplaceRefreshToken(t *testing.T) {
 	}
 }
 
+// The list is read from the files, so it works while a server holds the vault.
+func TestListFromTheFiles(t *testing.T) {
+	e := newEnv(t, SourceKeyFile)
+	e.add("github", filler("tok-", 4))
+	list, err := List(e.data)
+	must(t, err)
+	if len(list) != 1 || list[0].Name != "github" || list[0].Version != 1 {
+		t.Errorf("%+v", list)
+	}
+	empty := filepath.Join(t.TempDir(), "data")
+	lockData(t, empty)
+	if _, err := List(empty); err == nil {
+		t.Error("a list of no vault")
+	}
+	if _, err := os.Lstat(filepath.Join(empty, "vault")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("reading made a directory")
+	}
+}
+
 func TestRemove(t *testing.T) {
 	e := newEnv(t, SourceKeyFile)
 	e.add("github", filler("one-", 4))

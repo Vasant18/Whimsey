@@ -204,11 +204,45 @@ func (v *Vault) Add(name string, kind Kind, origins, allowPrivate []string, secr
 func (v *Vault) List() ([]Info, error) {
 	v.mu.RLock()
 	defer v.mu.RUnlock()
-	h, err := readHeader(v.dir)
+	return listFiles(v.dir)
+}
+
+// List reads the credentials of a data directory without the lock, so it works
+// beside a running server. It changes nothing.
+func List(dataDir string) ([]Info, error) {
+	data, err := statefs.Open(dataDir)
+	if err != nil {
+		return nil, fmt.Errorf("vault: the data directory: %w", err)
+	}
+	defer data.Close()
+	names, err := data.Names()
+	if err != nil {
+		return nil, fmt.Errorf("vault: the data directory: %w", err)
+	}
+	if !slices.Contains(names, vaultDirName) {
+		return nil, errors.New("vault: there is no vault here; run init")
+	}
+	dir, err := data.Sub(vaultDirName)
 	if err != nil {
 		return nil, err
 	}
-	groups, err := readGeneration(v.dir, h.Generation)
+	defer dir.Close()
+	list, err := listFiles(dir)
+	// A change by the server may move a file while it is read.
+	for range 3 {
+		if err != nil {
+			list, err = listFiles(dir)
+		}
+	}
+	return list, err
+}
+
+func listFiles(dir *statefs.Dir) ([]Info, error) {
+	h, err := readHeader(dir)
+	if err != nil {
+		return nil, err
+	}
+	groups, err := readGeneration(dir, h.Generation)
 	if err != nil {
 		return nil, err
 	}
