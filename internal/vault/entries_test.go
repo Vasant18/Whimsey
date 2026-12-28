@@ -278,8 +278,8 @@ func TestReplaceRefreshToken(t *testing.T) {
 		t.Errorf("%v", got)
 	}
 	e.add("plain", filler("p-", 4))
-	if _, err := e.Replace("plain", 1, []byte("token")); err == nil {
-		t.Error("an api key was replaced as a refresh token")
+	if _, err := e.Replace("plain", 1, []byte("token")); err == nil || !strings.Contains(err.Error(), "only a refresh token") {
+		t.Errorf("an api key replaced as a refresh token: %v", err)
 	}
 	// The new token is on disk when Replace returns.
 	must(t, e.restart())
