@@ -54,7 +54,7 @@ func TestAllows(t *testing.T) {
 	if c.Allows("a") {
 		t.Error("a user connection with no list serves nobody")
 	}
-	c.Mode = "other"
+	c.Mode, c.Agents = "other", []string{"a"}
 	if c.Allows("a") {
 		t.Error("an unknown mode serves nobody")
 	}
