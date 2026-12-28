@@ -68,7 +68,7 @@ type Difference struct {
 // The vault cannot see that a whole entry is gone, or an older one put back,
 // after a restart; the chain can. It cannot see the whole data directory put
 // back: that takes a checkpoint saved outside it.
-func Compare(recorded map[string]Credential, held []vault.Info) []Difference {
+func Compare(recorded map[string]Credential, held []vault.Held) []Difference {
 	var differences []Difference
 	left := maps.Clone(recorded)
 	for _, h := range held {
@@ -84,8 +84,8 @@ func Compare(recorded map[string]Credential, held []vault.Info) []Difference {
 	return differences
 }
 
-// Credentials is each credential as the records show it. Compare
-// it with vault.List after unsealing.
+// Credentials is each credential as the records show it. After unsealing,
+// compare it with the vault's Held, not its List, which reads unchecked files.
 func (c *Chain) Credentials() map[string]Credential {
 	c.mu.Lock()
 	defer c.mu.Unlock()

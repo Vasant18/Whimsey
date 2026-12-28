@@ -758,3 +758,32 @@ func TestAlteredDestinationIsNeverCopied(t *testing.T) {
 		}
 	}
 }
+
+func TestHeldIsWhatUnsealingOpened(t *testing.T) {
+	e := newEnv(t, SourceKeyFile)
+	held := func() []Held {
+		t.Helper()
+		list, err := e.Held()
+		must(t, err)
+		return list
+	}
+	if list := held(); len(list) != 0 {
+		t.Fatalf("the signing key is not a credential: %v", list)
+	}
+	slack := e.add("slack", filler("s", 8))
+	github := e.add("github", filler("g", 8))
+	want := []Held{{"github", github.ID, 1}, {"slack", slack.ID, 1}}
+	if list := held(); !slices.Equal(list, want) {
+		t.Errorf("got %v, want %v", list, want)
+	}
+	rotated, err := e.Rotate("slack", apiDoc(filler("t", 8)))
+	must(t, err)
+	must(t, e.Remove("github"))
+	if list := held(); rotated.ID != slack.ID || !slices.Equal(list, []Held{{"slack", slack.ID, 2}}) {
+		t.Errorf("after changes: %v", list)
+	}
+	e.Seal()
+	if _, err := e.Held(); !errors.Is(err, ErrSealed) {
+		t.Errorf("while sealed: %v", err)
+	}
+}

@@ -37,7 +37,7 @@ func (e *env) addCredential(name string) string {
 
 func (e *env) differences() []Difference {
 	e.t.Helper()
-	held, err := e.vault.List()
+	held, err := e.vault.Held()
 	must(e.t, err)
 	return Compare(e.Credentials(), held)
 }
@@ -135,8 +135,7 @@ func TestCredentialRecordsMustNameTheCredential(t *testing.T) {
 
 func TestCompare(t *testing.T) {
 	a, b := entryID("a"), entryID("b")
-	held := []vault.Info{{Name: "same", ID: a, Version: 1}, {Name: "older", ID: a, Version: 1},
-		{Name: "newer", ID: a, Version: 3}, {Name: "unrecorded", ID: a, Version: 1}, {Name: "another", ID: b, Version: 1}}
+	held := []vault.Held{{Name: "same", ID: a, Version: 1}, {Name: "older", ID: a, Version: 1}, {Name: "newer", ID: a, Version: 3}, {Name: "unrecorded", ID: a, Version: 1}, {Name: "another", ID: b, Version: 1}}
 	recorded := map[string]Credential{"same": {a, 1}, "older": {a, 2}, "newer": {a, 2}, "gone": {a, 4}, "another": {a, 1}}
 	want := []Difference{
 		{"another", Credential{a, 1}, Credential{b, 1}},
@@ -250,5 +249,26 @@ func TestARevokedEntryPutBackIsNoticed(t *testing.T) {
 	want := []Difference{{"github", Credential{second, 1}, Credential{first, 1}}}
 	if d := e.differences(); !slices.Equal(d, want) {
 		t.Errorf("the revoked credential: %v, want %v", d, want)
+	}
+}
+
+// A file written back after unsealing is not one the vault holds, whatever a
+// listing of the directory says.
+func TestCompareReadsWhatTheVaultOpened(t *testing.T) {
+	e := newEnv(t)
+	start := e.entryFiles()
+	id := e.addCredential("gmail")
+	files := e.newFiles(start)
+	e.vault.Seal()
+	for name := range files {
+		must(t, os.Remove(name))
+	}
+	e.unseal()
+	for name, data := range files {
+		must(t, os.WriteFile(name, data, 0o600))
+	}
+	want := []Difference{{Name: "gmail", Recorded: Credential{id, 1}}}
+	if d := e.differences(); !slices.Equal(d, want) {
+		t.Errorf("a planted file stands in for the entry: %v", d)
 	}
 }

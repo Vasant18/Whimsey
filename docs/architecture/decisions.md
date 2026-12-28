@@ -276,7 +276,8 @@ are proven only if the same server lives to sign a checkpoint.
 ## The chain says what the vault should hold
 
 **Chosen:** the chain adds up the credential records to an entry ID and version
-for each name, and `Compare` holds that against the vault's. A saved checkpoint line can be
+for each name, and `Compare` holds that against the vault's `Held`: what
+unsealing opened and this vault has changed since, never a listing of files. A saved checkpoint line can be
 given to verification.
 
 **Alternatives:** a sealed list of entries in the vault.
