@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -135,4 +136,17 @@ func (e endpoint) sealedFor(origins []string) bool {
 		}
 	}
 	return false
+}
+
+// Join puts path segments on a base URL, under the same rules as a call.
+func Join(base string, segments ...string) (string, error) {
+	e, err := parseBase(base)
+	if err != nil {
+		return "", fail(ErrRefused, "the base URL is not "+err.Error())
+	}
+	path := ""
+	for _, s := range append(slices.Clone(e.base), segments...) {
+		path += "/" + escape(s)
+	}
+	return e.origin() + path, nil
 }
