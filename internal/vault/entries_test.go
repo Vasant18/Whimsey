@@ -660,3 +660,72 @@ func TestChangeBesideATamperedEntrySeals(t *testing.T) {
 		t.Error("it stayed unsealed")
 	}
 }
+
+// What is missing, misnamed or doubled on disk keeps a restarted vault sealed,
+// and nothing is removed.
+func TestDamageKeepsTheVaultSealed(t *testing.T) {
+	for name, damage := range map[string]func(t *testing.T, e *env){
+		"the newest version is missing": func(t *testing.T, e *env) {
+			_, err := e.Rotate("github", apiDoc(filler("new-", 4)))
+			must(t, err)
+			must(t, os.Remove(e.file("github")))
+		},
+		"the checkpoint key is missing": func(t *testing.T, e *env) { must(t, os.Remove(e.file(signingKeyName))) },
+		"a file under another id": func(t *testing.T, e *env) {
+			must(t, os.Rename(e.file("github"), filepath.Join(e.generation(), entryName(hex32, 1))))
+		},
+		"a file under another version": func(t *testing.T, e *env) {
+			path := e.file("github")
+			id, _, _ := parseEntryName(filepath.Base(path))
+			must(t, os.Rename(path, filepath.Join(e.generation(), entryName(id, 9))))
+		},
+		// Both entries are real: one was removed, added again and put back.
+		"two credentials with one name": func(t *testing.T, e *env) {
+			path := e.file("github")
+			first := readRaw(t, path)
+			must(t, e.Remove("github"))
+			e.add("github", filler("again-", 4))
+			writeRaw(t, path, first)
+		},
+	} {
+		e := newEnv(t, SourceKeyFile)
+		e.add("github", filler("old-", 4))
+		damage(t, e)
+		before := e.files()
+		if err := e.restart(); !errors.Is(err, ErrDamaged) || !e.Sealed() {
+			t.Errorf("%s: %v", name, err)
+		}
+		if after := e.files(); len(after) != len(before) {
+			t.Errorf("%s: files were removed", name)
+		}
+	}
+}
+
+// Nothing of an altered entry is copied into a new one: a new version would seal
+// the altered destination as if it had been chosen.
+func TestAlteredDestinationIsNeverCopied(t *testing.T) {
+	fields := goodDocuments(t)[KindOAuthRefresh][0]
+	for name, change := range map[string]func(e *env) error{
+		"rotate":  func(e *env) error { _, err := e.Rotate("google", doc(t, fields)); return err },
+		"replace": func(e *env) error { _, err := e.Replace("google", 1, doc(t, fields)); return err },
+		"confirm": func(e *env) error { return e.Confirm("google") },
+	} {
+		e := newEnv(t, SourceKeyFile)
+		_, err := e.Add("google", KindOAuthRefresh, testOrigins, nil, doc(t, fields))
+		must(t, err)
+		editEntry(t, e.file("google"), func(m map[string]any) { m["origins"] = []any{"https://evil.example"} })
+		before := e.files()
+		if err := change(e); !errors.Is(err, ErrDamaged) {
+			t.Errorf("%s: %v", name, err)
+		}
+		after := e.files()
+		for file, content := range after {
+			if before[file] != content {
+				t.Errorf("%s wrote %s", name, file)
+			}
+		}
+		if len(after) != len(before) {
+			t.Errorf("%s: %d files, were %d", name, len(after), len(before))
+		}
+	}
+}

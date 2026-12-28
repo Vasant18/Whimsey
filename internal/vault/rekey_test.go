@@ -164,6 +164,9 @@ func TestInterruptedRekeyRecovers(t *testing.T) {
 				break
 			}
 			seen[*stopped] = true
+			if errors.Is(err, ErrRekeyUnsure) && !e.Sealed() {
+				t.Fatalf("%s to %s stopped at %q: unsealed on a key that may not be the one", from, to, *stopped)
+			}
 			// A write that stopped halfway leaves its temporary file.
 			dirs, _ := filepath.Glob(filepath.Join(e.data, "vault", "entries.*"))
 			for _, dir := range append(dirs, filepath.Join(e.data, "vault")) {
