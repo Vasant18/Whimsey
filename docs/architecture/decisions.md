@@ -317,6 +317,27 @@ of them.
 that an emoji which needs one of them is refused, with the character and its
 position named so the agent can leave it out.
 
+## The import rules are checked on types
+
+**Chosen:** `archtest` asks the Go tool for every package and its export data,
+type-checks the sources, and applies the rules to what each name refers to. Base
+and core packages have an allow list of imports, and a file that neither Linux
+nor macOS builds is a failure.
+
+**Alternatives:** read the import lines and search the text for names.
+
+**Why:** `x := vault.Open()` names no secret type, and a build tag hides a file
+from a tool that looks at one platform. A list of allowed imports makes a new
+one a reviewed line; a list of banned ones lets the next one through.
+
+## Time comes from one place
+
+**Chosen:** only `internal/clock` calls `time.Now`, `time.Since` or
+`time.Until`.
+
+**Why:** expiry, taint, approval windows and daily counts are security rules,
+and each is tested by moving a clock.
+
 ## What changed from DESIGN.md
 
 | Design said | Architecture says |

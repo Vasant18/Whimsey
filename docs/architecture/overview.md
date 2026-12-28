@@ -84,18 +84,29 @@ base      internal/model     IDs, names, Effect, Request, error codes
 contracttest/            sibling module: a real AgentShield control plane
 ```
 
-Rules, enforced by `internal/archtest`:
+Rules, enforced by `internal/archtest`, which type-checks every package for
+Linux and macOS:
 
 1. **One way down:** `cmd` → edge → flow → net and state → core → base. Net and
-   state do not import each other, except `mint` and `egress` → `vault`.
-2. **Core is pure:** no `net`, `net/http`, `os`, `os/exec` or `syscall` import.
+   state do not import each other, except `mint` and `egress` → `vault`. A
+   connector does not import another connector. Among base packages only `model`
+   imports others (`strictjson`, `safeout`).
+2. **Core and base are pure:** they import from a short list of the standard
+   library, which holds no network, file or process package.
 3. **Secrets have one road:** only `vault`, `mint` and `egress` may name the
-   type `vault.Secret`. It has no `String`, `MarshalJSON` or `Format` output.
-4. **Only `egress` and `shield` dial.** Only `server` and `admin` listen. `mint`
-   sends its token requests through `egress`.
-5. **No process execution** in any package of the `whimsey` binary.
+   type `vault.Secret` or hold a value of it, inferred types included. It has no
+   `String`, `MarshalJSON` or `Format` output.
+4. **Only `egress`, `shield` and the client in `admin` dial**, the last of them
+   the unix socket. Only `server` and `admin` listen. `mint` sends its token
+   requests through `egress`.
+5. **No process execution** in any package of the `whimsey` binary, directly or
+   through a dependency.
 6. **Dependencies** are only those in [decisions.md](decisions.md), each
    imported only by the package named there.
+7. **Only `clock` reads the time.**
+
+The fake providers and the attack suite are not the broker: they may dial,
+listen and start processes.
 
 ## Core types (the contract between parts)
 

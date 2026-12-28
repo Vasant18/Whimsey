@@ -1,0 +1,442 @@
+package archtest
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"go/ast"
+	"go/importer"
+	"go/parser"
+	"go/token"
+	"go/types"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// Levels, from the top. A package imports downward, or within its own level
+// where mayImport allows it.
+const (
+	base = iota + 1
+	core
+	netOrState
+	flow
+	edge
+	command
+)
+
+type place struct {
+	level int
+	group string // "net" and "state" share a level and may not mix
+}
+
+// layers is the table of overview.md. A new package is added here.
+var layers = map[string]place{
+	"cmd/whimsey": {level: command}, "cmd/fakesaas": {level: command}, "cmd/whimsey-attack": {level: command},
+	"internal/server": {level: edge}, "internal/admin": {level: edge}, "internal/config": {level: edge},
+	"internal/broker": {level: flow},
+	"internal/egress": {netOrState, "net"}, "internal/mint": {netOrState, "net"}, "internal/shield": {netOrState, "net"},
+	"internal/vault": {netOrState, "state"}, "internal/chain": {netOrState, "state"},
+	"internal/held": {netOrState, "state"}, "internal/statefs": {netOrState, "state"},
+	"internal/connector": {level: core}, "internal/connector/github": {level: core},
+	"internal/connector/slack": {level: core}, "internal/connector/gmail": {level: core},
+	"internal/connector/gcalendar": {level: core}, "internal/connector/openapi": {level: core},
+	"internal/respond": {level: core}, "internal/token": {level: core}, "internal/schema": {level: core},
+	"internal/model": {level: base}, "internal/strictjson": {level: base},
+	"internal/safeout": {level: base}, "internal/clock": {level: base},
+}
+
+// baseImports lists the only module packages a base package may import.
+var baseImports = map[string][]string{
+	"internal/model": {"internal/safeout", "internal/strictjson"},
+}
+
+// pure is all of the standard library that base and core packages may import:
+// nothing that opens a file, a socket or a process.
+var pure = []string{
+	"bytes", "cmp", "crypto/ed25519", "crypto/hmac", "crypto/rand", "crypto/sha256", "crypto/sha512", "crypto/subtle",
+	"encoding/base64", "encoding/binary", "encoding/hex", "encoding/json", "encoding/json/jsontext", "encoding/json/v2",
+	"errors", "fmt", "io", "iter", "maps", "math", "math/bits", "mime", "mime/quotedprintable", "net/netip", "net/url",
+	"reflect", "regexp", "slices", "sort", "strconv", "strings", "sync", "sync/atomic", "time",
+	"unicode", "unicode/utf16", "unicode/utf8",
+}
+
+// dependencies are the modules decisions.md allows, each with the one package
+// that may import it.
+var dependencies = map[string]string{
+	"github.com/pelletier/go-toml/v2": "internal/config",
+	"github.com/Vasant18/krypt":       "internal/vault",
+}
+
+// helpers are programs that are not the broker: fakes and the attack suite.
+var helpers = []string{"cmd/fakesaas", "cmd/whimsey-attack"}
+
+var (
+	networkImporters = append([]string{"internal/egress", "internal/shield", "internal/server", "internal/admin"}, helpers...)
+	dialers          = append([]string{"internal/egress", "internal/shield", "internal/admin"}, helpers...)
+	listeners        = append([]string{"internal/server", "internal/admin"}, helpers...)
+	secretHolders    = []string{"internal/vault", "internal/mint", "internal/egress"}
+)
+
+// Package names and types whose use means dialling, listening, starting a
+// process or reading the time. A method counts through its receiver's type.
+var (
+	dialSymbols = map[string][]string{
+		"net": {"Dial", "DialTimeout", "DialTCP", "DialUDP", "DialUnix", "DialIP", "Dialer", "Resolver", "DefaultResolver",
+			"LookupAddr", "LookupCNAME", "LookupHost", "LookupIP", "LookupMX", "LookupNS", "LookupSRV", "LookupTXT"},
+		"crypto/tls": {"Dial", "DialWithDialer", "Dialer", "Client"},
+		"net/http":   {"Get", "Head", "Post", "PostForm", "Client", "Transport", "DefaultClient", "DefaultTransport"},
+	}
+	listenSymbols = map[string][]string{
+		"net": {"Listen", "ListenPacket", "ListenTCP", "ListenUDP", "ListenUnix", "ListenUnixgram", "ListenIP",
+			"ListenMulticastUDP", "ListenConfig", "FileListener"},
+		"crypto/tls": {"Listen", "NewListener"},
+		"net/http":   {"ListenAndServe", "ListenAndServeTLS", "Serve", "ServeTLS", "Server"},
+	}
+	processSymbols = map[string][]string{"os": {"StartProcess"}, "syscall": {"Exec", "ForkExec", "StartProcess"}}
+	timeSymbols    = map[string][]string{"time": {"Now", "Since", "Until"}}
+)
+
+var targets = []string{"linux", "darwin"}
+
+type listed struct {
+	ImportPath, Dir, Export                           string
+	GoFiles, Imports, TestImports, XTestImports, Deps []string
+	DepOnly                                           bool
+}
+
+func goTool(dir, goos string, args ...string) ([]byte, error) {
+	cmd := exec.Command("go", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOOS="+goos, "CGO_ENABLED=0", "GOWORK=off", "GOFLAGS=-mod=readonly", "GOPROXY=off")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("go %s: %w: %s", args[0], err, stderr.String())
+	}
+	return out, nil
+}
+
+type checker struct {
+	root, module string
+	found        map[string]bool
+}
+
+func (c *checker) report(format string, args ...any) { c.found[fmt.Sprintf(format, args...)] = true }
+
+func (c *checker) rel(importPath string) (string, bool) {
+	if importPath == c.module {
+		return ".", true
+	}
+	return strings.CutPrefix(importPath, c.module+"/")
+}
+
+func testOnly(rel string) bool {
+	return rel == "internal/archtest" || rel == "internal/testkit" || strings.HasPrefix(rel, "internal/testkit/")
+}
+
+// check returns every rule the module at root breaks.
+func check(root string) ([]string, error) {
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
+	c := &checker{root: root, found: map[string]bool{}}
+	out, err := goTool(root, targets[0], "mod", "edit", "-json")
+	if err != nil {
+		return nil, err
+	}
+	var mod struct {
+		Module  struct{ Path string }
+		Require []struct{ Path string }
+	}
+	if err := json.Unmarshal(out, &mod); err != nil {
+		return nil, err
+	}
+	c.module = mod.Module.Path
+	for _, r := range mod.Require {
+		if dependencies[r.Path] == "" {
+			c.report("go.mod: %s is not an allowed dependency", r.Path)
+		}
+	}
+	built := map[string]bool{}
+	for _, goos := range targets {
+		if err := c.target(goos, built); err != nil {
+			return nil, err
+		}
+	}
+	if err := c.everyFileIsBuilt(built); err != nil {
+		return nil, err
+	}
+	var all []string
+	for v := range c.found {
+		all = append(all, v)
+	}
+	slices.Sort(all)
+	return all, nil
+}
+
+func (c *checker) target(goos string, built map[string]bool) error {
+	out, err := goTool(c.root, goos, "list", "-deps", "-export",
+		"-json=ImportPath,Dir,Export,GoFiles,Imports,TestImports,XTestImports,Deps,DepOnly", "./...")
+	if err != nil {
+		return err
+	}
+	exports := map[string]string{}
+	var own []listed
+	for dec := json.NewDecoder(bytes.NewReader(out)); ; {
+		var p listed
+		if err := dec.Decode(&p); err == io.EOF {
+			break
+		} else if err != nil {
+			return err
+		}
+		exports[p.ImportPath] = p.Export
+		if _, ours := c.rel(p.ImportPath); ours && !p.DepOnly {
+			own = append(own, p)
+		}
+	}
+	fset := token.NewFileSet()
+	imp := importer.ForCompiler(fset, "gc", func(path string) (io.ReadCloser, error) { return os.Open(exports[path]) })
+	for _, p := range own {
+		rel, _ := c.rel(p.ImportPath)
+		for _, f := range p.GoFiles {
+			built[filepath.Join(p.Dir, f)] = true
+		}
+		c.imports(rel, p)
+		if testOnly(rel) {
+			continue
+		}
+		var files []*ast.File
+		for _, f := range p.GoFiles {
+			file, err := parser.ParseFile(fset, filepath.Join(p.Dir, f), nil, 0)
+			if err != nil {
+				return err
+			}
+			files = append(files, file)
+		}
+		if err := c.symbols(rel, p.ImportPath, fset, imp, files); err != nil {
+			return fmt.Errorf("%s (%s): %w", rel, goos, err)
+		}
+	}
+	return nil
+}
+
+func (c *checker) mayImport(from, to string) bool {
+	a, b := layers[from], layers[to]
+	switch {
+	case a.level == 0 || b.level == 0:
+		return false
+	case a.level == base:
+		return slices.Contains(baseImports[from], to)
+	case b.level < a.level:
+		return true
+	case b.level > a.level:
+		return false
+	case a.level == netOrState:
+		return a.group == b.group || b.group == "state" && to == "internal/vault" && (from == "internal/mint" || from == "internal/egress")
+	case a.level == core:
+		// One connector does not build on another.
+		return path.Dir(to) != "internal/connector"
+	}
+	return a.level != command
+}
+
+func network(imp string) bool {
+	if imp == "net/url" || imp == "net/netip" || imp == "net/mail" {
+		return false
+	}
+	return imp == "net" || strings.HasPrefix(imp, "net/") || imp == "crypto/tls" || imp == "log/syslog"
+}
+
+func (c *checker) imports(rel string, p listed) {
+	at, known := layers[rel]
+	if !known && !testOnly(rel) {
+		c.report("%s: not in the layer table", rel)
+		return
+	}
+	for _, imp := range slices.Concat(p.Imports, p.TestImports, p.XTestImports) {
+		if first, _, _ := strings.Cut(imp, "/"); strings.Contains(first, ".") {
+			if _, ours := c.rel(imp); !ours && !allowedDependency(rel, imp) {
+				c.report("%s: imports %s, which is not allowed here", rel, imp)
+			}
+		}
+	}
+	if testOnly(rel) {
+		return
+	}
+	for _, imp := range p.Imports {
+		to, ours := c.rel(imp)
+		switch first, _, _ := strings.Cut(imp, "/"); {
+		case ours && testOnly(to):
+			c.report("%s: imports test-only %s outside a test", rel, to)
+		case ours:
+			if !c.mayImport(rel, to) {
+				c.report("%s: may not import %s", rel, to)
+			}
+		case strings.Contains(first, "."):
+		case (at.level == base || at.level == core) && !slices.Contains(pure, imp):
+			c.report("%s: a pure package may not import %s", rel, imp)
+		}
+		if network(imp) && !slices.Contains(networkImporters, rel) {
+			c.report("%s: may not import the network package %s", rel, imp)
+		}
+		if (imp == "os/exec" || imp == "plugin" || imp == "unsafe" || imp == "C") && !slices.Contains(helpers, rel) {
+			c.report("%s: may not import %s", rel, imp)
+		}
+	}
+	if !slices.Contains(helpers, rel) {
+		for _, dep := range p.Deps {
+			if dep == "os/exec" || dep == "plugin" {
+				c.report("%s: depends on %s", rel, dep)
+			}
+		}
+	}
+}
+
+func allowedDependency(rel, imp string) bool {
+	for module, only := range dependencies {
+		if rel == only && (imp == module || strings.HasPrefix(imp, module+"/")) {
+			return true
+		}
+	}
+	return false
+}
+
+// named reports whether an object is one of the symbols, or a method of one.
+func named(obj types.Object, symbols map[string][]string) bool {
+	if obj == nil || obj.Pkg() == nil {
+		return false
+	}
+	name := ""
+	if f, ok := obj.(*types.Func); ok && f.Signature().Recv() != nil {
+		t := f.Signature().Recv().Type()
+		if p, ok := t.(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		if n, ok := types.Unalias(t).(*types.Named); ok {
+			name = n.Obj().Name()
+		}
+	} else if obj.Parent() == obj.Pkg().Scope() {
+		name = obj.Name()
+	}
+	return slices.Contains(symbols[obj.Pkg().Path()], name)
+}
+
+// holds reports whether a value of type t is, or gives, a vault.Secret.
+func (c *checker) holds(t types.Type) bool {
+	switch t := types.Unalias(t).(type) {
+	case *types.Named:
+		o := t.Obj()
+		if o.Name() == "Secret" && o.Pkg() != nil && o.Pkg().Path() == c.module+"/internal/vault" {
+			return true
+		}
+		for a := range t.TypeArgs().Types() {
+			if c.holds(a) {
+				return true
+			}
+		}
+	case *types.Pointer:
+		return c.holds(t.Elem())
+	case *types.Slice:
+		return c.holds(t.Elem())
+	case *types.Array:
+		return c.holds(t.Elem())
+	case *types.Chan:
+		return c.holds(t.Elem())
+	case *types.Map:
+		return c.holds(t.Key()) || c.holds(t.Elem())
+	case *types.Signature:
+		return c.holds(t.Params()) || c.holds(t.Results())
+	case *types.Tuple:
+		for v := range t.Variables() {
+			if c.holds(v.Type()) {
+				return true
+			}
+		}
+	case *types.Struct:
+		for f := range t.Fields() {
+			if c.holds(f.Type()) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// symbols type-checks a package, so that an inferred type or a method value
+// cannot slip past a rule about names.
+func (c *checker) symbols(rel, importPath string, fset *token.FileSet, imp types.Importer, files []*ast.File) error {
+	info := &types.Info{
+		Types: map[ast.Expr]types.TypeAndValue{},
+		Defs:  map[*ast.Ident]types.Object{},
+		Uses:  map[*ast.Ident]types.Object{},
+	}
+	conf := types.Config{Importer: imp}
+	if _, err := conf.Check(importPath, fset, files, info); err != nil {
+		return err
+	}
+	at := func(n ast.Node) string {
+		p := fset.Position(n.Pos())
+		return fmt.Sprintf("%s/%s:%d", rel, filepath.Base(p.Filename), p.Line)
+	}
+	secret := func(n ast.Node, t types.Type) {
+		if t != nil && !slices.Contains(secretHolders, rel) && c.holds(t) {
+			c.report("%s: names vault.Secret", at(n))
+		}
+	}
+	for expr, tv := range info.Types {
+		secret(expr, tv.Type)
+	}
+	for ident, obj := range info.Defs {
+		if obj != nil {
+			secret(ident, obj.Type())
+		}
+	}
+	for ident, obj := range info.Uses {
+		secret(ident, obj.Type())
+		if named(obj, dialSymbols) && !slices.Contains(dialers, rel) {
+			c.report("%s: may not dial (%s)", at(ident), obj.Name())
+		}
+		if named(obj, listenSymbols) && !slices.Contains(listeners, rel) {
+			c.report("%s: may not listen (%s)", at(ident), obj.Name())
+		}
+		if named(obj, processSymbols) && !slices.Contains(helpers, rel) {
+			c.report("%s: may not start a process (%s)", at(ident), obj.Name())
+		}
+		if named(obj, timeSymbols) && rel != "internal/clock" {
+			c.report("%s: takes the time from the system (%s); use internal/clock", at(ident), obj.Name())
+		}
+	}
+	return nil
+}
+
+// everyFileIsBuilt catches a file that build tags hide from the rules.
+func (c *checker) everyFileIsBuilt(built map[string]bool) error {
+	return filepath.WalkDir(c.root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name := d.Name()
+		if d.IsDir() {
+			if p != c.root {
+				_, nested := os.Stat(filepath.Join(p, "go.mod"))
+				if name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") || nested == nil {
+					return filepath.SkipDir
+				}
+			}
+			return nil
+		}
+		if strings.HasSuffix(name, ".go") && !strings.HasSuffix(name, "_test.go") && !built[p] {
+			rel, _ := filepath.Rel(c.root, p)
+			c.report("%s: not built for %s, so no rule sees it", filepath.ToSlash(rel), strings.Join(targets, " or "))
+		}
+		return nil
+	})
+}

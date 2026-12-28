@@ -1,0 +1,136 @@
+package archtest
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestImportRules(t *testing.T) {
+	found, err := check("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range found {
+		t.Error(v)
+	}
+}
+
+func expect(t *testing.T, got, want []string) {
+	t.Helper()
+	for _, w := range want {
+		found := false
+		for _, g := range got {
+			found = found || strings.HasPrefix(g, w)
+		}
+		if !found {
+			t.Errorf("not caught: %s", w)
+		}
+	}
+	if t.Failed() {
+		t.Logf("caught:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// The planted module breaks each rule once.
+func TestPlantedViolationsAreCaught(t *testing.T) {
+	got, err := check("testdata/planted")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect(t, got, []string{
+		"go.mod: example.com/dep is not an allowed dependency",
+		"internal/token: imports example.com/dep, which is not allowed here",
+		"internal/token: depends on os/exec",
+		"internal/safeout: may not import internal/schema",
+		"internal/chain: may not import internal/egress",
+		"internal/shield: may not import internal/vault",
+		"internal/connector/github: may not import internal/connector/slack",
+		"internal/respond: a pure package may not import os",
+		"internal/respond: a pure package may not import net/http",
+		"internal/respond: may not import the network package net/http",
+		"internal/broker: may not import the network package net/http",
+		"internal/broker: may not import the network package net",
+		"internal/broker/broker.go:11: names vault.Secret",
+		"internal/broker/broker.go:14: names vault.Secret",
+		"internal/broker/broker.go:18: may not dial (Get)",
+		"internal/broker/broker.go:19: may not listen (Listen)",
+		"internal/broker/broker.go:20: takes the time from the system (Now)",
+		"internal/server/server.go:8: may not dial (DefaultClient)",
+		"internal/server/server.go:8: may not dial (Do)",
+		"internal/shield/shield.go:7: names vault.Secret",
+		"internal/held: may not import os/exec",
+		"internal/held/held.go:9: may not start a process (StartProcess)",
+		"internal/config: imports test-only internal/testkit outside a test",
+		"internal/strictjson: may not import unsafe",
+		"internal/weird: not in the layer table",
+		"internal/statefs/hidden.go: not built for linux or darwin",
+	})
+	for _, g := range got {
+		for _, allowed := range []string{"internal/admin", "internal/egress", "internal/mint", "internal/vault", "internal/clock"} {
+			if strings.HasPrefix(g, allowed+":") || strings.HasPrefix(g, allowed+"/") {
+				t.Errorf("allowed, but reported: %s", g)
+			}
+		}
+	}
+}
+
+func TestEveryPromiseHasItsTest(t *testing.T) {
+	found, rows, err := checkPromises("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range found {
+		t.Error(v)
+	}
+	if rows < 40 {
+		t.Errorf("only %d promises were read from security.md", rows)
+	}
+}
+
+func TestPlantedPromisesAreCaught(t *testing.T) {
+	got, rows, err := checkPromises("testdata/promises")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows != 6 {
+		t.Errorf("read %d rows", rows)
+	}
+	expect(t, got, []string{
+		"TestMissing is promised and not in internal/vault",
+		"TestEach is promised and not in internal/connector/slack",
+		"TestContract is promised and not in contracttest",
+		"TestTypo: nothing is called valut",
+		"cannot read the row: | A row with no test",
+		"a test is named outside the tables: `TestLoose`",
+	})
+	if len(got) != 6 {
+		t.Errorf("%d findings: %q", len(got), got)
+	}
+}
+
+func TestWorkflows(t *testing.T) {
+	files, err := filepath.Glob("../../.github/workflows/*")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no workflow: %v", err)
+	}
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range checkWorkflow(string(data)) {
+			t.Errorf("%s: %s", filepath.Base(f), v)
+		}
+	}
+	bad := "on: pull_request_target\njobs:\n  a:\n    permissions:\n      contents: write\n    steps:\n" +
+		"      - uses: actions/checkout@v7\n      - uses: a/b@3d3c42e5aac5ba805825da76410c181273ba90b1 # v1\n" +
+		"      - run: echo ${{ secrets.X }}\n"
+	got := checkWorkflow(bad)
+	expect(t, got, []string{"no top-level", "an action is not pinned", "not allowed: on: pull_request_target",
+		"not allowed: - run", "asks to write"})
+	if len(got) != 5 {
+		t.Errorf("%d findings: %q", len(got), got)
+	}
+}
