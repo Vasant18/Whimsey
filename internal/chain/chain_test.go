@@ -5,6 +5,7 @@ package chain
 import (
 	"crypto/ed25519"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -498,5 +499,16 @@ func TestManyWritersAndAReader(t *testing.T) {
 	must(t, e.Close())
 	if r := e.report(); r.Records != 242 || r.Unsigned != 0 {
 		t.Errorf("%+v", r)
+	}
+}
+
+func TestALogThatCannotBeOpenedIsAnError(t *testing.T) {
+	for _, name := range []string{recordsName, checkpointsName} {
+		e := newEnv(t)
+		must(t, e.Close())
+		must(t, os.Chmod(e.file(name), 0o400))
+		if err := e.reopen(); !errors.Is(err, fs.ErrPermission) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

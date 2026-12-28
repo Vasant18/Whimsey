@@ -44,7 +44,13 @@ type appender interface {
 }
 
 // Tests replace this.
-var openLog = func(dir *statefs.Dir, name string) (appender, error) { return dir.Append(name) }
+var openLog = func(dir *statefs.Dir, name string) (appender, error) {
+	log, err := dir.Append(name)
+	if err != nil {
+		return nil, err // not a nil *Log, which would pass for a log
+	}
+	return log, nil
+}
 
 // Chain is the one writer of a data directory's chain. It is safe for
 // concurrent use.
@@ -479,6 +485,10 @@ func (c *Chain) markClosed() error {
 		return err
 	}
 	if err := c.room(); err != nil {
+		return err
+	}
+	// Any doubt is recorded first: the close is the last thing written.
+	if err := c.name(); err != nil {
 		return err
 	}
 	if _, err := c.write(KindLogClose, "{}", c.now()); err != nil {

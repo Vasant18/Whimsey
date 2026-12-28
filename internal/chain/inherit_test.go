@@ -245,3 +245,15 @@ func TestSignedRecordsOfTheChainAreChecked(t *testing.T) {
 		}
 	}
 }
+
+// The close is the last record a server writes, also when it has a doubt to
+// record on the way out.
+func TestCloseRecordComesLast(t *testing.T) {
+	e := newEnv(t)
+	must(t, e.Close())
+	e.forge(1) // 3
+	must(t, e.reopen())
+	must(t, e.Close()) // 4 names it, 5 closes
+	e.forge(1)         // 6
+	e.unproven(Span{3, 3, true}, Span{6, 6, true})
+}

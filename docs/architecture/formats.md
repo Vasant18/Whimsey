@@ -117,7 +117,9 @@ A chain verifies when all of this holds:
   `log.recovery` records, and there is at least one checkpoint;
 - no checkpoint signs a record that is not there;
 - the pinned key, when one is given, is one of the chain's keys. Each change is
-  signed by both sides, so any one of them vouches for the line. Without a pinned
+  signed by both sides, so any one of them vouches for the line. After a change
+  made because a key leaked, pin the new one: whoever holds the old one can still
+  write a history that ends at it. Without a pinned
   key `keys.json` must list the first of the keys the records show.
 
 A checkpoint line kept outside the data directory can be given as well: the chain
