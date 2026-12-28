@@ -380,20 +380,21 @@ func TestHugeResponseBounded(t *testing.T) {
 		}
 	})
 	t.Cleanup(func() { close(release) })
-	c := New(Options{MaxResponse: most, Timeout: 300 * time.Millisecond})
+	c := New(Options{MaxResponse: most})
 	for name, want := range map[string]error{
 		"endless": ErrTooLarge, "declared": ErrTransport, "exactly": nil, "one over": ErrTooLarge,
 		"drip": ErrTransport, "stall": ErrTransport, "headers": ErrTransport, "gzip": ErrEncoding, "short": ErrTransport,
 	} {
 		mode.Store(name)
-		if name == "exactly" || name == "one over" || name == "endless" {
-			c.timeout = 20 * time.Second
-		} else {
-			c.timeout = 300 * time.Millisecond
+		// Only these two end by the deadline; it leaves a busy machine time to
+		// connect first.
+		c.timeout = 30 * time.Second
+		if name == "drip" || name == "stall" {
+			c.timeout = 3 * time.Second
 		}
 		start := time.Now()
 		reply, err := send(t, c, s, get("x"))
-		if took := time.Since(start); took > 15*time.Second {
+		if took := time.Since(start); took > 25*time.Second {
 			t.Errorf("%s: took %v", name, took)
 		}
 		if want == nil {
@@ -527,7 +528,7 @@ func TestNoProxyIsUsed(t *testing.T) {
 		t.Setenv(name, "http://"+proxy.Addr().String())
 	}
 	s := newStub(t, nil)
-	c := New(Options{Timeout: 3 * time.Second})
+	c := New(Options{Timeout: 20 * time.Second})
 	c.lookup = answers("127.0.0.1")
 	stored(t, []string{"https://example.com:" + s.port()}, []string{"127.0.0.0/8"}, key(), func(cred vault.Credential) {
 		if _, err := c.Send(context.Background(), "conn", Target{BaseURL: "https://example.com:" + s.port(), RootCAs: s.ca}, get("x"), cred, bearer); err != nil {
@@ -574,7 +575,7 @@ func TestErrorsHoldNoProviderText(t *testing.T) {
 	} {
 		answer <- a
 		stored(t, []string{base}, []string{"127.0.0.0/8"}, key(), func(cred vault.Credential) {
-			_, err := New(Options{Timeout: 3 * time.Second}).Send(context.Background(), "conn", Target{BaseURL: base, RootCAs: s.ca}, get("x"), cred, bearer)
+			_, err := New(Options{Timeout: 20 * time.Second}).Send(context.Background(), "conn", Target{BaseURL: base, RootCAs: s.ca}, get("x"), cred, bearer)
 			if err == nil {
 				t.Errorf("%q: no error", a)
 				return

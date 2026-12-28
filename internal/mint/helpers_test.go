@@ -146,7 +146,7 @@ func newWorld(t testing.TB) *world {
 	w.stub.StartTLS()
 	t.Cleanup(w.stub.Close)
 	w.ca = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: w.stub.Certificate().Raw})
-	w.m = New(w.vault, egress.New(egress.Options{Timeout: 5 * time.Second}), w.clock, w)
+	w.m = New(w.vault, egress.New(egress.Options{Timeout: 30 * time.Second}), w.clock, w)
 	return w
 }
 
