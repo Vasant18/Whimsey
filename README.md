@@ -18,14 +18,16 @@ Whimsey per customer.
 
 ## Status
 
-Design and architecture only. There is no code yet and nothing to run.
+Early. The core packages exist and are tested; there is no program to run yet,
+and nothing connects to any service. `make check` runs the tests (Go 1.27,
+Linux or macOS).
 
 | Part | Status |
 |---|---|
 | Research | done |
 | Design | done |
 | Architecture | done |
-| Build | not started |
+| Build | started: core types, strict decoding, argument schemas, state files, connector interfaces |
 
 Planned first connectors: GitHub, Slack, Google (Gmail and Calendar), and any
 service described by an OpenAPI file.

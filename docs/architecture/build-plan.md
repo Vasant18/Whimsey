@@ -41,7 +41,7 @@ packaging, demo, documentation
 
 | Part | Builds | Done when | Needs | Sessions | Status |
 |---|---|---|---|---|---|
-| base and core types | `model`, `strictjson`, `schema`, `safeout`, `clock`, `statefs`, `archtest`, the `connector` interfaces, Makefile, CI | import rules enforced; canonical bytes and strict decoding pass property tests; `make check` green | — | 1 | not started |
+| base and core types | `model`, `strictjson`, `schema`, `safeout`, `clock`, `statefs`, `archtest`, the `connector` interfaces, Makefile, CI | import rules enforced; canonical bytes and strict decoding pass property tests; `make check` green | — | 1 | built |
 | vault | sealing, the three key sources, unseal, rekey, the `Secret` type | the vault invariants pass; an interrupted rekey recovers | base | 1 | not started |
 | chain | records, checkpoints, verify, key rotation | the record invariants pass; a torn line recovers; 10,000 records verify | base | 1 | not started |
 | egress and mint | the dialer, request building, credential attachment, App JWT, installation, refresh and client-credential tokens | the network invariants pass; mint works against a stub | base, the vault interface | 1 to 2 | not started |
