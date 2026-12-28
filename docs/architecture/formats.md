@@ -28,6 +28,7 @@ says what a schema cannot.
 | sealed plaintext of an entry | by `kind` | [secret](formats/secret.schema.json) | vault |
 | chain record | `whimsey.record/1` | [record](formats/record.schema.json) | chain |
 | checkpoint | `whimsey.checkpoint/1` | [checkpoint](formats/checkpoint.schema.json) | chain |
+| public checkpoint keys `chain/keys.json` | `whimsey.keys/1` | [keys](formats/keys.schema.json) | chain |
 | held call | `whimsey.held/1` | [held](formats/held.schema.json) | broker |
 | taint and counters | `whimsey.taint/1`, `whimsey.limits/1` | [state](formats/state.schema.json) | broker |
 | call tree sent to AgentShield | `tool_version` in the effect | [tree](formats/tree.schema.json) | broker |
@@ -74,17 +75,68 @@ test compares the two for a set of hard strings.
 
 ## Chain
 
-A record is `{seq, prev, time_ms, kind, body, hash}`. `body` is a string holding
-JSON, kept as the exact bytes hashed.
+A record is `{seq, prev, time_ms, kind, body, hash, sig}`. `body` is a string
+holding JSON, kept as the exact bytes hashed.
 
 ```
 hash = SHA-256("whimsey record v1\0" ‖ seq ‖ "\n" ‖ prev ‖ "\n" ‖ time_ms ‖ "\n" ‖ kind ‖ "\n" ‖ body)
 ```
 
+`sig` is the checkpoint key's Ed25519 signature over
+`"whimsey record signature v1\0" ‖ hash`, made as the record is written. It is
+empty for a record written while the vault was sealed. `cred.*` and `log.*`
+records are always signed: they are written only while the vault is unsealed.
+
 The first record has `seq` 1 and `prev` 64 zeros. A checkpoint is
 `{schema, seq, head, time_ms, kid, signature}` with an Ed25519 signature over
 `"whimsey checkpoint v1\0" ‖ seq ‖ "\n" ‖ head ‖ "\n" ‖ time_ms`, written every
 100 records, every minute when there are new records, and at clean shutdown.
+
+A line is exactly what Whimsey writes: the fields in the order above, no space
+and no other spelling. `body` is one object in canonical form, of at most
+131,072 bytes. `kid` is the first 16 hex characters of the SHA-256 of the public
+key. `chain/keys.json` lists the public keys, the first one first; it is not
+signed.
+
+A change of key is a `log.key` record with the body
+`{"new_key","new_kid","new_signature","old_key","old_kid","old_signature"}`.
+Both keys sign
+`"whimsey key change v1\0" ‖ seq ‖ "\n" ‖ prev ‖ "\n" ‖ time_ms ‖ "\n" ‖ old_key ‖ "\n" ‖ new_key`,
+the keys as base64url. A checkpoint at or after that record is signed by the new
+key, and the old key is erased once that checkpoint is on disk. A change that is
+interrupted leaves one key in use, the old or the new, and can be asked for
+again.
+
+A chain verifies when all of this holds:
+
+- the records are numbered 1, 2, 3 and each `prev` is the `hash` before it;
+- each checkpoint signs a later record than the one before it, names the record's
+  hash and is signed by the key in use at that record;
+- every `sig` that is not empty is by the key in use at that record;
+- no record is more than 100 after the last checkpoint ahead of it, not counting
+  `log.recovery` records, and there is at least one checkpoint;
+- no checkpoint signs a record that is not there;
+- the pinned key, when one is given, is one of the chain's keys. Each change is
+  signed by both sides, so any one of them vouches for the line. After a change
+  made because a key leaked, pin the new one: whoever holds the old one can still
+  write a history that ends at it. Without a pinned
+  key `keys.json` must list the first of the keys the records show.
+
+A checkpoint line kept outside the data directory can be given as well: the chain
+must still hold the record it signs.
+
+### Records that are not proven
+
+A start does not take unsigned records after the last checkpoint on trust: the
+server did not see them written. Before its first checkpoint it writes a
+`log.recovery` record with the body `{"from", "to"}`, naming from the first such
+record to the last. A clean shutdown writes a `log.close` record with the body
+`{}` and then a checkpoint.
+
+A chain that verifies can still hold unproven records, and verification lists
+them: the unsigned records a `log.recovery` names, which stay listed for good,
+and the unsigned records after the last checkpoint. Each run says whether it
+follows a clean shutdown, where the server leaves nothing behind it.
 
 | Kind | Body |
 |---|---|
@@ -95,13 +147,21 @@ The first record has `seq` 1 and `prev` 64 zeros. A checkpoint is
 | `call.cancelled` | call_id, reason |
 | `call.resolved` | call_id, outcome, by |
 | `refused.summary` | agent, code, count, since_ms |
-| `cred.add`, `cred.rotate`, `cred.confirm`, `cred.revoke` | name, kind, version, origins, provider_answer |
-| `cred.refresh.start`, `cred.refresh.done` | name, from_version, to_version |
+| `cred.add`, `cred.rotate`, `cred.confirm`, `cred.revoke` | name, id, kind, version, origins, provider_answer |
+| `cred.refresh.start`, `cred.refresh.done` | name, id, from_version, to_version |
 | `vault.init`, `vault.unseal`, `vault.seal`, `vault.rekey`, `vault.export` | source, recipient_fingerprint, file_sha256, entries |
 | `connector.enable`, `connector.disable` | connection, connector, connection_version |
 | `taint.clear` | agent, by |
 | `leak.response`, `leak.effect` | call_id, connection, entry name, encoding |
-| `log.key` | old kid, new kid, both signatures |
+| `log.key` | both public keys, both key IDs, both signatures |
+| `log.close` | none |
+| `log.recovery` | from, to |
+
+The chain reads the credential records: all carry `name` and `id`, the vault
+entry's ID; `cred.add`, `cred.rotate`, `cred.confirm` and `cred.revoke` also
+`version`, `cred.refresh.start` `from_version`, `cred.refresh.done`
+`to_version`. One without them is refused. The entry and version they add up to
+for each name are compared with the vault's after unsealing.
 
 The redacted effect in `call.intent` replaces `body`, `text` and other fields a
 tool marks as content with `{"sha256": …, "bytes": …}`. A connection with
@@ -112,7 +172,10 @@ Requests with no valid token are counted in memory and summarised in
 `refused.summary`, so they cannot fill the disk.
 
 A torn last line, with no newline, is cut off at start. Nothing was done on it:
-work starts only after `fsync` returns.
+work starts only after `fsync` returns. Start checks the whole chain first and
+changes nothing in one that does not verify. It also refuses to carry on a chain
+whose key the vault does not hold. After a write that fails, nothing more is
+written until a restart.
 
 ## Vault
 

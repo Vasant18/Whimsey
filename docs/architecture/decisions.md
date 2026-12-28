@@ -236,6 +236,58 @@ host is left for a later release.
 **Why:** the authorize answer does not carry them. The decision log stores the
 same effect hash and token ID, which is enough to join on.
 
+## What a chain must show to verify
+
+**Chosen:** a line is read only if it is byte for byte what Whimsey would write.
+No more than 100 records may follow a checkpoint: the writer signs before it
+would pass that, and writes nothing if it cannot sign. A key change carries both
+public keys and both signatures over its place in the chain.
+
+**Alternatives:** accept any strict JSON; report unsigned records and let the
+reader judge; name the keys by ID only.
+
+**Why:** a second spelling of a record is a second thing to argue about. Without
+a limit, someone who deletes the later checkpoints can rewrite everything after
+an early one and it still verifies; with it, at most the last 100 records can be
+rewritten. With the keys in the record, a pinned key vouches for the ones before
+and after it without trusting `keys.json`.
+
+**Consequence:** while the vault is sealed only 100 records can be written past
+the last checkpoint, and a sealing broker signs before it drops the key.
+
+## Records are signed as they are written
+
+**Chosen:** each record carries its own signature by the checkpoint key, unless
+the vault was sealed. A start names the unsigned records it finds after the last
+checkpoint in a signed `log.recovery` record before it signs a checkpoint over
+them, and they are reported as unproven from then on.
+
+**Alternatives:** sign at the next checkpoint whatever is on disk; a MAC under a
+key derived in the vault; refuse to start with an unsigned tail.
+
+**Why:** whoever can write the data directory could otherwise append records
+while the server is down and have them signed for him. A signature can be checked
+away from the host with the public key, and a MAC cannot. Refusing to start
+would let a crash while sealed stop the broker.
+
+**Consequence:** every record costs one signature. Records written while sealed
+are proven only if the same server lives to sign a checkpoint.
+
+## The chain says what the vault should hold
+
+**Chosen:** the chain adds up the credential records to an entry ID and version
+for each name, and `Compare` holds that against the vault's `Held`: what
+unsealing opened and this vault has changed since, never a listing of files. A saved checkpoint line can be
+given to verification.
+
+**Alternatives:** a sealed list of entries in the vault.
+
+**Why:** a version alone starts again at 1 after a revoke, so the old entry would
+pass for the new one. A list inside the data directory is put back with
+everything else. The
+chain is already signed and already records each change, and one of its
+checkpoints kept elsewhere also dates the whole directory.
+
 ## Connecting a Google account from the command line
 
 **Chosen:** `whimsey cred add` runs the installed-app OAuth flow with PKCE and a

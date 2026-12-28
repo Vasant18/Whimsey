@@ -23,6 +23,7 @@ var (
 // proves nothing until the entry is used.
 type Info struct {
 	Name         string
+	ID           string // the entry's: a name revoked and added again has another
 	Kind         Kind
 	Version      int64
 	State        string
@@ -33,7 +34,7 @@ type Info struct {
 }
 
 func (e *entry) info() Info {
-	return Info{e.Name, e.Kind, e.Version, e.State, e.CreatedMs, e.Origins, e.AllowPrivate, e.Fingerprint}
+	return Info{e.Name, e.ID, e.Kind, e.Version, e.State, e.CreatedMs, e.Origins, e.AllowPrivate, e.Fingerprint}
 }
 
 // newEntry checks a secret and seals it into e.
@@ -200,7 +201,32 @@ func (v *Vault) Add(name string, kind Kind, origins, allowPrivate []string, secr
 	return added, nil
 }
 
-// List describes every credential, sealed or not.
+// Held is one credential as unsealing opened it, or as this vault has changed it
+// since.
+type Held struct {
+	Name, ID string
+	Version  int64
+}
+
+// Held lists what the unsealed vault holds, by name. Unlike List it reads no
+// file, so it says nothing while sealed.
+func (v *Vault) Held() ([]Held, error) {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	if v.key == nil {
+		return nil, ErrSealed
+	}
+	held := []Held{}
+	for name, r := range v.index {
+		if name != signingKeyName {
+			held = append(held, Held{name, r.id, r.version})
+		}
+	}
+	slices.SortFunc(held, func(a, b Held) int { return strings.Compare(a.Name, b.Name) })
+	return held, nil
+}
+
+// List describes every credential file, sealed or not. It checks none of them.
 func (v *Vault) List() ([]Info, error) {
 	v.mu.RLock()
 	defer v.mu.RUnlock()

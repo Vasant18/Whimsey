@@ -76,6 +76,7 @@ listed test does not exist in the repository once the part that owns it is in.
 | The intent is on disk before the first byte goes to a provider | `TestIntentBeforeNetwork` | `broker` |
 | Any edit, deletion, reorder or cut before a checkpoint is detected | `TestChainTamperDetected` | `chain` |
 | Verification with a pinned key rejects a chain signed by another | `TestVerifyNeedsPinnedKey` | `chain` |
+| Records added to the file while no server ran are reported as unproven, also after the server has signed past them | `TestForgedTailIsNotSignedAway` | `chain` |
 | State files are created private and refused if they are not | `TestStateFilesPrivate` | `statefs` |
 | The import rules in [overview.md](overview.md) hold | `TestImportRules` | `archtest` |
 
@@ -105,6 +106,9 @@ listed test does not exist in the repository once the part that owns it is in.
 - **The secret scan** finds stored and minted secrets in a few encodings. It is
   a last net, not a data loss product.
 - **The chain's tail** after the last checkpoint can be cut by someone with the
-  data directory; anchoring comes later.
+  data directory, and the whole directory can be put back to an earlier state.
+  Only a checkpoint saved outside the host shows either; anchoring comes later.
+  Records written while the vault was sealed carry no signature until the same
+  server signs a checkpoint.
 - **Provider-side rights broader than the bounds** (Slack and Google scopes).
   If a credential leaks by another road, Whimsey's bounds do not apply.
