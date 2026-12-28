@@ -43,7 +43,7 @@ func (v *Vault) Rekey(opts KeyOptions, deliver func(Shares) error) (err error) {
 	defer func() {
 		// Until the header is tried, the new entries are of no use to anyone.
 		if err != nil && !attempted {
-			removeGeneration(v.dir, name)
+			err = errors.Join(err, removeGeneration(v.dir, name))
 		}
 	}()
 	if len(shares) != 0 {
@@ -77,7 +77,7 @@ func (v *Vault) Rekey(opts KeyOptions, deliver func(Shares) error) (err error) {
 
 // rewrite writes the next generation of entries under kek, and returns the
 // header that would make it current.
-func (v *Vault) rewrite(params keyParams, kek []byte, seals uint64) (_ *header, name string, err error) {
+func (v *Vault) rewrite(params keyParams, kek []byte, seals uint64) (_ *header, _ string, err error) {
 	v.mu.RLock()
 	defer v.mu.RUnlock()
 	if v.seals != seals || v.key == nil {
@@ -103,7 +103,8 @@ func (v *Vault) rewrite(params keyParams, kek []byte, seals uint64) (_ *header, 
 	}
 	head.Generation++
 	head.Key, head.Check = params, checkValue(kek, head.VaultID)
-	name = generationName(head.Generation)
+	// A local, not a result: a return sets the results before the cleanup runs.
+	name := generationName(head.Generation)
 	dir, err := subDir(v.dir, name)
 	if err != nil {
 		return nil, "", err
@@ -111,7 +112,7 @@ func (v *Vault) rewrite(params keyParams, kek []byte, seals uint64) (_ *header, 
 	defer dir.Close()
 	defer func() {
 		if err != nil {
-			removeGeneration(v.dir, name)
+			err = errors.Join(err, removeGeneration(v.dir, name))
 		}
 	}()
 	for _, versions := range groups {

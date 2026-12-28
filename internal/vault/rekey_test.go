@@ -397,3 +397,66 @@ func TestNothingIsRemovedUnlessTheCurrentEntriesOpen(t *testing.T) {
 		t.Error("files were removed")
 	}
 }
+
+// One write fails and the process lives on: nothing sealed under the new key
+// may stay behind.
+func TestFailedRekeyRemovesWhatItWrote(t *testing.T) {
+	for _, when := range []string{"write ", "wrote "} {
+		e, values := filled(t, SourceKeyFile)
+		reset := e.snapshot()
+		tried := 0
+		for n := 1; ; n++ {
+			reset()
+			_, _, rekey := e.rekeyTo(SourceKeyFile)
+			writes, failed := 0, false
+			step = func(op string) error {
+				if strings.HasPrefix(op, when) && op != when+headerName && op != "write key file" && op != "wrote key file" {
+					if writes++; writes == n {
+						failed = true
+						return errStopped
+					}
+				}
+				return nil
+			}
+			err := rekey()
+			step = func(string) error { return nil }
+			if !failed {
+				must(t, err)
+				break
+			}
+			tried++
+			if !errors.Is(err, errStopped) {
+				t.Fatalf("%s%d: %v", when, n, err)
+			}
+			if _, err := os.Lstat(filepath.Join(e.data, "vault", generationName(2))); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("%s%d: the new entries are still there: %v", when, n, err)
+			}
+			e.holds(values)
+		}
+		if tried < 3 {
+			t.Errorf("%s: only %d writes were failed", when, tried)
+		}
+	}
+}
+
+func TestFailedCleanupIsReported(t *testing.T) {
+	stuck := errors.New("cannot remove")
+	for _, failAt := range []string{"an entry", "delivery"} {
+		e, values := filled(t, SourceKeyFile)
+		step = func(op string) error {
+			switch {
+			case strings.HasPrefix(op, "remove ") && op != "remove temporary files":
+				return stuck
+			case failAt == "an entry" && strings.HasPrefix(op, "wrote ") && op != "wrote "+headerName:
+				return errStopped
+			}
+			return nil
+		}
+		err := e.Rekey(KeyOptions{Source: SourceShamir, Threshold: 2, Shares: 3}, func(Shares) error { return errStopped })
+		step = func(string) error { return nil }
+		if !errors.Is(err, errStopped) || !errors.Is(err, stuck) {
+			t.Errorf("%s: %v", failAt, err)
+		}
+		e.holds(values)
+	}
+}

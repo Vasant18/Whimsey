@@ -173,7 +173,7 @@ func Init(dataDir string, lock *statefs.Lock, clk clock.Clock, opts KeyOptions, 
 		// Without a header there is no vault, so take back what was written. A
 		// header that may be there keeps its entries.
 		if names, e := dir.Names(); err != nil && e == nil && !slices.Contains(names, headerName) {
-			removeGeneration(dir, generationName(1))
+			err = errors.Join(err, removeGeneration(dir, generationName(1)))
 		}
 	}()
 	if err := writeFile(gen, entryName(signing.ID, 1), signing.encode()); err != nil {

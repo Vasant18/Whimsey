@@ -202,23 +202,30 @@ func (v *Vault) tidy(generation int64) error {
 	return nil
 }
 
+// shownError keeps a cause and prints it safely.
+type shownError struct{ err error }
+
+func (e shownError) Error() string { return safeout.Line(e.err.Error()) }
+func (e shownError) Unwrap() error { return e.err }
+
 func removeGeneration(vaultDir *statefs.Dir, name string) error {
 	dir, err := subDir(vaultDir, name)
 	if err != nil {
 		return err
 	}
 	defer dir.Close()
+	// What is inside was found on disk, so its names are shown only through
+	// safeout.
 	if err := removeTemporary(dir); err != nil {
-		return err
+		return shownError{err}
 	}
 	files, err := dir.Names()
 	if err != nil {
 		return err
 	}
 	for _, f := range files {
-		// The name was found on disk, so it is shown only through safeout.
 		if err := removeName(dir, f); err != nil {
-			return damaged(f, "it cannot be removed")
+			return shownError{fmt.Errorf("vault: %s cannot be removed: %w", f, err)}
 		}
 	}
 	return removeName(vaultDir, name)
