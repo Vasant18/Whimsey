@@ -63,6 +63,7 @@ type Chain struct {
 	inherited   *Span               // unsigned records found by Open, not yet named
 	recoveries  int64               // log.recovery records after the last checkpoint
 	recovered   bool
+	credentials map[string]int64
 	broken      error
 }
 
@@ -85,7 +86,8 @@ func Create(dataDir string, lock *statefs.Lock, signer Signer, clk clock.Clock, 
 	if err != nil {
 		return nil, fmt.Errorf("chain: %w", err)
 	}
-	c := &Chain{dir: dir, signer: signer, clock: clk, head: zeroHash, keys: []ed25519.PublicKey{key}, version: version}
+	c := &Chain{dir: dir, signer: signer, clock: clk, head: zeroHash, keys: []ed25519.PublicKey{key}, version: version,
+		credentials: map[string]int64{}}
 	if err := c.start(body); err != nil {
 		c.closeFiles()
 		return nil, err
@@ -166,7 +168,7 @@ func (c *Chain) load() error {
 		return damaged("%s does not list the keys the records show", keysName)
 	}
 	c.seq, c.head, c.signed, c.signedMs, c.keys = r.seq, r.head, r.last.Seq, r.last.TimeMs, r.keys()
-	c.recoveries, c.inherited = r.exempt, inherited(r.last.Seq, r.open)
+	c.recoveries, c.inherited, c.credentials = r.exempt, inherited(r.last.Seq, r.open), r.versions
 	// While sealed this waits for the first write or checkpoint.
 	if err := c.trust(); err != nil && !errors.Is(err, vault.ErrSealed) {
 		return err
@@ -299,6 +301,10 @@ func (c *Chain) Append(kind Kind, body map[string]any) (Record, error) {
 	if len(text) > maxBody {
 		return Record{}, fmt.Errorf("chain: the body is %d bytes, over the limit of %d", len(text), maxBody)
 	}
+	name, version, isCredential, err := credential(kind, body)
+	if err != nil {
+		return Record{}, fmt.Errorf("chain: %w", err)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.room(); err != nil {
@@ -307,6 +313,9 @@ func (c *Chain) Append(kind Kind, body map[string]any) (Record, error) {
 	record, err := c.write(kind, string(text), c.now())
 	if err != nil {
 		return Record{}, err
+	}
+	if isCredential {
+		apply(c.credentials, kind, name, version)
 	}
 	// The record is on disk, so a failure here is not this call's. One to sign
 	// is tried again, and at the limit it stops the chain.

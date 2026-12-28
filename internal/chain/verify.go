@@ -59,6 +59,8 @@ type Report struct {
 	Torn bool
 	// Keys are the public checkpoint keys, the first one first.
 	Keys []ed25519.PublicKey
+	// Credentials is the version of each credential as the records show it.
+	Credentials map[string]int64
 }
 
 // openDir opens the chain's directory, which must be there.
@@ -188,6 +190,6 @@ func Verify(dataDir string, opts Options) (Report, error) {
 	return Report{
 		Records: r.seq, Checkpoints: r.count, Head: r.head, LastCheckpoint: r.last.encode(),
 		Unsigned: r.seq - r.last.Seq, Torn: r.records.torn() || r.checkpoints.torn(), Keys: r.keys(),
-		Unproven: r.unproven,
+		Unproven: r.unproven, Credentials: r.versions,
 	}, nil
 }

@@ -154,10 +154,15 @@ While unsealed the vault remembers which version of each credential is live. A
 file rolled back, added or removed by anyone else is refused at its next use or
 at the next change.
 
-What a restart cannot see, because no record of the set of entries is kept: an
-entry deleted whole, or the whole data directory put back as it was earlier.
-Restore a backup into an empty directory, so that newer files are not mixed with
-older ones.
+The vault itself keeps no record of the set of entries, so after a restart it
+does not see an entry deleted whole. The chain does: its credential records say
+which versions the vault should hold, and the broker compares the two after
+unsealing.
+
+What the data directory alone cannot show is that all of it was put back as it
+was earlier. Verifying against a checkpoint saved outside the host shows that;
+anchoring checkpoints automatically comes later. Restore a backup into an empty
+directory, so that newer files are not mixed with older ones.
 
 The name `checkpoint-key` belongs to Whimsey. The signing key never leaves the
 vault; the chain asks for signatures.

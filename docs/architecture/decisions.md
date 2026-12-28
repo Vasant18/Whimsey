@@ -273,6 +273,18 @@ would let a crash while sealed stop the broker.
 **Consequence:** every record costs one signature. Records written while sealed
 are proven only if the same server lives to sign a checkpoint.
 
+## The chain says what the vault should hold
+
+**Chosen:** the chain adds up the credential records to a version for each name,
+and `Compare` holds that against the vault's list. A saved checkpoint line can be
+given to verification.
+
+**Alternatives:** a sealed list of entries in the vault.
+
+**Why:** a list inside the data directory is put back with everything else. The
+chain is already signed and already records each change, and one of its
+checkpoints kept elsewhere also dates the whole directory.
+
 ## Connecting a Google account from the command line
 
 **Chosen:** `whimsey cred add` runs the installed-app OAuth flow with PKCE and a

@@ -212,7 +212,7 @@ func TestOnlyTheChainWritesItsOwnKinds(t *testing.T) {
 		}
 	}
 	e.vault.Seal()
-	if _, err := e.Append(KindCredRevoke, map[string]any{}); !errors.Is(err, vault.ErrSealed) {
+	if _, err := e.Append(KindCredRevoke, map[string]any{"name": "github", "version": int64(1)}); !errors.Is(err, vault.ErrSealed) {
 		t.Errorf("an unsigned credential record: %v", err)
 	}
 	if seq, _ := e.Head(); seq != 1 {

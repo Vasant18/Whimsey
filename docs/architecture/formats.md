@@ -155,6 +155,12 @@ follows a clean shutdown, where the server leaves nothing behind it.
 | `log.close` | none |
 | `log.recovery` | from, to |
 
+The chain reads the credential records: `cred.add`, `cred.rotate`,
+`cred.confirm` and `cred.revoke` carry `name` and `version`, `cred.refresh.start`
+`name` and `from_version`, `cred.refresh.done` `name` and `to_version`. One
+without them is refused. The versions they add up to are compared with the
+vault's after unsealing.
+
 The redacted effect in `call.intent` replaces `body`, `text` and other fields a
 tool marks as content with `{"sha256": …, "bytes": …}`. A connection with
 `record_content = true` also keeps the whole tree, sealed, under

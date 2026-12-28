@@ -94,8 +94,9 @@ type walker struct {
 	exempt   int64      // log.recovery records among them, which do not count
 	closedAt int64      // the last signed record, if it is a log.close
 	unproven []Span
-	next     *Checkpoint // read and not yet matched
-	last     Checkpoint  // the last one matched
+	versions map[string]int64 // of the credentials
+	next     *Checkpoint      // read and not yet matched
+	last     Checkpoint       // the last one matched
 	count    int64
 
 	anchorSeq  int64
@@ -168,6 +169,17 @@ func (w *walker) take(line []byte) (Record, error) {
 		w.closedAt = r.Seq
 	default:
 		w.closedAt = 0
+	}
+	tree, err := bodyTree(r.Body)
+	if err != nil {
+		return r, err
+	}
+	name, version, ok, err := credential(r.Kind, tree)
+	if err != nil {
+		return r, err
+	}
+	if ok {
+		apply(w.versions, r.Kind, name, version)
 	}
 	switch r.Kind {
 	case KindLogClose:
@@ -261,7 +273,7 @@ func (w *walker) match() error {
 }
 
 func (w *walker) walk() error {
-	w.head = zeroHash
+	w.head, w.versions = zeroHash, map[string]int64{}
 	for {
 		line, ok, err := w.records.next()
 		if err == nil && !ok {
