@@ -108,7 +108,9 @@ func newKey(opts KeyOptions, dataDir string) (params keyParams, kek []byte, shar
 		kek = make([]byte, keySize)
 		rand.Read(kek)
 		params.Set, params.Threshold, params.Shares = hex.EncodeToString(set), opts.Threshold, opts.Shares
-		for _, s := range split(kek, opts.Threshold, opts.Shares) {
+		all := split(kek, opts.Threshold, opts.Shares)
+		defer clear(all)
+		for _, s := range all {
 			s.set = params.Set
 			shares = append(shares, s.format())
 		}
@@ -200,7 +202,9 @@ func Open(dataDir string, lock *statefs.Lock, clk clock.Clock) (*Vault, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &Vault{dataDir: dataDir, dir: dir, clock: clk, pending: &[]share{}}
+	// Room for every share there can be, so that growing leaves no copy behind.
+	pending := make([]share, 0, 255)
+	v := &Vault{dataDir: dataDir, dir: dir, clock: clk, pending: &pending}
 	if _, err := readHeader(dir); err != nil {
 		dir.Close()
 		return nil, err

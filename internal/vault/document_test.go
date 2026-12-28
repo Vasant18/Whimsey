@@ -170,6 +170,19 @@ func TestSecretDocumentRefusals(t *testing.T) {
 	}
 }
 
+func TestScopeLimitSaysTheCount(t *testing.T) {
+	fields := goodDocuments(t)[KindOAuthRefresh][0]
+	fields["scopes"] = strings.Fields(strings.Repeat("s ", 70))
+	_, err := parseDocument(KindOAuthRefresh, doc(t, fields))
+	if err == nil || !strings.Contains(err.Error(), "70 scopes, over the limit of 64") {
+		t.Error(err)
+	}
+	fields["scopes"] = strings.Fields(strings.Repeat("s ", 64))
+	if _, err := parseDocument(KindOAuthRefresh, doc(t, fields)); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestDocumentWipe(t *testing.T) {
 	d, err := parseDocument(KindOAuthRefresh, doc(t, goodDocuments(t)[KindOAuthRefresh][0]))
 	if err != nil {

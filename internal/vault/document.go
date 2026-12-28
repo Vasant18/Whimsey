@@ -127,7 +127,10 @@ func parseDocument(kind Kind, data []byte) (_ *document, err error) {
 		seen[key] = true
 		if key == "scopes" && (kind == KindOAuthRefresh || kind == KindOAuthClient) {
 			if d.scopes, err = readScopes(dec); err != nil {
-				return nil, d.fail("scopes must be a list of words")
+				return nil, d.fail("scopes must be a list of words of 1 to 256 printable ASCII characters")
+			}
+			if len(d.scopes) > maxScopes {
+				return nil, d.fail(fmt.Sprintf("%d scopes, over the limit of %d", len(d.scopes), maxScopes))
 			}
 			continue
 		}
@@ -169,7 +172,7 @@ func readScopes(dec *jsontext.Decoder) ([]string, error) {
 	scopes := []string{}
 	for dec.PeekKind() != ']' {
 		b, err := readString(dec)
-		if err != nil || len(b) == 0 || len(b) > 256 || !visible(b) || bytes.IndexByte(b, ' ') >= 0 || len(scopes) >= maxScopes {
+		if err != nil || len(b) == 0 || len(b) > 256 || !visible(b) || bytes.IndexByte(b, ' ') >= 0 {
 			return nil, errors.New("bad scope")
 		}
 		scopes = append(scopes, string(b))
