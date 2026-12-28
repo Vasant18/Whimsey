@@ -12,12 +12,23 @@ import (
 	"unicode/utf8"
 )
 
+// blankSymbols are graphic code points that show as nothing: the blank braille
+// pattern, the null notehead, the Egyptian blanks and the Khitan filler.
+var blankSymbols = &unicode.RangeTable{
+	R16: []unicode.Range16{{Lo: 0x2800, Hi: 0x2800, Stride: 1}},
+	R32: []unicode.Range32{
+		{Lo: 0x13441, Hi: 0x13442, Stride: 1},
+		{Lo: 0x16fe4, Hi: 0x16fe4, Stride: 1},
+		{Lo: 0x1d159, Hi: 0x1d159, Stride: 1},
+	},
+}
+
 // Invisible reports runes a reader cannot see or that reorder text: controls,
 // format characters (bidi, zero-width, tags), separators and spaces other than
 // the plain one, private-use and unassigned code points, variation selectors
 // and fillers, which can hide data in plain sight.
 func Invisible(r rune) bool {
-	return !unicode.IsPrint(r) ||
+	return !unicode.IsPrint(r) || unicode.Is(blankSymbols, r) ||
 		unicode.Is(unicode.Variation_Selector, r) ||
 		unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r)
 }
@@ -54,20 +65,33 @@ func escape(s string, keepNewline bool) string {
 }
 
 // JSON rewrites encoded JSON so that no invisible character is left raw. In a
-// string the \uNNNN form means the same. White space between values stays.
+// string the \uNNNN form means the same. A carriage return never passes: between
+// values it becomes a space, so it cannot overwrite what was shown before it.
 func JSON(data []byte) []byte {
 	out := make([]byte, 0, len(data))
+	inString, escaped := false, false
 	for i := 0; i < len(data); {
 		r, size := utf8.DecodeRune(data[i:])
 		switch {
 		case r == utf8.RuneError && size == 1:
 			out = append(out, `\ufffd`...)
-		case r == ' ' || r == '\t' || r == '\r' || r == '\n' || !Invisible(r):
+		case inString && (r == '\r' || r == '\n' || r == '\t'):
+			// Not valid JSON raw. After a backslash this gives a literal one.
+			out = append(out, '\\', map[rune]byte{'\r': 'r', '\n': 'n', '\t': 't'}[r])
+		case r == '\r':
+			out = append(out, ' ')
+		case r == '\n' || r == '\t' || !Invisible(r):
 			out = append(out, data[i:i+size]...)
 		default:
 			for _, u := range utf16.Encode([]rune{r}) {
 				out = fmt.Appendf(out, `\u%04x`, u)
 			}
+		}
+		if inString {
+			inString = escaped || r != '"'
+			escaped = !escaped && r == '\\'
+		} else {
+			inString = r == '"'
 		}
 		i += size
 	}
