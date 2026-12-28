@@ -136,7 +136,7 @@ type Response struct {
 package connector
 
 type Tool interface {
-	Info() Info // name, risk class, args schema, provider rights needed
+	Info() Info // name, risk class, args schema, rights needed, effect keys
 	// Render checks the connection's bounds and returns the effect.
 	Render(args schema.Value, c Connection) (model.Effect, error)
 	// Check re-applies the bounds to an effect just before execution.
@@ -144,7 +144,16 @@ type Tool interface {
 	Build(e model.Effect) (model.Request, error)
 	Filter(r model.Response) (Result, error) // allowlisted fields only
 }
+
+type Connector interface {
+	Name() string
+	Version() int
+	Tools(c Connection) ([]Tool, error) // refuses a connection it cannot enforce
+}
 ```
+
+`Registry.Tools` checks every tool's `Info`, and `CheckEffect` holds each
+rendered effect to it: same tool, version and risk, and only declared keys.
 
 ```go
 package shield

@@ -64,7 +64,8 @@ listed test does not exist in the repository once the part that owns it is in.
 | Unknown, duplicate, case-variant and fractional arguments are refused | `TestStrictArguments` | `schema` |
 | No address form sends to a recipient the approver does not see and the bounds do not allow | `TestRecipientSmuggling` | `gmail` |
 | A path value cannot add or remove a segment | `TestPathSegmentsCannotEscape` | `egress` |
-| Outbound text holds no control, bidirectional or zero-width character and no hidden markup | `TestOutboundTextPlain` | `connector` |
+| Outbound text holds no control, bidirectional or zero-width character | `TestOutboundTextPlain` | `connector` |
+| A GitHub body holds no HTML, image or other markup that hides from a reader | `TestNoHiddenMarkup` | `github` |
 | A result holds only the listed fields | `TestOnlyListedFieldsReturned` | `respond` |
 | Terminal and log output is sanitised | `TestTerminalOutputSanitised` | `safeout` |
 

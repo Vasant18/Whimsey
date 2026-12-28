@@ -21,6 +21,8 @@ the policy. Whimsey never hands one out, so the narrowing that matters is here.
 
 ## Rules for every tool
 
+- A tool declares every effect key it may write. No key matches AgentShield's
+  secret-name pattern, which is why a page is chosen with `page_cursor`.
 - Arguments are validated against a schema subset: types, `required`, `enum`,
   string length, pattern, integer range, array length. Unknown keys are refused.
   No floating point numbers.
@@ -174,7 +176,7 @@ extra headers.
 
 | Tool | Risk | Effect fields | Returns |
 |---|---|---|---|
-| `search_messages` | read | label (from `search_from_labels`), words, from, newer_than_days, page_token | id, from, to, subject, date, snippet |
+| `search_messages` | read | label (from `search_from_labels`), words, from, newer_than_days, page_cursor | id, from, to, subject, date, snippet |
 | `get_message` | read | id | headers above, plain text body, attachment names and sizes (never content) |
 | `create_draft` | write | to, cc, bcc, subject, body | draft id |
 | `send_message` | write | to, cc, bcc, subject, body, external_recipients | message id |
@@ -186,7 +188,7 @@ query. `get_message` checks the message carries an allowed label and returns
 
 | Tool (`gcalendar`) | Risk | Effect fields | Returns |
 |---|---|---|---|
-| `list_events` | read | calendar, from, to, page_token | id, title, start, end, attendees |
+| `list_events` | read | calendar, from, to, page_cursor | id, title, start, end, attendees |
 | `get_event` | read | calendar, id | the same, plus description and location |
 | `create_event` | write | calendar, title, start, end, description, location, attendees, notify | id |
 

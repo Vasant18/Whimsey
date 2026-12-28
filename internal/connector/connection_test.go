@@ -1,0 +1,177 @@
+package connector
+
+import (
+	"encoding/json"
+	"os"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/Vasant18/whimsey/internal/model"
+)
+
+func TestConnectionCheck(t *testing.T) {
+	if err := conn().Check(); err != nil {
+		t.Fatal(err)
+	}
+	user := conn()
+	user.Mode, user.User, user.Agents = ModeUser, "support@acme.example", []string{"support-agent"}
+	if err := user.Check(); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]func(*Connection){
+		"name":          func(c *Connection) { c.Name = "A" },
+		"reserved name": func(c *Connection) { c.Name = "whimsey" },
+		"version":       func(c *Connection) { c.Version = "" },
+		"connector":     func(c *Connection) { c.Connector = "" },
+		"credential":    func(c *Connection) { c.Credential = "a b" },
+		"mode":          func(c *Connection) { c.Mode = "" },
+		"no user":       func(c *Connection) { c.User = "" },
+		"long user":     func(c *Connection) { c.User = strings.Repeat("a", 255) },
+		"no agents":     func(c *Connection) { c.Agents = nil },
+		"bad agent":     func(c *Connection) { c.Agents = []string{"*"} },
+	}
+	for name, change := range cases {
+		c := user
+		change(&c)
+		if err := c.Check(); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
+func TestAllows(t *testing.T) {
+	c := conn()
+	if !c.Allows("any") {
+		t.Error("a shared connection with no list serves every agent")
+	}
+	c.Agents = []string{"a"}
+	if c.Allows("b") || !c.Allows("a") {
+		t.Error("a list on a shared connection still restricts it")
+	}
+	c.Mode, c.Agents = ModeUser, nil
+	if c.Allows("a") {
+		t.Error("a user connection with no list serves nobody")
+	}
+	c.Mode = "other"
+	if c.Allows("a") {
+		t.Error("an unknown mode serves nobody")
+	}
+}
+
+// Every bound is refused unless the connector says it enforces it.
+func TestBoundsOnly(t *testing.T) {
+	fields := reflect.TypeFor[Bounds]()
+	for i := range fields.NumField() {
+		var b Bounds
+		f := reflect.ValueOf(&b).Elem().Field(i)
+		switch f.Kind() {
+		case reflect.Slice:
+			f.Set(reflect.MakeSlice(f.Type(), 0, 0))
+		case reflect.Map:
+			f.Set(reflect.MakeMap(f.Type()))
+		case reflect.Bool:
+			f.SetBool(true)
+		case reflect.Int:
+			f.SetInt(1)
+		default:
+			t.Fatalf("%s: teach the test this kind", fields.Field(i).Name)
+		}
+		name := fields.Field(i).Tag.Get("toml")
+		if err := b.Only(); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if err := b.Only(name); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := (Bounds{}).Only(); err != nil {
+		t.Error(err)
+	}
+}
+
+// The structs carry exactly the keys of the connection schema.
+func TestConnectionMatchesTheSchema(t *testing.T) {
+	data, err := os.ReadFile("../../docs/architecture/formats/connection.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	keys := func(path ...string) []string {
+		node := doc
+		for _, p := range path {
+			node = node[p].(map[string]any)
+		}
+		var out []string
+		for k := range node["properties"].(map[string]any) {
+			out = append(out, k)
+		}
+		slices.Sort(out)
+		return out
+	}
+	tags := func(t reflect.Type) []string {
+		var out []string
+		for i := range t.NumField() {
+			if tag := t.Field(i).Tag.Get("toml"); tag != "-" {
+				out = append(out, tag)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	for name, c := range map[string]struct {
+		got  reflect.Type
+		want []string
+	}{
+		"connection": {reflect.TypeFor[Connection](), keys()},
+		"bounds":     {reflect.TypeFor[Bounds](), keys("$defs", "bounds")},
+		"operation":  {reflect.TypeFor[Operation](), keys("$defs", "operation")},
+		"limit":      {reflect.TypeFor[Limit](), keys("$defs", "operation", "properties", "limits", "additionalProperties")},
+		"auth":       {reflect.TypeFor[Auth](), keys("properties", "auth")},
+		"selftest":   {reflect.TypeFor[Selftest](), keys("properties", "selftest")},
+	} {
+		if got := tags(c.got); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, schema has %v", name, got, c.want)
+		}
+	}
+}
+
+// The effect fields written down for each tool must be ones AgentShield shows.
+func TestDocumentedEffectFields(t *testing.T) {
+	data, err := os.ReadFile("../../docs/architecture/connectors.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	column, found := -1, 0
+	for line := range strings.Lines(string(data)) {
+		cells := strings.Split(line, "|")
+		if len(cells) < 3 {
+			column = -1
+			continue
+		}
+		if i := slices.IndexFunc(cells, func(c string) bool { return strings.TrimSpace(c) == "Effect fields" }); i >= 0 {
+			column = i
+			continue
+		}
+		if column < 0 || strings.HasPrefix(line, "|---") {
+			continue
+		}
+		for _, f := range strings.Split(cells[column], ",") {
+			key, _, _ := strings.Cut(strings.TrimSpace(f), " ")
+			if key == "—" {
+				continue
+			}
+			found++
+			if !model.ValidKey(key) {
+				t.Errorf("%s: %q cannot be an effect key", strings.TrimSpace(cells[1]), key)
+			}
+		}
+	}
+	if found < 40 {
+		t.Fatalf("only %d fields were read from connectors.md", found)
+	}
+}

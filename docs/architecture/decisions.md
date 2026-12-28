@@ -291,6 +291,32 @@ anything else means a changed, mistyped or missing field cannot turn into a
 zero value that runs. The text an approver is shown is longer than the
 canonical bytes, so a tree over 1 MiB could never be approved.
 
+## A tool declares what its effect may hold
+
+**Chosen:** `connector.Info` lists every effect key, which of them are content,
+and the tool's version and risk. A rendered effect that differs is refused. A
+key that matches AgentShield's secret-name pattern cannot be declared, so the
+page argument of the Google tools is `page_cursor`, not `page_token`. `Info`'s
+zero values are the careful ones: untrusted result, `early` maturity.
+
+**Why:** the floor follows the risk in the effect, so rendering must not be able
+to lower it. AgentShield hides a secret-named value from the approver and then
+refuses the approval, which is better found when the connector is loaded.
+
+## One meaning of an unseen character
+
+**Chosen:** `safeout.Invisible` covers controls, format characters, spaces other
+than the plain one, private-use and unassigned code points, variation selectors,
+fillers and the symbols that render blank. Outbound text refuses all of them
+except newline, tab and visible spaces; output to a terminal or log escapes all
+of them.
+
+**Alternatives:** allow the emoji joiner and variation selectors.
+
+**Why:** those characters can carry hidden data in ordinary text. The cost is
+that an emoji which needs one of them is refused, with the character and its
+position named so the agent can leave it out.
+
 ## What changed from DESIGN.md
 
 | Design said | Architecture says |
