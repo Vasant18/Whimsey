@@ -106,6 +106,20 @@ func placeKeyFile(path, dataDir string) error {
 	return nil
 }
 
+// othersHaveAccess reports whether anyone but the owner can touch a key file.
+// systemd's LoadCredential gives a root file that the service reads through an
+// ACL, which shows as group read; that is let through only where systemd says
+// its credentials are.
+func othersHaveAccess(path string, mode fs.FileMode, st *syscall.Stat_t) bool {
+	if mode.Perm()&0o077 == 0 {
+		return false
+	}
+	given := os.Getenv("CREDENTIALS_DIRECTORY")
+	credential := given != "" && filepath.Dir(path) == filepath.Clean(given) &&
+		mode.Perm() == 0o440 && st.Uid == 0 && st.Gid == 0
+	return !credential
+}
+
 func readKeyFile(path, dataDir string) ([]byte, error) {
 	if err := placeKeyFile(path, dataDir); err != nil {
 		return nil, err
@@ -128,7 +142,7 @@ func readKeyFile(path, dataDir string) ([]byte, error) {
 	switch {
 	case !ok || !info.Mode().IsRegular():
 		return nil, keyFileError(path, "it is not a plain file")
-	case info.Mode()&0o077 != 0:
+	case othersHaveAccess(path, info.Mode(), st):
 		return nil, keyFileError(path, "others have access to it")
 	case int(st.Uid) != euid() && st.Uid != 0:
 		return nil, keyFileError(path, "another user owns it")

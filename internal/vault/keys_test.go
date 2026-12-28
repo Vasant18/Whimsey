@@ -192,3 +192,34 @@ func TestCoreDumpsOff(t *testing.T) {
 		t.Errorf("core limit %d/%d", limit.Cur, limit.Max)
 	}
 }
+
+// systemd hands a credential to a service as a root file that the service's user
+// reads through an ACL, which shows as group read. Only that exact shape, in the
+// directory systemd names, is let through.
+func TestSystemdCredentialMode(t *testing.T) {
+	const dir = "/run/credentials/whimsey.service"
+	root := &syscall.Stat_t{}
+	for name, c := range map[string]struct {
+		env, path string
+		mode      fs.FileMode
+		st        *syscall.Stat_t
+		refused   bool
+	}{
+		"private":             {"", "/etc/whimsey/key", 0o400, &syscall.Stat_t{Uid: 501}, false},
+		"a credential":        {dir, dir + "/key", 0o440, root, false},
+		"a slash on the env":  {dir + "/", dir + "/key", 0o440, root, false},
+		"no env":              {"", dir + "/key", 0o440, root, true},
+		"elsewhere":           {dir, "/etc/whimsey/key", 0o440, root, true},
+		"below it":            {dir, dir + "/sub/key", 0o440, root, true},
+		"dots out of it":      {dir, dir + "/../other/key", 0o440, root, true},
+		"writable by a group": {dir, dir + "/key", 0o460, root, true},
+		"world readable":      {dir, dir + "/key", 0o444, root, true},
+		"not root's":          {dir, dir + "/key", 0o440, &syscall.Stat_t{Uid: 501}, true},
+		"another group":       {dir, dir + "/key", 0o440, &syscall.Stat_t{Gid: 20}, true},
+	} {
+		t.Setenv("CREDENTIALS_DIRECTORY", c.env)
+		if got := othersHaveAccess(c.path, c.mode, c.st); got != c.refused {
+			t.Errorf("%s: refused %v", name, got)
+		}
+	}
+}

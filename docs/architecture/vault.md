@@ -49,6 +49,10 @@ one of these, chosen at `whimsey init`:
 
 A KMS source is left for later.
 
+systemd gives a service that does not run as root a root-owned credential it
+reads through an ACL, which shows as mode 0440. That shape is accepted only for
+a file directly in `$CREDENTIALS_DIRECTORY`.
+
 A new passphrase may not hold a control or unseen character. A rekey to a key
 file needs a new path: a file that exists is never written over, and the key
 already in use is refused. Afterwards `[key] file` must name the new file.
