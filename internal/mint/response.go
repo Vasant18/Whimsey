@@ -13,7 +13,10 @@ import (
 // The answers of token endpoints are read here. They are hostile: every error
 // text is written here and quotes nothing.
 
-const maxToken = 16 << 10
+const (
+	minToken = 8
+	maxToken = 16 << 10
+)
 
 // grant is an access token and how long it says it lasts; 0 if it does not say.
 type grant struct {
@@ -59,7 +62,7 @@ func (o object) text(key string) (value []byte, present, ok bool) {
 // token reads a string that can go in a header as it is.
 func (o object) token(key string) ([]byte, error) {
 	v, _, ok := o.text(key)
-	if !ok || len(v) == 0 || len(v) > maxToken || slices.ContainsFunc(v, func(c byte) bool { return c <= ' ' || c > '~' }) {
+	if !ok || len(v) < minToken || len(v) > maxToken || slices.ContainsFunc(v, func(c byte) bool { return c <= ' ' || c > '~' }) {
 		clear(v)
 		return nil, errors.New(key + " is missing or is not a token")
 	}
@@ -142,7 +145,7 @@ func parseInstallation(data []byte, repo string, asked map[string]string) ([]byt
 		if name == "metadata" {
 			most = "read" // GitHub adds it to every token
 		}
-		if !ok || string(level) != most && (string(level) != "read" || most != "write") {
+		if !ok || most == "" || string(level) != most && (string(level) != "read" || most != "write") {
 			return fail("it may do more than was asked")
 		}
 	}

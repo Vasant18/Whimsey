@@ -7,11 +7,11 @@ import (
 )
 
 func printable(b []byte) bool {
-	return len(b) > 0 && len(b) <= maxToken && !strings.ContainsFunc(string(b), func(r rune) bool { return r <= ' ' || r > '~' })
+	return len(b) >= minToken && len(b) <= maxToken && !strings.ContainsFunc(string(b), func(r rune) bool { return r <= ' ' || r > '~' })
 }
 
 func FuzzTokenAnswer(f *testing.F) {
-	f.Add([]byte(`{"access_token":"abc","token_type":"Bearer","expires_in":3600,"refresh_token":"def"}`))
+	f.Add([]byte(`{"access_token":"abcdefgh","token_type":"Bearer","expires_in":3600,"refresh_token":"def"}`))
 	f.Add([]byte(`{"error":"invalid_grant"}`))
 	f.Add([]byte(`{"access_token":"a ","token_type":"bearer","expires_in":1e9}`))
 	f.Add([]byte(`null`))
@@ -28,9 +28,10 @@ func FuzzTokenAnswer(f *testing.F) {
 }
 
 func FuzzInstallationAnswer(f *testing.F) {
-	f.Add([]byte(`{"token":"abc","expires_at":"2026-06-01T00:00:00Z","permissions":{"issues":"read","metadata":"read"},"repository_selection":"selected","repositories":[{"full_name":"acme/support"}]}`))
+	f.Add([]byte(`{"token":"abcdefgh","expires_at":"2026-06-01T00:00:00Z","permissions":{"issues":"read","metadata":"read"},"repository_selection":"selected","repositories":[{"full_name":"acme/support"}]}`))
 	f.Add([]byte(`{"repositories":null,"permissions":[],"repository_selection":1}`))
 	f.Add([]byte(`[]`))
+	f.Add([]byte(`{"token":"abcdefgh","expires_at":"2026-06-01T00:00:00Z","permissions":{"a":""},"repository_selection":"selected","repositories":[{"full_name":"acme/support"}]}`))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		token, _, err := parseInstallation(data, "acme/support", map[string]string{"issues": "read"})
 		if err != nil {

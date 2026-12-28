@@ -114,6 +114,10 @@ func TestATokenBroaderThanAskedIsNotUsed(t *testing.T) {
 			a["permissions"].(map[string]any)["administration"] = "read"
 		},
 		"a higher level": func(a map[string]any) { a["permissions"].(map[string]any)["issues"] = "write" },
+		"an empty level for a permission not asked": func(a map[string]any) {
+			a["permissions"].(map[string]any)["administration"] = ""
+		},
+		"a short token": func(a map[string]any) { a["token"] = "abc1234" },
 		"metadata to write": func(a map[string]any) {
 			a["permissions"].(map[string]any)["metadata"] = "write"
 		},
@@ -129,6 +133,7 @@ func TestATokenBroaderThanAskedIsNotUsed(t *testing.T) {
 		"a token that is a number": func(a map[string]any) { a["token"] = 7 },
 		"a second spelling":        func(a map[string]any) { a["Permissions"] = map[string]any{"administration": "write"} },
 	} {
+		w.m.Forget()
 		w.handle(w.github(change))
 		err := w.send(w.githubCall())
 		if code(err) != "upstream_error" {
@@ -251,6 +256,33 @@ func TestALongLivedTokenIsNotKeptLong(t *testing.T) {
 	if n := len(w.requests("/app/")); n != 2 {
 		t.Fatalf("%d tokens", n)
 	}
+}
+
+// A token asked for before the vault was sealed is not kept after it.
+func TestForgetDropsATokenOnItsWay(t *testing.T) {
+	w := newWorld(t)
+	w.addAppKey()
+	mint := w.github(nil)
+	w.handle(func(rw http.ResponseWriter, r *http.Request, body string) {
+		w.m.Forget()
+		mint(rw, r, body)
+	})
+	must(t, w.send(w.githubCall()))
+	must(t, w.send(w.githubCall()))
+	if n := len(w.requests("/app/")); n != 2 {
+		t.Fatalf("%d tokens", n)
+	}
+}
+
+func TestAnOwnerWithAnUnderscore(t *testing.T) {
+	w := newWorld(t)
+	w.addAppKey()
+	w.handle(w.github(func(a map[string]any) {
+		a["repositories"] = []any{map[string]any{"full_name": "jo_acme/support"}}
+	}))
+	call := w.githubCall()
+	call.Repository, call.Connection.Bounds.Repos = "jo_acme/support", []string{"jo_acme/support"}
+	must(t, w.send(call))
 }
 
 func TestProvidersOwnOriginByDefault(t *testing.T) {
