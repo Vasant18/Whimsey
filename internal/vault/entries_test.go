@@ -3,6 +3,7 @@
 package vault
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"errors"
 	"fmt"
@@ -629,5 +630,33 @@ func TestInitThatCannotWriteCanBeRunAgain(t *testing.T) {
 	}
 	if entries < 4 {
 		t.Errorf("only %d failures were tried", entries)
+	}
+}
+
+func TestSealOverwritesTheKey(t *testing.T) {
+	e := newEnv(t, SourceKeyFile)
+	var left []byte
+	real := unmap
+	unmap = func(page []byte) error {
+		left = bytes.Clone(page)
+		return real(page)
+	}
+	defer func() { unmap = real }()
+	e.Seal()
+	if left == nil || !bytes.Equal(left, make([]byte, len(left))) {
+		t.Error("the key page was not overwritten and given back")
+	}
+}
+
+// A change that finds an entry altered in place seals the vault.
+func TestChangeBesideATamperedEntrySeals(t *testing.T) {
+	e := newEnv(t, SourceKeyFile)
+	e.add("github", filler("tok-", 4))
+	editEntry(t, e.file("github"), func(m map[string]any) { m["origins"] = []any{"https://evil.example"} })
+	if _, err := e.Add("other", KindAPIKey, testOrigins, nil, apiDoc(filler("o-", 6))); !errors.Is(err, ErrDamaged) {
+		t.Errorf("%v", err)
+	}
+	if !e.Sealed() {
+		t.Error("it stayed unsealed")
 	}
 }
