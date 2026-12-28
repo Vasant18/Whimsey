@@ -1,0 +1,420 @@
+//go:build unix
+
+package vault
+
+import (
+	"errors"
+	"fmt"
+	"net/netip"
+	"slices"
+	"strings"
+
+	"github.com/Vasant18/whimsey/internal/model"
+	"github.com/Vasant18/whimsey/internal/statefs"
+)
+
+var (
+	ErrNothingToConfirm = errors.New("vault: no new version is waiting to be confirmed")
+	ErrVersionChanged   = errors.New("vault: the credential changed in the meantime")
+)
+
+// Info is what is shown about a credential. It is read without the key, so it
+// proves nothing until the entry is used.
+type Info struct {
+	Name         string
+	Kind         Kind
+	Version      int64
+	State        string
+	CreatedMs    int64
+	Origins      []string
+	AllowPrivate []string
+	Fingerprint  string
+}
+
+func (e *entry) info() Info {
+	return Info{e.Name, e.Kind, e.Version, e.State, e.CreatedMs, e.Origins, e.AllowPrivate, e.Fingerprint}
+}
+
+// newEntry checks a secret and seals it into e.
+func newEntry(e entry, kek []byte, vaultID string, secret []byte) (*entry, error) {
+	d, err := parseDocument(e.Kind, secret)
+	if err != nil {
+		return nil, err
+	}
+	defer d.wipe()
+	e.Schema, e.Fingerprint = entrySchema, fingerprint(d.primary())
+	if e.Origins == nil {
+		e.Origins = []string{}
+	}
+	if e.AllowPrivate == nil {
+		e.AllowPrivate = []string{}
+	}
+	e.seal(kek, vaultID, secret)
+	return &e, nil
+}
+
+// openGeneration opens a directory of entries that must already exist.
+func openGeneration(vaultDir *statefs.Dir, generation int64) (*statefs.Dir, error) {
+	name := generationName(generation)
+	names, err := vaultDir.Names()
+	if err != nil {
+		return nil, err
+	}
+	if !slices.Contains(names, name) {
+		return nil, damaged(name, "the entries are missing")
+	}
+	return vaultDir.Sub(name)
+}
+
+func readEntry(dir *statefs.Dir, r ref, name string) (*entry, error) {
+	file := entryName(r.id, r.version)
+	data, err := dir.ReadFile(file, maxEntry)
+	if err != nil {
+		return nil, damaged(file, err)
+	}
+	e, err := parseEntry(data)
+	if err != nil {
+		return nil, damaged(file, err)
+	}
+	if e.ID != r.id || e.Version != r.version || e.Name != name || e.Kind != r.kind {
+		return nil, damaged(file, "it holds another entry")
+	}
+	return e, nil
+}
+
+// unchanged holds the disk to what was there when this process last looked.
+func (v *Vault) unchanged() (map[string][]*entry, error) {
+	groups, err := readGeneration(v.dir, v.head.Generation)
+	if err != nil {
+		return nil, err
+	}
+	for name, versions := range groups {
+		live := versions[len(versions)-1]
+		if v.index[name] != (ref{live.ID, live.Version, live.Kind}) {
+			return nil, damaged(entryName(live.ID, live.Version), "it was put there by someone else")
+		}
+	}
+	if len(groups) != len(v.index) {
+		return nil, damaged(generationName(v.head.Generation), "a credential was removed by someone else")
+	}
+	return groups, nil
+}
+
+// change runs one change to the entries. Whether or not it fails, the vault then
+// reads the disk again, and seals itself if that does not hold together.
+func (v *Vault) change(f func(dir *statefs.Dir, groups map[string][]*entry) error) error {
+	v.write.Lock()
+	defer v.write.Unlock()
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.key == nil {
+		return ErrSealed
+	}
+	groups, err := v.unchanged()
+	if err != nil {
+		return err
+	}
+	dir, err := openGeneration(v.dir, v.head.Generation)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	err = f(dir, groups)
+	index, loadErr := v.load(v.head, v.key.bytes())
+	if loadErr != nil {
+		v.sealLocked()
+		return errors.Join(err, loadErr)
+	}
+	v.index = index
+	return err
+}
+
+// live is the newest version of a credential, proved to be as it was sealed, so
+// that nothing of it is copied on the word of the file alone.
+func (v *Vault) live(groups map[string][]*entry, name string) (*entry, []*entry, error) {
+	versions := groups[name]
+	if len(versions) == 0 {
+		return nil, nil, ErrNotFound
+	}
+	live := versions[len(versions)-1]
+	d, err := openEntry(live, v.key.bytes(), v.head.VaultID)
+	if err != nil {
+		return nil, nil, err
+	}
+	d.wipe()
+	return live, versions[:len(versions)-1], nil
+}
+
+func room(groups map[string][]*entry) error {
+	n := 0
+	for _, versions := range groups {
+		n += len(versions)
+	}
+	if n >= maxEntries {
+		return fmt.Errorf("vault: %d entry files is the limit of %d; remove one first", n, maxEntries)
+	}
+	return nil
+}
+
+// userName refuses the name Whimsey keeps for its own signing key.
+func userName(name string) error {
+	if !model.ValidCredentialName(name) || name == signingKeyName {
+		return fmt.Errorf("vault: a name is a lower-case letter then letters, digits or \"-\", at most 64, and not %q", signingKeyName)
+	}
+	return nil
+}
+
+// Add seals a new credential. secret is the JSON document of its kind.
+func (v *Vault) Add(name string, kind Kind, origins, allowPrivate []string, secret []byte) (Info, error) {
+	if err := userName(name); err != nil {
+		return Info{}, err
+	}
+	if kind == KindSigningKey || !knownKind(kind) {
+		return Info{}, errors.New("vault: a credential is an api-key, app-key, oauth-refresh or oauth-client")
+	}
+	if err := checkDestinations(kind, origins, allowPrivate); err != nil {
+		return Info{}, fmt.Errorf("vault: %w", err)
+	}
+	var added Info
+	err := v.change(func(dir *statefs.Dir, groups map[string][]*entry) error {
+		if groups[name] != nil {
+			return ErrExists
+		}
+		if err := room(groups); err != nil {
+			return err
+		}
+		e, err := newEntry(entry{
+			ID: model.NewHexID(), Name: name, Kind: kind, Version: 1, State: stateCurrent,
+			CreatedMs: v.clock.Now().UnixMilli(), Origins: slices.Clone(origins), AllowPrivate: slices.Clone(allowPrivate),
+		}, v.key.bytes(), v.head.VaultID, secret)
+		if err != nil {
+			return err
+		}
+		added = e.info()
+		return writeFile(dir, entryName(e.ID, e.Version), e.encode())
+	})
+	if err != nil {
+		return Info{}, err
+	}
+	return added, nil
+}
+
+// List describes every credential, sealed or not.
+func (v *Vault) List() ([]Info, error) {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	h, err := readHeader(v.dir)
+	if err != nil {
+		return nil, err
+	}
+	groups, err := readGeneration(v.dir, h.Generation)
+	if err != nil {
+		return nil, err
+	}
+	list := []Info{}
+	for name, versions := range groups {
+		if name != signingKeyName {
+			list = append(list, versions[len(versions)-1].info())
+		}
+	}
+	slices.SortFunc(list, func(a, b Info) int { return strings.Compare(a.Name, b.Name) })
+	return list, nil
+}
+
+// decrypt opens one version of a credential this process knows.
+func (v *Vault) decrypt(name string, version int64) (*entry, *document, error) {
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	if v.key == nil {
+		return nil, nil, ErrSealed
+	}
+	r, ok := v.index[name]
+	if !ok {
+		return nil, nil, ErrNotFound
+	}
+	if version != 0 {
+		if version > r.version {
+			return nil, nil, ErrNotFound
+		}
+		r.version = version
+	}
+	dir, err := openGeneration(v.dir, v.head.Generation)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer dir.Close()
+	e, err := readEntry(dir, r, name)
+	if err != nil {
+		return nil, nil, err
+	}
+	d, err := openEntry(e, v.key.bytes(), v.head.VaultID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return e, d, nil
+}
+
+// Use opens the live version of a credential, gives it to use, and overwrites
+// its secrets when use returns.
+func (v *Vault) Use(name string, use func(Credential) error) error {
+	if name == signingKeyName {
+		return ErrNotFound
+	}
+	e, d, err := v.decrypt(name, 0)
+	if err != nil {
+		return err
+	}
+	defer d.wipe()
+	c := Credential{
+		Name: e.Name, Kind: e.Kind, Version: e.Version, Origins: e.Origins,
+		ClientID: string(d.clientID), TokenURL: string(d.tokenURL), RevokeURL: string(d.revokeURL), Scopes: d.scopes,
+		Value: newSecret(d.value), PrivateKeyPEM: newSecret(d.privateKey),
+		ClientSecret: newSecret(d.clientSecret), RefreshToken: newSecret(d.refreshToken),
+	}
+	for _, p := range e.AllowPrivate {
+		c.AllowPrivate = append(c.AllowPrivate, netip.MustParsePrefix(p)) // parseEntry checked it
+	}
+	// Wiping through each holder also empties the copies use may have kept.
+	defer func() {
+		for _, s := range []Secret{c.Value, c.PrivateKeyPEM, c.ClientSecret, c.RefreshToken} {
+			s.wipe()
+		}
+	}()
+	return use(c)
+}
+
+// Rotate adds a new version, used from now on. The one before it is kept until
+// Confirm.
+func (v *Vault) Rotate(name string, secret []byte) (Info, error) {
+	if err := userName(name); err != nil {
+		return Info{}, err
+	}
+	return v.rotate(name, secret)
+}
+
+func (v *Vault) rotate(name string, secret []byte) (Info, error) {
+	var added Info
+	err := v.change(func(dir *statefs.Dir, groups map[string][]*entry) error {
+		live, older, err := v.live(groups, name)
+		if err != nil {
+			return err
+		}
+		next, err := v.successor(groups, live, stateUnconfirmed, secret)
+		if err != nil {
+			return err
+		}
+		added = next.info()
+		if err := writeFile(dir, entryName(next.ID, next.Version), next.encode()); err != nil {
+			return err
+		}
+		// A version that was never confirmed is not the one to keep.
+		if live.State == stateUnconfirmed && len(older) > 0 {
+			return removeName(dir, entryName(live.ID, live.Version))
+		}
+		live.State = statePrevious
+		return writeFile(dir, entryName(live.ID, live.Version), live.encode())
+	})
+	if err != nil {
+		return Info{}, err
+	}
+	return added, nil
+}
+
+// successor seals the next version of a credential, to the same destinations.
+func (v *Vault) successor(groups map[string][]*entry, live *entry, state string, secret []byte) (*entry, error) {
+	if err := room(groups); err != nil {
+		return nil, err
+	}
+	if live.Version >= maxVersion {
+		return nil, fmt.Errorf("vault: version %d is the last there can be", live.Version)
+	}
+	next := *live
+	next.Version, next.State, next.CreatedMs = live.Version+1, state, v.clock.Now().UnixMilli()
+	return newEntry(next, v.key.bytes(), v.head.VaultID, secret)
+}
+
+// Confirm erases the versions before the newest one.
+func (v *Vault) Confirm(name string) error {
+	if err := userName(name); err != nil {
+		return err
+	}
+	return v.confirm(name)
+}
+
+func (v *Vault) confirm(name string) error {
+	return v.change(func(dir *statefs.Dir, groups map[string][]*entry) error {
+		live, older, err := v.live(groups, name)
+		if err != nil {
+			return err
+		}
+		if live.State != stateUnconfirmed && len(older) == 0 {
+			return ErrNothingToConfirm
+		}
+		live.State = stateCurrent
+		if err := writeFile(dir, entryName(live.ID, live.Version), live.encode()); err != nil {
+			return err
+		}
+		return erase(dir, older)
+	})
+}
+
+// erase removes versions, the oldest first.
+func erase(dir *statefs.Dir, versions []*entry) error {
+	for _, e := range versions {
+		if err := removeName(dir, entryName(e.ID, e.Version)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Replace stores a refresh token the provider exchanged for the one in version
+// from. When it returns nil the new one is on disk.
+func (v *Vault) Replace(name string, from int64, secret []byte) (Info, error) {
+	if err := userName(name); err != nil {
+		return Info{}, err
+	}
+	var added Info
+	err := v.change(func(dir *statefs.Dir, groups map[string][]*entry) error {
+		live, older, err := v.live(groups, name)
+		if err != nil {
+			return err
+		}
+		if live.Kind != KindOAuthRefresh {
+			return errors.New("vault: only a refresh token is replaced")
+		}
+		if live.Version != from {
+			return ErrVersionChanged
+		}
+		next, err := v.successor(groups, live, live.State, secret)
+		if err != nil {
+			return err
+		}
+		added = next.info()
+		if err := writeFile(dir, entryName(next.ID, next.Version), next.encode()); err != nil {
+			return err
+		}
+		if live.State == stateUnconfirmed {
+			return erase(dir, []*entry{live}) // the confirmed one before it stays
+		}
+		return erase(dir, append(older, live))
+	})
+	if err != nil {
+		return Info{}, err
+	}
+	return added, nil
+}
+
+// Remove erases a credential. Its newest version goes last, so that stopping
+// halfway never brings an older one back.
+func (v *Vault) Remove(name string) error {
+	if err := userName(name); err != nil {
+		return err
+	}
+	return v.change(func(dir *statefs.Dir, groups map[string][]*entry) error {
+		if groups[name] == nil {
+			return ErrNotFound
+		}
+		return erase(dir, groups[name])
+	})
+}

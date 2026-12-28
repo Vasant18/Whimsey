@@ -185,7 +185,8 @@ func makeKeyFile(path, dataDir string) (_ []byte, err error) {
 		return nil, err
 	}
 	// The name must be on disk before anything is sealed under this key.
-	dir, err := os.Open(filepath.Dir(path))
+	parent, _ := filepath.Split(path)
+	dir, err := os.Open(parent + ".")
 	if err != nil {
 		return nil, err
 	}

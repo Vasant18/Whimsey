@@ -39,7 +39,7 @@ type KeyOptions struct {
 type Credential struct {
 	Name    string
 	Kind    Kind
-	Version int
+	Version int64
 
 	// Where it may be sent. Both are authenticated with the secret.
 	Origins      []string
