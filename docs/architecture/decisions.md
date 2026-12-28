@@ -269,6 +269,28 @@ The secrets used by the current call are searched exactly.
 **Why:** a secret from any connection is found without holding all of them in
 memory.
 
+## The core types pull in no network package
+
+**Chosen:** `model.Request.Header` is `map[string]string`, one value a name,
+not `http.Header`.
+
+**Why:** every connector imports `model`, and connectors may not import the
+network. A provider request never needs a header twice, and one value a name
+leaves nothing for egress to merge.
+
+## A call tree is read back only as it was written
+
+**Chosen:** `model` builds the `{"ctx", "effect"}` tree and parses it. Parsing
+accepts only the exact canonical bytes the builder writes. A tree is at most
+1 MiB, counted on the canonical bytes.
+
+**Alternatives:** each package decodes the stored tree for itself.
+
+**Why:** a held call is executed from the stored bytes. One reader that refuses
+anything else means a changed, mistyped or missing field cannot turn into a
+zero value that runs. The text an approver is shown is longer than the
+canonical bytes, so a tree over 1 MiB could never be approved.
+
 ## What changed from DESIGN.md
 
 | Design said | Architecture says |

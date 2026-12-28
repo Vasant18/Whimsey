@@ -120,9 +120,9 @@ type Request struct {
 	Method   string
 	Path     []Segment  // literal, or a value that egress percent-encodes
 	Query    url.Values
-	Header   http.Header // only names on the egress allowlist
+	Header   map[string]string // only names on the egress allowlist
 	Body     []byte
-	ReadOnly bool       // may be retried
+	ReadOnly bool // may be retried; only GET and HEAD
 }
 
 type Response struct {
@@ -154,6 +154,10 @@ type Client interface {
 	Wait(ctx context.Context, approval string, d time.Duration) (Status, error)
 }
 ```
+
+`model.CallTree` writes the tree of [policy.md](policy.md) from an effect and
+its context, and `model.ParseCallTree` reads back exactly those bytes and no
+others, so a held call is built from what was hashed.
 
 `Answer` mirrors AgentShield's: `decision`, `step`, `rule`, `reason`, `agent`,
 `approval`, `expires_ms`. An answer with an unknown decision, an `ask` with no
