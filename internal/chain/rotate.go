@@ -18,9 +18,7 @@ func (c *Chain) PublicKey() ed25519.PublicKey {
 	return slices.Clone(c.key())
 }
 
-// Rotate changes the checkpoint key: a log.key record that both keys sign, then
-// a checkpoint by the new one, and only then is the old one erased. When the key
-// comes back with an error, the change is made and only what followed failed.
+// Rotate returns the new key with an error when the change is made but not finished.
 func (c *Chain) Rotate() (ed25519.PublicKey, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -35,8 +33,7 @@ func (c *Chain) Rotate() (ed25519.PublicKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The vault drops an unconfirmed key when it makes another, and the one in
-	// use may still be that.
+	// A rotation drops an unconfirmed key, which the one in use may still be.
 	if newest.Equal(c.key()) {
 		if err := c.signer.ConfirmSigningKey(); err != nil && !errors.Is(err, vault.ErrNothingToConfirm) {
 			return nil, err

@@ -46,8 +46,7 @@ const (
 	KindTaintClear       Kind = "taint.clear"
 	KindLeakResponse     Kind = "leak.response"
 	KindLeakEffect       Kind = "leak.effect"
-	// The chain alone writes the log kinds: a change of checkpoint key, a clean
-	// shutdown, and unsigned records found on disk at a start.
+	// Only the chain writes the log kinds.
 	KindLogKey      Kind = "log.key"
 	KindLogClose    Kind = "log.close"
 	KindLogRecovery Kind = "log.recovery"
@@ -64,8 +63,7 @@ var kinds = map[Kind]bool{
 
 func (k Kind) ofTheChain() bool { return strings.HasPrefix(string(k), "log.") }
 
-// mustBeSigned are the kinds that are only written while the vault is unsealed:
-// the chain's own, and the history of the credentials.
+// These kinds are only written while the vault is unsealed.
 func (k Kind) mustBeSigned() bool { return k.ofTheChain() || strings.HasPrefix(string(k), "cred.") }
 
 const (
@@ -78,8 +76,7 @@ const zeroHash = "00000000000000000000000000000000000000000000000000000000000000
 
 var hexHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// Record is one line of the chain. Body is JSON text, kept as the exact bytes
-// hashed. It holds strings from agents and providers: print it through safeout.
+// Record is one line. Body holds hostile strings: print it through safeout.
 type Record struct {
 	Seq    int64  `json:"seq"`
 	Prev   string `json:"prev"`
@@ -87,8 +84,7 @@ type Record struct {
 	Kind   Kind   `json:"kind"`
 	Body   string `json:"body"`
 	Hash   string `json:"hash"`
-	// Sig is by the checkpoint key over the hash, and empty for a record written
-	// while the vault was sealed.
+	// Sig is over the hash, and empty for a record written while sealed.
 	Sig string `json:"sig"`
 }
 
@@ -113,8 +109,7 @@ func (r Record) signedBy(key ed25519.PublicKey) bool {
 	return err == nil && ed25519.Verify(key, recordMessage(r.Hash), signature)
 }
 
-// encode is the only way a value is written, so a line that differs from it is
-// refused.
+// encode is the only spelling: a line that differs from it is refused.
 func encode(v any) []byte {
 	data, err := json.Marshal(v)
 	if err != nil {

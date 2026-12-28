@@ -12,22 +12,19 @@ import (
 	"github.com/Vasant18/whimsey/internal/vault"
 )
 
-// versionKeys names, for each record of a credential, the key that holds the
-// version it is at afterwards.
+// versionKeys is the body key that holds the version, for each cred kind.
 var versionKeys = map[Kind]string{
 	KindCredAdd: "version", KindCredRotate: "version", KindCredConfirm: "version", KindCredRevoke: "version",
 	KindCredRefreshStart: "from_version", KindCredRefreshDone: "to_version",
 }
 
-// Credential is one version of one vault entry. A name that is revoked and added
-// again is a new entry, so the ID tells the two apart.
+// Credential is an entry ID and version: a name added again has a new ID.
 type Credential struct {
 	ID      string
 	Version int64
 }
 
-// credential reads what a cred record says. A record of another kind says
-// nothing, and ok is false.
+// credential reads a cred record; ok is false for any other kind.
 func credential(kind Kind, body map[string]any) (name string, c Credential, ok bool, err error) {
 	key, ok := versionKeys[kind]
 	if !ok {
@@ -56,18 +53,14 @@ func apply(credentials map[string]Credential, kind Kind, name string, c Credenti
 	}
 }
 
-// Difference is a credential on which the chain and the vault do not agree. The
-// zero Credential is one that does not have it.
+// Difference is a disagreement; a zero Credential is one that side lacks.
 type Difference struct {
 	Name     string
 	Recorded Credential // by the chain
 	Held     Credential // by the vault
 }
 
-// Compare holds what the records show against what the vault holds, by name.
-// The vault cannot see that a whole entry is gone, or an older one put back,
-// after a restart; the chain can. It cannot see the whole data directory put
-// back: that takes a checkpoint saved outside it.
+// Compare cannot show a whole data directory put back: that takes a saved checkpoint.
 func Compare(recorded map[string]Credential, held []vault.Held) []Difference {
 	var differences []Difference
 	left := maps.Clone(recorded)
@@ -84,8 +77,7 @@ func Compare(recorded map[string]Credential, held []vault.Held) []Difference {
 	return differences
 }
 
-// Credentials is each credential as the records show it. After unsealing,
-// compare it with the vault's Held, not its List, which reads unchecked files.
+// Credentials is compared with vault.Held, never with List, which checks nothing.
 func (c *Chain) Credentials() map[string]Credential {
 	c.mu.Lock()
 	defer c.mu.Unlock()

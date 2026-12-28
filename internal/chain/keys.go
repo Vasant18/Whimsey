@@ -23,8 +23,7 @@ var strictURL = base64.RawURLEncoding.Strict()
 
 func encodeKey(b []byte) string { return strictURL.EncodeToString(b) }
 
-// decodeExact reads base64 of a known length. The decoder skips line breaks, so
-// the text is compared with what would be written.
+// The decoder skips line breaks, so the text is compared with what would be written.
 func decodeExact(text string, size int) ([]byte, error) {
 	b, err := strictURL.DecodeString(text)
 	if err != nil || len(b) != size || encodeKey(b) != text {
@@ -101,8 +100,7 @@ func parseCheckpoint(line []byte) (Checkpoint, error) {
 	return c, nil
 }
 
-// keyChange is the body of a log.key record. Its fields are in the order of the
-// canonical form.
+// keyChange is a log.key body, with fields in canonical order.
 type keyChange struct {
 	NewKey       string `json:"new_key"`
 	NewKid       string `json:"new_kid"`
@@ -112,8 +110,7 @@ type keyChange struct {
 	OldSignature string `json:"old_signature"`
 }
 
-// keyChangeMessage is what both keys sign. prev ties the change to every record
-// before it.
+// prev ties a key change to every record before it.
 func keyChangeMessage(seq int64, prev string, timeMs int64, old, next ed25519.PublicKey) []byte {
 	b := []byte("whimsey key change v1\x00")
 	b = strconv.AppendInt(b, seq, 10)
@@ -141,9 +138,7 @@ func (c keyChange) check(seq int64, prev string, timeMs int64) (old, next ed2551
 	return old, next, nil
 }
 
-// keysFile is keys.json: the public checkpoint keys, the first one first. It is
-// not signed, so verification trusts it only as far as a pinned key or a key
-// change vouches for it.
+// keysFile is keys.json. It is not signed: a pinned key or a key change must vouch.
 type keysFile struct {
 	Schema string     `json:"schema"`
 	Keys   []keyEntry `json:"keys"`
