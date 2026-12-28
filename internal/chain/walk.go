@@ -10,12 +10,10 @@ import (
 	"io"
 )
 
-// maxTail is how many records may be without a checkpoint. The writer signs
-// before it would pass it, so more than this means checkpoints were removed.
+// The writer signs before passing maxTail, so more means checkpoints are gone.
 const maxTail = 100
 
-// lines reads whole lines. After the end it can be asked again, for a file that
-// is still being written.
+// lines reads whole lines, and can be asked again at the end of a growing file.
 type lines struct {
 	r     *bufio.Reader
 	buf   []byte
@@ -25,8 +23,7 @@ type lines struct {
 
 func newLines(r io.Reader) *lines { return &lines{r: bufio.NewReaderSize(r, 64<<10)} }
 
-// next returns a line without its newline, good until the next call. ok is false
-// at the present end.
+// next returns a line good until the next call; ok is false at the present end.
 func (l *lines) next() (line []byte, ok bool, err error) {
 	if l.whole {
 		l.buf, l.whole = l.buf[:0], false
@@ -57,9 +54,7 @@ type epoch struct {
 	key  ed25519.PublicKey
 }
 
-// Span is a run of records that nothing shows the broker wrote: they were not
-// signed, and were on disk with no checkpoint when a server started, or still
-// have none.
+// Span is a run of records that nothing shows the broker wrote.
 type Span struct {
 	From, To int64
 	// AfterClose is a run that follows a clean shutdown.
@@ -81,8 +76,7 @@ type recovery struct {
 	To   int64 `json:"to"`
 }
 
-// walker reads the records once, in order, matching each checkpoint as the
-// record it signs goes by.
+// walker reads the records once, matching each checkpoint as its record goes by.
 type walker struct {
 	records, checkpoints *lines
 	signedBytes          int64 // of checkpoints there were before the records were read
@@ -201,8 +195,7 @@ func (w *walker) take(line []byte) (Record, error) {
 	return r, nil
 }
 
-// name takes a log.recovery record: the unsigned records in its range stay
-// unproven whatever is signed after them.
+// name takes a log.recovery record: what it names stays unproven for good.
 func (w *walker) name(r Record) error {
 	body, err := decode[recovery]([]byte(r.Body))
 	if err != nil {
@@ -297,9 +290,6 @@ func (w *walker) walk() error {
 				return err
 			}
 		}
-	}
-	if w.seq == 0 {
-		return damaged("there are no records")
 	}
 	if err := w.match(); err != nil {
 		return err

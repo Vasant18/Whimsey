@@ -17,8 +17,7 @@ import (
 
 var (
 	ErrExists = errors.New("chain: there is a chain here already")
-	// ErrBroken follows a failed write. Opening again cuts off what was half
-	// written.
+	// ErrBroken follows a failed write; opening again cuts off the half line.
 	ErrBroken = errors.New("chain: a write failed; nothing more is written until a restart")
 	// ErrUnsigned is a record that would be one too many without a checkpoint.
 	ErrUnsigned = errors.New("chain: no checkpoint can be signed, so no more records are written")
@@ -52,8 +51,7 @@ var openLog = func(dir *statefs.Dir, name string) (appender, error) {
 	return log, nil
 }
 
-// Chain is the one writer of a data directory's chain. It is safe for
-// concurrent use.
+// Chain is the one writer of a chain, safe for concurrent use.
 type Chain struct {
 	mu                   sync.Mutex
 	dir                  *statefs.Dir
@@ -73,8 +71,7 @@ type Chain struct {
 	broken      error
 }
 
-// Create starts the chain of a new data directory with its vault.init record and
-// a checkpoint. The vault is unsealed.
+// Create starts the chain of a new data directory. The vault is unsealed.
 func Create(dataDir string, lock *statefs.Lock, signer Signer, clk clock.Clock, body map[string]any) (*Chain, error) {
 	if lock == nil {
 		return nil, errors.New("chain: take the data directory's lock first")
@@ -143,9 +140,7 @@ func (c *Chain) closeFiles() error {
 	return errors.Join(append(errs, c.dir.Close())...)
 }
 
-// Open checks the whole chain, cuts off a torn last line and carries it on. A
-// damaged chain is left exactly as it is. Unsigned records after the last
-// checkpoint are not taken on trust: see Inherited.
+// Open verifies the whole chain before changing anything, and carries it on.
 func Open(dataDir string, lock *statefs.Lock, signer Signer, clk clock.Clock) (*Chain, error) {
 	if lock == nil {
 		return nil, errors.New("chain: take the data directory's lock first")
@@ -216,8 +211,7 @@ func inherited(signed int64, open []unsigned) *Span {
 	return span
 }
 
-// Inherited is the range of unsigned records Open found, if any. Verify goes on
-// reporting them as unproven. Read it before the first checkpoint.
+// Inherited is the range of unsigned records Open found and has yet to name.
 func (c *Chain) Inherited() (Span, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -229,8 +223,7 @@ func (c *Chain) Inherited() (Span, bool) {
 
 func (c *Chain) key() ed25519.PublicKey { return c.keys[len(c.keys)-1] }
 
-// find looks up the signer's version of the key in use. After an interrupted
-// change of key it is not the newest.
+// find looks up the vault's version of the key in use, not always the newest.
 func (c *Chain) find() (int64, error) {
 	newest, public, err := c.signer.SigningKey()
 	if err != nil {
@@ -291,8 +284,7 @@ func (c *Chain) signature(version int64, key ed25519.PublicKey, message []byte) 
 	return signature, nil
 }
 
-// Append writes one record and returns once it is on disk. A body holds only the
-// types strictjson.Canonical takes: integers are int64.
+// Append returns once the record is on disk. Integers in a body are int64.
 func (c *Chain) Append(kind Kind, body map[string]any) (Record, error) {
 	switch {
 	case kind.ofTheChain() || !kinds[kind]:
@@ -323,8 +315,7 @@ func (c *Chain) Append(kind Kind, body map[string]any) (Record, error) {
 	if isCredential {
 		apply(c.credentials, kind, name, held)
 	}
-	// The record is on disk, so a failure here is not this call's. One to sign
-	// is tried again, and at the limit it stops the chain.
+	// The record is on disk; a failed checkpoint is tried again before the limit.
 	if c.due() {
 		_ = c.sign()
 	}
@@ -337,9 +328,6 @@ func (c *Chain) now() int64 { return c.clock.Now().UnixMilli() }
 func (c *Chain) room() error {
 	if c.broken != nil {
 		return c.broken
-	}
-	if err := c.trust(); err != nil && !errors.Is(err, vault.ErrSealed) {
-		return err
 	}
 	if c.seq-c.signed-c.recoveries >= maxTail {
 		if err := c.sign(); err != nil {
@@ -378,8 +366,7 @@ func (c *Chain) put(r Record) error {
 	return nil
 }
 
-// name records that the unsigned records found at the start are not vouched for,
-// before a checkpoint covers them.
+// name records the doubt about inherited records before a checkpoint covers them.
 func (c *Chain) name() error {
 	if c.inherited == nil {
 		return nil
@@ -421,8 +408,7 @@ func (c *Chain) sign() error {
 	return nil
 }
 
-// Checkpoint signs what is new. Call it after unsealing, which also checks that
-// the chain is the vault's, and before sealing.
+// Checkpoint signs what is new. Call it after unsealing and before sealing.
 func (c *Chain) Checkpoint() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -458,9 +444,7 @@ func (c *Chain) Head() (int64, string) {
 // Recovered reports that Open cut off a torn line.
 func (c *Chain) Recovered() bool { return c.recovered }
 
-// Close writes the signed record of a clean shutdown, signs it and lets go of
-// the files. Close the chain before the vault is sealed. An error means the last
-// records are unsigned.
+// Close signs off with a log.close record. Call it before the vault is sealed.
 func (c *Chain) Close() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()

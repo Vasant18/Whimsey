@@ -503,3 +503,110 @@ func TestSavedCheckpointShowsACutAndARollback(t *testing.T) {
 		}
 	}
 }
+
+// These are signed by the right key, so only the rules of the walk refuse them.
+func TestSignedRecordsOutOfPlaceAreRefused(t *testing.T) {
+	for name, change := range map[string]func(f *forge){
+		"a number skipped":         func(f *forge) { f.seq++; f.record(KindVaultSeal, `{}`) },
+		"a number repeated":        func(f *forge) { f.seq--; f.record(KindVaultSeal, `{}`) },
+		"a link to another record": func(f *forge) { f.head = zeroHash; f.record(KindVaultSeal, `{}`) },
+		"back to an earlier key": func(f *forge) {
+			f.rotate(2)
+			f.rotate(1)
+		},
+		"a wrong old key ID": func(f *forge) { f.badKids(keyID(public(testKey(9))), keyID(public(testKey(2)))) },
+		"a wrong new key ID": func(f *forge) { f.badKids(keyID(public(testKey(1))), keyID(public(testKey(9)))) },
+	} {
+		f := sample(t, 1)
+		change(f)
+		f.write()
+		f.put(keysName, string(encodeKeys([]ed25519.PublicKey{public(testKey(1))})))
+		if _, err := f.verify(f.pinned()); !errors.Is(err, ErrDamaged) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// badKids changes to key 2, rightly signed, under the IDs given.
+func (f *forge) badKids(oldKid, newKid string) {
+	old, next := f.key(), testKey(2)
+	m := keyChangeMessage(f.seq+1, f.head, 1000+f.seq, public(old), public(next))
+	f.keys = append(f.keys, next)
+	f.record(KindLogKey, string(encode(keyChange{
+		NewKey: encodeKey(public(next)), NewKid: newKid, NewSignature: encodeKey(ed25519.Sign(next, m)),
+		OldKey: encodeKey(public(old)), OldKid: oldKid, OldSignature: encodeKey(ed25519.Sign(old, m)),
+	})))
+	f.sign()
+}
+
+// The writer signs a record after the reader has reached the end of the records.
+func TestACheckpointAheadOfTheReaderIsNotACut(t *testing.T) {
+	f := sample(t, 1).write()
+	opts := f.pinned()
+	opts.Each = func(r Record) error {
+		if r.Seq == 5 {
+			f.add(1)
+			f.sign()
+			f.put(checkpointsName, joined(f.checkpoints))
+		}
+		return nil
+	}
+	report, err := f.verify(opts)
+	if err != nil || report.Records != 5 {
+		t.Errorf("%+v %v", report.Records, err)
+	}
+}
+
+// Whatever lines are dropped, repeated, moved or taken from a fork, a chain that
+// verifies holds nothing but a beginning of one of the two histories.
+func FuzzLinesMoved(f *testing.F) {
+	ours := sample(f, 1)
+	// The same key and first record, then another way.
+	fork := newForge(f, 1)
+	fork.record(KindVaultInit, `{"source":"keyfile"}`)
+	fork.sign()
+	fork.record(KindVaultSeal, `{}`)
+	fork.add(3)
+	fork.sign()
+	ours.write()
+	f.Add([]byte{0, 0, 2})
+	f.Add([]byte{1, 1, 0, 3, 2, 3, 2, 1, 4})
+	f.Fuzz(func(t *testing.T, script []byte) {
+		if len(script) > 60 {
+			return
+		}
+		records, checkpoints := slices.Clone(ours.records), slices.Clone(ours.checkpoints)
+		for ; len(script) >= 3; script = script[3:] {
+			list, other := &records, fork.records
+			if script[0]&1 == 1 {
+				list, other = &checkpoints, fork.checkpoints
+			}
+			if len(*list) == 0 {
+				continue
+			}
+			i, j := int(script[1])%len(*list), int(script[2])
+			switch script[0] >> 1 % 4 {
+			case 0:
+				*list = slices.Delete(*list, i, i+1)
+			case 1:
+				*list = slices.Insert(*list, i, (*list)[j%len(*list)])
+			case 2:
+				(*list)[i], (*list)[j%len(*list)] = (*list)[j%len(*list)], (*list)[i]
+			case 3:
+				(*list)[i] = other[j%len(other)]
+			}
+		}
+		for name, lines := range map[string][]string{recordsName: records, checkpointsName: checkpoints} {
+			if err := os.WriteFile(ours.path(name), []byte(joined(lines)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := ours.verify(ours.pinned()); err != nil {
+			return
+		}
+		beginning := func(of []string) bool { return len(records) <= len(of) && slices.Equal(records, of[:len(records)]) }
+		if !beginning(ours.records) && !beginning(fork.records) {
+			t.Fatalf("verified:\n%s", joined(records))
+		}
+	})
+}

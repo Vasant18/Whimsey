@@ -13,8 +13,7 @@ import (
 )
 
 var (
-	// ErrDamaged is a record or checkpoint that is changed, missing or out of
-	// place.
+	// ErrDamaged is a record or checkpoint changed, missing or out of place.
 	ErrDamaged = errors.New("chain: the chain is damaged or was tampered with")
 	ErrNoChain = errors.New("chain: there is no chain here")
 	// ErrWrongKey is a chain that the expected key does not vouch for.
@@ -31,15 +30,11 @@ const (
 
 // Options are what a verification is held against.
 type Options struct {
-	// Pinned is a public checkpoint key kept away from the data directory, the
-	// first one or any later one. With nil the keys in the directory are
-	// trusted, which proves nothing against someone who can write there.
+	// Pinned is any of the chain's keys, kept elsewhere; nil proves nothing against a writer.
 	Pinned ed25519.PublicKey
-	// Anchor is a checkpoint line kept elsewhere, as Report.LastCheckpoint gave
-	// it. The chain must still hold what it signs.
+	// Anchor is a saved checkpoint line that the chain must still hold.
 	Anchor []byte
-	// Each is given every record in order. What it was given counts only if
-	// Verify then returns no error.
+	// Each sees every record; trust them only if Verify returns no error.
 	Each func(Record) error
 }
 
@@ -50,8 +45,7 @@ type Report struct {
 	Head        string
 	// LastCheckpoint is worth keeping outside the data directory.
 	LastCheckpoint []byte
-	// Unsigned is the number of records after the last checkpoint. They can be
-	// cut without a trace.
+	// Unsigned counts records after the last checkpoint, which can be cut unseen.
 	Unsigned int64
 	// Unproven are the records that may have been written by someone else.
 	Unproven []Span
@@ -105,8 +99,7 @@ func read(dir *statefs.Dir, w walker) (*reading, error) {
 	if err != nil {
 		return nil, damaged("%s: %w", keysName, err)
 	}
-	// The checkpoints are measured before the records are opened: a record is on
-	// disk before the checkpoint that signs it.
+	// Measure checkpoints before reading records: a record is on disk first.
 	checkpoints, err := dir.OpenRead(checkpointsName)
 	if err != nil {
 		return nil, damaged("%w", err)
@@ -129,8 +122,7 @@ func read(dir *statefs.Dir, w walker) (*reading, error) {
 	return &reading{w, listed}, nil
 }
 
-// listedAsRead reports whether keys.json holds the first of the keys the records
-// show, and no other. It may be behind them by a change that was interrupted.
+// keys.json may lag the records by an interrupted change, but not differ.
 func (r *reading) listedAsRead() bool {
 	keys := r.keys()
 	return len(r.listed) <= len(keys) && slices.EqualFunc(r.listed, keys[:len(r.listed)], samePublic)
@@ -138,13 +130,9 @@ func (r *reading) listedAsRead() bool {
 
 func samePublic(a, b ed25519.PublicKey) bool { return a.Equal(b) }
 
-// Verify checks a data directory's chain. It takes no lock and changes nothing,
-// so it works beside a running server.
+// Verify takes no lock and changes nothing, so it works beside a server.
 func Verify(dataDir string, opts Options) (Report, error) {
-	// An empty key or anchor is a mistake, not a wish for none.
-	if opts.Pinned != nil && len(opts.Pinned) != ed25519.PublicKeySize {
-		return Report{}, fmt.Errorf("%w: the pinned key is not a public key", ErrWrongKey)
-	}
+	// An empty key or anchor is a mistake, not a wish for none: hence the nils.
 	var anchor Checkpoint
 	if opts.Anchor != nil {
 		var err error
@@ -163,8 +151,7 @@ func Verify(dataDir string, opts Options) (Report, error) {
 	}
 	switch {
 	case opts.Pinned != nil:
-		// Every key change is signed by both of its keys, so holding the
-		// pinned one anywhere in the line vouches for the whole of it.
+		// Each key change is signed by both keys, so any one of them vouches for all.
 		if !holdsKey(r.keys(), opts.Pinned) {
 			return Report{}, ErrWrongKey
 		}
