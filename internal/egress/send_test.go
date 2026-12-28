@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -475,10 +476,14 @@ func TestTLS(t *testing.T) {
 		})
 		return err
 	}
+	// A CA file with nothing in it never falls back to the system's roots.
+	for _, ca := range [][]byte{{}, []byte("not a certificate")} {
+		if err := try(Target{BaseURL: s.URL, RootCAs: ca}); !errors.Is(err, ErrRefused) {
+			t.Errorf("CA file %q: %v", ca, err)
+		}
+	}
 	for name, target := range map[string]Target{
-		"the system roots":                    {BaseURL: s.URL},
-		"an empty CA file":                    {BaseURL: s.URL, RootCAs: []byte{}},
-		"a CA file that holds no certificate": {BaseURL: s.URL, RootCAs: []byte("not a certificate")},
+		"the system roots": {BaseURL: s.URL},
 		// The certificate is for 127.0.0.1 and example.com only.
 		"another name": {BaseURL: "https://api.test:" + s.port(), RootCAs: s.ca},
 	} {
@@ -501,7 +506,18 @@ func TestTLS(t *testing.T) {
 	}
 }
 
+// Go reads the proxy variables once in a process, so this runs in its own.
 func TestNoProxyIsUsed(t *testing.T) {
+	const alone = "WHIMSEY_PROXY_TEST"
+	if os.Getenv(alone) == "" {
+		child := exec.Command(os.Args[0], "-test.run=^TestNoProxyIsUsed$", "-test.v")
+		child.Env = append(os.Environ(), alone+"=1", "NO_PROXY=", "no_proxy=")
+		out, err := child.CombinedOutput()
+		if err != nil || !strings.Contains(string(out), "--- PASS: TestNoProxyIsUsed") {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return
+	}
 	proxy, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -510,7 +526,6 @@ func TestNoProxyIsUsed(t *testing.T) {
 	for _, name := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "ALL_PROXY"} {
 		t.Setenv(name, "http://"+proxy.Addr().String())
 	}
-	os.Unsetenv("NO_PROXY")
 	s := newStub(t, nil)
 	c := New(Options{Timeout: 3 * time.Second})
 	c.lookup = answers("127.0.0.1")
@@ -579,7 +594,8 @@ func TestAnEchoedCredentialIsTakenOut(t *testing.T) {
 		w.Header().Set("Content-Type", "text/plain; echo="+r.Header.Get("X-Api-Key"))
 		io.WriteString(w, "you sent "+echo(r)+" to us")
 	})
-	secret := "a+b/" + key() + "?="
+	// The first six bytes encode to "+" and "/", where the base64 alphabets differ.
+	secret := "~~~???" + key() + "?="
 	forms := map[string]func() string{
 		"plain":         func() string { return secret },
 		"base64":        func() string { return base64.StdEncoding.EncodeToString([]byte(secret)) },

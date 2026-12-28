@@ -263,8 +263,8 @@ func (r *Reply) scrub(secrets []string) {
 		inJSON := string(quoted[1 : len(quoted)-1])
 		for _, form := range []string{
 			s, inJSON, strings.ReplaceAll(inJSON, "/", `\/`), url.QueryEscape(s), url.PathEscape(s), escape(s),
-			base64.StdEncoding.EncodeToString([]byte(s)), base64.RawStdEncoding.EncodeToString([]byte(s)),
-			base64.URLEncoding.EncodeToString([]byte(s)), base64.RawURLEncoding.EncodeToString([]byte(s)),
+			// The unpadded forms are inside the padded ones.
+			base64.RawStdEncoding.EncodeToString([]byte(s)), base64.RawURLEncoding.EncodeToString([]byte(s)),
 		} {
 			if bytes.Contains(r.Body, []byte(form)) {
 				r.Body, r.Echoed = bytes.ReplaceAll(r.Body, []byte(form), []byte(redacted)), true
