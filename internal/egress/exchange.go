@@ -1,0 +1,50 @@
+package egress
+
+import (
+	"context"
+	"encoding/base64"
+	"net/http"
+
+	"github.com/Vasant18/whimsey/internal/model"
+)
+
+// maxTokenResponse bounds what a token endpoint may answer.
+const maxTokenResponse = 256 << 10
+
+// Exchange is one POST to a token endpoint.
+type Exchange struct {
+	Conn    string
+	URL     string // as sealed in the entry, or built on the connection's base URL
+	RootCAs []byte
+	Sealed  Sealed
+	Header  map[string]string
+
+	Bearer              []byte // or
+	BasicUser, BasicKey string
+
+	Body []byte
+}
+
+// Exchange sends a token request to a sealed origin. The answer is returned as
+// it came, because a new token is in it.
+func (c *Client) Exchange(ctx context.Context, x Exchange) (model.Response, error) {
+	e, u, err := parseToken(x.URL)
+	if err != nil {
+		return model.Response{}, fail(ErrRefused, "the token URL is not "+err.Error())
+	}
+	u.Scheme, u.Host = "https", e.hostPort()
+	header := http.Header{}
+	for name, value := range x.Header {
+		header.Set(name, value)
+	}
+	switch {
+	case len(x.Bearer) > 0 && x.BasicUser == "":
+		header.Set("Authorization", "Bearer "+string(x.Bearer))
+	case len(x.Bearer) == 0 && x.BasicUser != "":
+		header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(x.BasicUser+":"+x.BasicKey)))
+	case len(x.Bearer) > 0:
+		return model.Response{}, fail(ErrRefused, "one kind of authorisation at a time")
+	}
+	reply, err := c.exchange(ctx, x.Conn, e, x.Sealed, x.RootCAs, "POST", u, header, x.Body, maxTokenResponse)
+	return reply.Response, err
+}
