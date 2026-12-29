@@ -2,6 +2,7 @@ package scan
 
 import (
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -56,5 +57,49 @@ func TestAMatchIsPlacedAmongTheParts(t *testing.T) {
 	s.Close()
 	if _, _, err := s.Crossing([]string{"a", "b"}); err == nil {
 		t.Error("a closed set searched")
+	}
+}
+
+// The edges decide: a match that ends where a part does has not left it.
+func TestWallEdges(t *testing.T) {
+	for _, c := range []struct {
+		wall       wall
+		start, end int
+		want       bool
+	}{
+		{wall{5, 5}, 0, 5, false}, {wall{5, 5}, 5, 9, false}, {wall{5, 5}, 4, 6, true},
+		{wall{5, 6}, 0, 5, false}, {wall{5, 6}, 6, 9, false}, {wall{5, 6}, 5, 6, true},
+	} {
+		if got := crosses([]wall{c.wall}, c.start, c.end); got != c.want {
+			t.Errorf("%v %d %d: %v", c.wall, c.start, c.end, got)
+		}
+	}
+}
+
+// Each decoding moves a wall to the bytes made from its two sides.
+func TestADecodingMovesTheWalls(t *testing.T) {
+	at := func(places ...int) (w []wall) {
+		for _, p := range places {
+			w = append(w, wall{p, p})
+		}
+		return w
+	}
+	for name, c := range map[string]struct {
+		in     []wall
+		decode func(*trace)
+		want   []wall
+	}{
+		"percent":     {at(2, 3, 5, 6), func(t *trace) { percent([]byte("ab%43d"), t) }, []wall{{2, 2}, {2, 3}, {3, 3}, {4, 4}}},
+		"backslash":   {at(1, 3, 7), func(t *trace) { unescape([]byte(`a\u0062c`), t) }, []wall{{1, 1}, {1, 2}, {2, 2}}},
+		"base64":      {at(2, 4), func(t *trace) { fromBase64([]byte("TWFuTWFu"), 0, t) }, []wall{{1, 2}, {3, 3}}},
+		"hex":         {at(1, 2, 6), func(t *trace) { fromHex([]byte("41424344"), 0, t) }, []wall{{0, 1}, {1, 1}, {3, 3}}},
+		"white space": {at(2, 4), func(t *trace) { compact([]byte(" a b"), t) }, []wall{{1, 1}, {2, 2}}},
+		"controls":    {at(2), func(t *trace) { seen([]byte("a\x00b"), nil, t) }, []wall{{1, 1}}},
+	} {
+		tr := follow(c.in)
+		c.decode(tr)
+		if got := tr.walls(); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
 	}
 }

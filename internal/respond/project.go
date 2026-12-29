@@ -105,25 +105,23 @@ func each(v any, f func(string) any) any {
 type tidy struct{ removed int }
 
 func (t *tidy) apply(data any) any {
-	return each(data, func(s string) any { return t.text(s) })
-}
-
-func (t *tidy) text(s string) string {
-	var b strings.Builder
-	for _, r := range strings.ReplaceAll(s, "\r\n", "\n") {
-		switch {
-		case r == '\n' || r == '\t':
-		case r == '\r' || r == '\u2028' || r == '\u2029':
-			r = '\n'
-		case unicode.Is(unicode.Zs, r):
-			r = ' '
-		case safeout.Invisible(r):
-			t.removed++
-			continue
+	return each(data, func(s string) any {
+		var b strings.Builder
+		for _, r := range strings.ReplaceAll(s, "\r\n", "\n") {
+			switch {
+			case r == '\n' || r == '\t':
+			case r == '\r' || r == '\u2028' || r == '\u2029':
+				r = '\n'
+			case unicode.Is(unicode.Zs, r):
+				r = ' '
+			case safeout.Invisible(r):
+				t.removed++
+				continue
+			}
+			b.WriteRune(r)
 		}
-		b.WriteRune(r)
-	}
-	return b.String()
+		return b.String()
+	})
 }
 
 var markers = strings.NewReplacer("<<<", "‹‹‹", ">>>", "›››")

@@ -134,27 +134,24 @@ var errSplit = &model.Error{Code: model.CodeUpstreamError,
 
 // split is the one rule for what is cut up: the values are put together, all of
 // them and field by field, and anything the scanner finds that takes from two of
-// them refuses the answer. They are read as the provider gave them and again as
-// they will be shown, where other spaces are plain ones.
+// them refuses the answer. They are read as the provider gave them.
 func (r *run) split(data any) error {
 	split := false
 	for _, group := range groups(values(data)) {
 		if len(group) < 2 {
 			continue
 		}
-		given, shown := make([]string, len(group)), make([]string, len(group))
+		parts := make([]string, len(group))
 		for i, v := range group {
-			given[i], shown[i] = v.text, (&tidy{}).text(v.text)
+			parts[i] = v.text
 		}
-		for _, parts := range [][]string{given, shown} {
-			hits, crossed, err := r.known.Crossing(parts)
-			if err != nil {
-				return err
-			}
-			split = split || crossed
-			for _, h := range hits {
-				r.leak(h.Label, h.Encoding)
-			}
+		hits, crossed, err := r.known.Crossing(parts)
+		if err != nil {
+			return err
+		}
+		split = split || crossed
+		for _, h := range hits {
+			r.leak(h.Label, h.Encoding)
 		}
 	}
 	if split {

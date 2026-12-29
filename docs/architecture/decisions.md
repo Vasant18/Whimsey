@@ -490,8 +490,8 @@ searched with the whole scanner: held secrets, token shapes and every
 decoding. The scanner carries the places where two values meet through each
 decoding. Anything found that takes from two values refuses the answer, and so
 does a search that cannot be made. The values are read as the provider gave
-them and again as they will be shown, where other spaces are plain ones. Then
-each value is redacted on its own and the result cut, and what will be shown is
+them; a space of another kind is left out as an unseen character is, and a key
+header is known with its spaces or without. Then each value is redacted on its own and the result cut, and what will be shown is
 searched once more.
 
 **Alternatives:** work out which parts each replacement covered; compare how

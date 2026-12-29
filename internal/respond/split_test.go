@@ -174,3 +174,12 @@ func TestAWholeCopyDoesNotExcuseACutOne(t *testing.T) {
 		}
 	}
 }
+
+// A part may be a number, and may hold a space that is not a plain one.
+func TestANumberOrAnotherSpaceIsStillAPart(t *testing.T) {
+	digits := "4815162342108154"
+	token := "ghp_" + random("numbered")[:20] + digits
+	refused(t, "a number", reads("a", "b"), answer(200, `{"a":"`+token[:24]+`","b":`+digits+`}`), token[4:])
+	spaced := token[:12] + "\u00a0" + token[12:24]
+	refused(t, "another space", reads("list"), body(map[string]any{"list": []any{spaced, token[24:]}}), token[24:])
+}
