@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "whimsey.connection/1, as release 0.2 adds to it",
+  "description": "What the four connectors of release 0.2 add to connection.schema.json: their names, three keys of a connection and the keys of their bounds. It is a contract and not yet the schema the loader is tested against: the part that builds the first of the connectors merges these definitions into connection.schema.json in the same commit as the matching fields of the structs, and removes this file. A bound that is not named here is refused by these connectors, as for the others.",
+  "type": "object",
+  "properties": {
+    "connector": { "enum": ["outlook", "outlookcalendar", "jira", "confluence"] },
+    "tenant": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "outlook, outlookcalendar: the directory the credential belongs to, lower case. The credential's token address must name it."
+    },
+    "mailbox": {
+      "type": "string",
+      "maxLength": 254,
+      "description": "outlook, outlookcalendar: the one mailbox of an app-only connection, as an address in the form of the other connectors. Never with user."
+    },
+    "cloud_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "jira, confluence: the site's cloud ID, lower case. It is the only one that appears in a path."
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "connector": { "enum": ["outlook", "outlookcalendar"] } }, "required": ["connector"] },
+      "then": { "required": ["tenant"] }
+    },
+    {
+      "if": { "properties": { "connector": { "enum": ["jira", "confluence"] } }, "required": ["connector"] },
+      "then": { "required": ["cloud_id"] }
+    }
+  ],
+  "$defs": {
+    "bounds": {
+      "description": "The keys added to $defs/bounds of connection.schema.json. The keys the older connectors share (internal_domains, send_to_domains, send_to_addresses, max_recipients, calendars, max_title, max_subject, max_body, footer) are used by outlook and outlookcalendar as they are.",
+      "type": "object",
+      "properties": {
+        "read_folders": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9_=-]{1,512}$" },
+          "description": "outlook: folder IDs, as a message names them in parentFolderId."
+        },
+        "projects": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,9}$" },
+          "description": "jira: project keys."
+        },
+        "internal_projects": {
+          "type": "array",
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,9}$" },
+          "description": "jira: projects whose writes are not external. Each is also in projects."
+        },
+        "issue_types": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 60 },
+          "description": "jira: issue type names create_issue may use."
+        },
+        "max_summary": { "type": "integer", "minimum": 1, "maximum": 255, "default": 200 },
+        "spaces": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 20,
+          "propertyNames": { "pattern": "^[A-Za-z0-9~][A-Za-z0-9_.-]{0,254}$" },
+          "additionalProperties": { "type": "string", "pattern": "^[1-9][0-9]{0,18}$" },
+          "description": "confluence: space key to the space's numeric ID."
+        },
+        "internal_spaces": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": { "type": "string" },
+          "description": "confluence: space keys whose writes are not external. Each is also a key of spaces."
+        }
+      }
+    }
+  }
+}

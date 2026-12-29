@@ -15,6 +15,9 @@ connector is labelled `early` until a live run has passed.
 | Slack bot | only the OAuth scopes granted at install, workspace-wide | channel allowlist, no direct messages, message size, rate, footer |
 | Google (one user) | only the OAuth scopes granted; none limits recipients, labels or queries | recipients, attendees, labels, query form, sizes, rate |
 | Generic REST | usually nothing | the operation allowlist, parameters, body, base URL |
+| Microsoft 365, delegated (`early`, 0.2) | scopes by kind of data; the person's own reach; nothing on recipients | mailbox, folders, recipients, attendees, calendars, sizes, plain text, rate |
+| Microsoft 365, app-only (`early`, 0.2) | tenant-wide unless an Exchange role assignment limits it to some mailboxes | the one mailbox, then the same as delegated |
+| Jira and Confluence (`early`, 0.2) | scopes by kind of data and operation, site by cloud ID; **no** project or space in a scope | projects, spaces, issue types, search form, plain documents, no delete, update or transition |
 
 Where the provider cannot narrow, a stolen access token would be broader than
 the policy. Whimsey never hands one out, so the narrowing that matters is here.
@@ -485,11 +488,120 @@ success. Every answer is marked untrusted, that of a write too.
   to the listed operations.
 - Nothing here has run against a real service: the connector is `early`.
 
+## Release 0.2: Microsoft 365, Jira and Confluence
+
+Not built yet. Four connectors, each with a page of its own in the form of this
+one, and each labelled `early` until a live run has passed.
+
+| Connector | Page | Provider | Package | Fake |
+|---|---|---|---|---|
+| `outlook`, `outlookcalendar` | [connectors-microsoft.md](connectors-microsoft.md) | Microsoft Graph, delegated or app-only | `internal/connector/outlook`, `outlookcalendar` | `internal/fakemicrosoft` |
+| `jira`, `confluence` | [connectors-atlassian.md](connectors-atlassian.md) | Jira Cloud and Confluence Cloud, by service account, 3LO or scoped API token | `internal/connector/jira`, `confluence`, and the shared `internal/adf` | `internal/fakeatlassian` |
+
+The pages say what each provider can narrow, what Whimsey enforces itself, the
+tools, the fake, the tests and the attack scenarios. They are the contract
+until the code is merged. What the two have in common, and what they change in
+what exists, is here.
+
+### A guard read for a write to something that exists
+
+Most writes name something that Whimsey creates. A few name something that is
+already there: a comment on an issue or a page, a page under a parent. Its name
+does not say where it lives now: an issue moved to another project is reached
+under its old key, and a page ID says nothing of its space. A bound on the name
+would pass what it should stop.
+
+A tool may therefore be **guarded**:
+
+```go
+package connector
+
+// Guarded is a tool whose call names something that already exists.
+type Guarded interface {
+	Tool
+	// Guard returns the read that says where the thing lives now. It is a GET
+	// or HEAD built from the effect alone, and is marked ReadOnly.
+	Guard(e model.Effect, c Connection) (model.Request, error)
+	// Admit judges the filtered answer. Only nil lets the call go on.
+	Admit(r model.Response, e model.Effect, c Connection) error
+}
+```
+
+- The broker sends the guard after it has recorded the intent and before it
+  sends the write, through `egress` and with the credential of the same
+  connection, so the network rules, the size limits and the scan of answers are
+  those of every request. The guard's answer is judged and never returned to the
+  agent.
+- A guard that is refused, cannot be read, does not answer 200 or cannot be
+  reached sends no write. The call fails with `bound_violation` (the thing is
+  not where the bounds say) or `upstream_error` (it could not be found out), and
+  says which.
+- It runs on resume as well, after the connection's version and the effect have
+  been checked again: the thing may have moved while the approval waited. An
+  approval can therefore be spent on a call the guard then refuses. That costs a
+  person's time and not safety. A guard is a read: it is not counted as a call
+  against `calls_per_minute`, but it is one of the requests under way at the
+  connection.
+- It is recorded as `call.guard`, the one new record kind of release 0.2:
+  `call_id`, `host`, `method`, `path_template`, `status`, `outcome`
+  (`admitted`, `refused` or `failed`), `response_sha256` and `bytes_in`. The
+  code adds it to `record.schema.json` and to the kinds the chain knows in the
+  same commit; the test that compares the two fails until it does.
+- The call is marked executing before the guard is sent, as it is before the
+  write, so a crash between the two ends as `outcome_unknown` and is not run
+  again. That is the careful reading; the write may not have been sent.
+- The write is still built from the effect alone. The guard adds no field to it.
+
+| Invariant | Test | Where |
+|---|---|---|
+| A guard is a read built from the effect alone, and a tool that declares one is checked at registration | `TestAGuardIsAReadOfTheEffect` | `connector` |
+| A guarded write is sent only after its guard admitted it, on the first call and on resume | `TestAGuardedWriteNeedsItsGuardToAdmit` | `broker` |
+| A guard that fails, answers wrongly or cannot be read sends no write | `TestAFailedGuardSendsNoWrite` | `broker` |
+| The guard is recorded, and the intent is on disk before it goes out | `TestTheGuardIsRecordedAfterTheIntent` | `broker` |
+
+### Sign-in and token requests differ by provider
+
+`cred add` and the minter were written for Google. Three things in them become
+a property of the provider, set by `--provider` at sign-in and sealed with the
+credential (the keys are in
+[formats/secret-0.2.schema.json](formats/secret-0.2.schema.json)):
+
+| | Google | Microsoft | Atlassian 3LO | Atlassian service account |
+|---|---|---|---|---|
+| Authorize address | from the client file | `login.microsoftonline.com/<tenant>/oauth2/v2.0/authorize` | `auth.atlassian.com/authorize` with `audience` and `prompt=consent` | none |
+| PKCE | yes | yes | none: not documented | none |
+| Who consented | the ID token | the ID token's tenant, and `GET /me` | `GET /me` with `read:me`, and the sites the grant reaches | none |
+| Code and refresh request | form | form | **JSON** | none |
+| Client credentials | not used | form, secret in the body | none | form, secret in the body |
+| Refresh token replaced | sometimes | on each use, old one still valid | on each use, old one disabled | none |
+| Revoke endpoint | yes | none that Whimsey calls | none | none |
+
+The vault's secret for each stays one of the kinds it has, and no kind is added.
+`whimsey revoke` for a provider with no endpoint erases the entry and exits 1 with
+the message that the provider-side token may still work, which it already does
+when a provider cannot be reached.
+
+### What the code part must keep
+
+- A connection file takes the keys of
+  [formats/connection-0.2.schema.json](formats/connection-0.2.schema.json): the
+  four connector names, `tenant`, `mailbox`, `cloud_id`, and the bounds
+  `read_folders`, `projects`, `internal_projects`, `issue_types`,
+  `max_summary`, `spaces` and `internal_spaces`. Until they are merged into
+  `connection.schema.json` the test that compares that file to the structs
+  stays as it is; the commit that adds the fields merges the schema in the same
+  change.
+- The effect fields of the new tools are in the tables of their pages, and each
+  is a key AgentShield shows: none matches its secret-name pattern, which is why
+  a cursor is `page_cursor`.
+- A tool that returns text someone else wrote is marked untrusted, as the others.
+- The connector registry gets one line for each, merged by hand.
+
 ## Later connectors
 
-Microsoft 365, Jira and Confluence, AWS and Cloudflare come after v0.1. A new
-connector adds a package under `internal/connector/`, a fake in `cmd/fakesaas`,
-rows in this table and cases in the attack suite.
+AWS and Cloudflare come after 0.2. A new connector adds a package under
+`internal/connector/`, a fake in `cmd/fakesaas`, rows in this table and cases in
+the attack suite.
 
 ## Live self-test
 
