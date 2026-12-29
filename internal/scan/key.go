@@ -39,7 +39,7 @@ func keyBodies(secret []byte) ([][]byte, bool) {
 		if end := armor.FindIndex(block); end != nil {
 			block, next = block[:end[0]], block[end[1]:]
 		}
-		body := compact(block)
+		body := compact(block, nil)
 		if skip := framing(body); len(body)-skip >= piece {
 			keys = append(keys, body[skip:])
 		}
@@ -49,7 +49,7 @@ func keyBodies(secret []byte) ([][]byte, bool) {
 		clear(around)
 		return nil, false
 	}
-	rest := compact(armor.ReplaceAll(around, []byte(" ")))
+	rest := compact(armor.ReplaceAll(around, []byte(" ")), nil)
 	clear(around)
 	if len(rest) >= piece {
 		keys = append(keys, rest)

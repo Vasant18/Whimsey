@@ -234,7 +234,7 @@ func TestTheWorkOfOneSearchIsBounded(t *testing.T) {
 	s := setWith(secretOf("", "budget", 30))
 	work := newWork(100)
 	work.left = 50
-	if err := work.walk([]byte(strings.Repeat("%41", 100)), "plain", 0, func([]byte, string) {}); !errors.Is(err, ErrTooMuch) {
+	if err := work.walk([]byte(strings.Repeat("%41", 100)), nil, "plain", 0, func([]byte, []wall, string) {}); !errors.Is(err, ErrTooMuch) {
 		t.Errorf("%v", err)
 	}
 	if _, err := s.Find(strings.Repeat(`\\%25`+filler("x", 40)+" ", 20000)); err != nil {
@@ -285,7 +285,7 @@ func TestALoneSurrogateDoesNotHideWhatFollows(t *testing.T) {
 			t.Errorf("%s: not found", name)
 		}
 	}
-	if got := string(unescape([]byte(`\ud83d\ude00 \ud800\u0041`))); got != "\U0001F600 \ufffdA" {
+	if got := string(unescape([]byte(`\ud83d\ude00 \ud800\u0041`), nil)); got != "\U0001F600 \ufffdA" {
 		t.Errorf("%q", got)
 	}
 }

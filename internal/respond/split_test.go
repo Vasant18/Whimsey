@@ -2,6 +2,7 @@ package respond
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"strings"
 	"testing"
@@ -122,10 +123,39 @@ func TestAnEncodedKeyWrappedIntoLinesIsRefused(t *testing.T) {
 // A space of another kind ends no token, though it is shown as a plain one.
 func TestAnotherKindOfSpaceDoesNotHideAToken(t *testing.T) {
 	token := "ghp_" + random("spaced")[:36]
-	for _, space := range []string{" ", " ", "　", " ", "\r"} {
+	for _, space := range []string{"\u00a0", "\u2000", "\u3000", "\u2028", "\r"} {
 		r := process(t, reads("a"), body(map[string]any{"a": token[:12] + space + token[12:]}))
 		if got := canonical(t, r.Data); got != `{"a":"[secret]"}` {
 			t.Errorf("%q: %s", space, got)
+		}
+	}
+}
+
+// A whole copy elsewhere is no excuse for the parts.
+func TestAWholeCopyDoesNotExcuseACutOne(t *testing.T) {
+	token := "ghp_" + random("copied")[:36]
+	for name, spell := range map[string]func(string) string{
+		"plain": func(s string) string { return s }, "base64": b64,
+		"hex": func(s string) string { return hex.EncodeToString([]byte(s)) },
+		"url": func(s string) string { return eachByte(s, "%%%02X") },
+	} {
+		for _, secret := range []string{token, stored} {
+			text := spell(secret + ";") // so that the copies do not run together
+			for at := 1; at < len(text); at++ {
+				with := reads("a", "b", "c")
+				with.info.MaxResult = 130
+				a := body(map[string]any{"a": text, "b": text[:at], "c": text[at:] + strings.Repeat(" ;", 400)})
+				r, err := Process(with, a, known(t))
+				if err != nil {
+					continue
+				}
+				out, window := shown(t, r, nil), len(spell(secret[:12]))
+				for i := len(spell(secret[:4])); i+window <= len(text); i++ {
+					if strings.Contains(out, text[i:i+window]) {
+						t.Fatalf("%s cut at %d: %q is shown", name, at, text[i:i+window])
+					}
+				}
+			}
 		}
 	}
 }

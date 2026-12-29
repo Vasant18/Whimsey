@@ -485,20 +485,22 @@ operator's OpenAPI file.
 ## Anything cut over values refuses the whole answer
 
 **Chosen:** one rule. Before anything is replaced or cut, the listed values are
-searched as the provider gave them, each alone and put together: all of them in
-the order of the result, and field by field. The search is the whole scanner:
-held secrets, token shapes and every decoding. Anything found together that no
-one value holds refuses the answer, and so does a search that cannot be made.
-Then each value is redacted on its own and the result cut, and what will be
-shown is searched once more.
+put end to end, all of them in the order of the result and field by field, and
+searched with the whole scanner: held secrets, token shapes and every
+decoding. The scanner carries the places where two values meet through each
+decoding. Anything found that takes from two values refuses the answer, and so
+does a search that cannot be made. Then
+each value is redacted on its own and the result cut, and what will be shown is
+searched once more.
 
-**Alternatives:** work out which parts each replacement covered and refuse only
-what stays visible.
+**Alternatives:** work out which parts each replacement covered; compare how
+often something is found in the parts alone and together.
 
 **Why:** every such exception was a way past: a part that alone looks like a
-token hid the rest of it, and a part the cut would drop left its neighbour
-looking harmless. A rare good answer is refused; nothing leaks. A token at the
-end of one value followed by one that could continue it is such a case.
+token hid the rest of it, a whole copy hid a cut one, and a part the cut would
+drop left its neighbour looking harmless. A rare good answer is refused;
+nothing leaks. A token at the end of one value followed by one that could
+continue it is such a case.
 
 **Consequence:** parts put in another order than the result's are found only as
 far as each is a whole piece of a held secret.

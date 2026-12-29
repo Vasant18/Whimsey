@@ -101,12 +101,13 @@ func present(text []byte, any []string) bool {
 // seen is the text without controls and unseen characters, so that none of them
 // can break a token's shape. Spaces stay: they are what ends a token in prose.
 // from, if given, takes where each byte that is kept came from.
-func seen(text []byte, from *[]int) []byte {
+func seen(text []byte, from *[]int, t *trace) []byte {
 	out := make([]byte, 0, len(text))
 	for i := 0; i < len(text); {
 		// Most text is ASCII, which needs no look-up.
 		if c := text[i]; c >= ' ' && c < 0x7f {
 			out = append(out, c)
+			t.wrote(i, i+1)
 			if from != nil {
 				*from = append(*from, i)
 			}
@@ -116,8 +117,11 @@ func seen(text []byte, from *[]int) []byte {
 		r, size := utf8.DecodeRune(text[i:])
 		if !safeout.Invisible(r) || size == 1 && r == utf8.RuneError {
 			out = append(out, text[i:i+size]...)
-			for k := 0; from != nil && k < size; k++ {
-				*from = append(*from, i+k)
+			for k := range size {
+				t.wrote(i+k, i+k+1)
+				if from != nil {
+					*from = append(*from, i+k)
+				}
 			}
 		}
 		i += size
@@ -129,7 +133,7 @@ func seen(text []byte, from *[]int) []byte {
 // apart. Whatever was hidden inside a token belongs to its range.
 func Shapes(text string) [][2]int {
 	var from []int
-	view := seen([]byte(text), &from)
+	view := seen([]byte(text), &from, nil)
 	found := spans(view)
 	for i, r := range found {
 		found[i] = [2]int{from[r[0]], from[r[1]-1] + 1}
@@ -158,8 +162,8 @@ func Redact(text string) (string, int) {
 // it finds what no part of the text can be replaced for on its own.
 func Hidden(text string) (bool, error) {
 	found := false
-	err := newWork(len(text)).walk([]byte(text), "plain", 0, func(view []byte, _ string) {
-		view = seen(view, nil)
+	err := newWork(len(text)).walk([]byte(text), nil, "plain", 0, func(view []byte, _ []wall, _ string) {
+		view = seen(view, nil, nil)
 		for _, s := range shapes {
 			if !found && present(view, s.with) {
 				found = s.pattern.Match(view)

@@ -110,8 +110,8 @@ func bodyOf(token string) string {
 // what a reader would not see.
 func survivor(text, token string) string {
 	const long = 12
-	text = string(compact([]byte(text)))
-	body := string(compact([]byte(bodyOf(token))))
+	text = string(compact([]byte(text), nil))
+	body := string(compact([]byte(bodyOf(token)), nil))
 	for i := 0; i+long <= len(body); i++ {
 		if strings.Contains(text, body[i:i+long]) {
 			return body[i : i+long]

@@ -80,10 +80,7 @@ func (r *run) redact(v any) (any, error) {
 }
 
 // value is a string or a number of a result and the name it is listed under.
-type value struct {
-	at          int // its place in the result
-	field, text string
-}
+type value struct{ field, text string }
 
 // values lists a result in order. Names are the tool's own, so none of them
 // holds a part of anything.
@@ -93,9 +90,9 @@ func values(data any) []value {
 	walk = func(v any, field string) {
 		switch t := v.(type) {
 		case string:
-			out = append(out, value{len(out), field, t})
+			out = append(out, value{field, t})
 		case int64:
-			out = append(out, value{len(out), field, strconv.FormatInt(t, 10)})
+			out = append(out, value{field, strconv.FormatInt(t, 10)})
 		case []any:
 			for _, x := range t {
 				walk(x, field)
@@ -135,40 +132,26 @@ func join(group []value) string {
 var errSplit = &model.Error{Code: model.CodeUpstreamError,
 	Message: "the answer holds a secret or a token cut into parts, so none of it is shown"}
 
-// split is the one rule for what is cut up: the values are searched as the
-// provider gave them, alone and put together, and anything found together that
-// no one value holds refuses the answer.
+// split is the one rule for what is cut up: the values are put together, all of
+// them and field by field, and anything the scanner finds that takes from two of
+// them refuses the answer.
 func (r *run) split(data any) error {
-	all := values(data)
-	alone := make([]map[scan.Match]scan.Found, len(all))
-	for i, v := range all {
-		found, err := r.known.Matches(v.text)
-		if err != nil {
-			return err
-		}
-		alone[i] = found
-	}
 	split := false
-	for _, group := range groups(all) {
+	for _, group := range groups(values(data)) {
 		if len(group) < 2 {
 			continue
 		}
-		together, err := r.known.Matches(join(group))
+		parts := make([]string, len(group))
+		for i, v := range group {
+			parts[i] = v.text
+		}
+		hits, crossed, err := r.known.Crossing(parts)
 		if err != nil {
 			return err
 		}
-		held, plain := map[scan.Match]bool{}, map[scan.Match]int{}
-		for _, v := range group {
-			for m, f := range alone[v.at] {
-				held[m] = true
-				plain[m] += f.Plain
-			}
-		}
-		for m, f := range together {
-			split = split || !held[m] || f.Plain > plain[m]
-			if m.Label != "" {
-				r.leak(m.Label, f.Encoding)
-			}
+		split = split || crossed
+		for _, h := range hits {
+			r.leak(h.Label, h.Encoding)
 		}
 	}
 	if split {
