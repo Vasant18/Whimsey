@@ -1,0 +1,8 @@
+The files here are copied unchanged from the published Model Context Protocol
+specification, revision 2026-07-28, and are used only by the conformance test.
+
+  source   https://github.com/modelcontextprotocol/modelcontextprotocol
+  commit   b01915d4bbce59b39f65a36a89282f40e72921a4
+  paths    schema/2026-07-28/schema.json
+           schema/2026-07-28/examples/{DiscoverRequest,ListToolsRequest,CallToolRequest}/
+  licence  LICENSE, from the same commit

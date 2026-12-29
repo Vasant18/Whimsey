@@ -57,6 +57,7 @@ listed test does not exist in the repository once the part that owns it is in.
 
 | Invariant | Test | Where |
 |---|---|---|
+| `/mcp` answers as the published schema of the protocol revision says | `TestMCPConformsToThePublishedRevision` | `server` |
 | `/mcp` refuses what the HTTP API refuses, with the same error object | `TestMCPRefusalsMatchHTTP` | `server` |
 | A request from a browser reaches nothing, whatever its method | `TestMCPRefusesBrowsers` | `server` |
 | Only one request with an ID, alone in its body, runs anything | `TestMCPRunsOnlyAnIdentifiedRequest` | `server` |

@@ -12,6 +12,7 @@ at run time from a prefix and filler, never written whole.
 | fuzz | arguments, recipient normalisation, the response scanner, the OpenAPI importer, chain and export readers | short in CI, long by hand |
 | integration | the whole broker against the fakes and a stub control plane | every change |
 | contract | the broker against a real `veilcp`, in `contracttest/` | every change |
+| conformance | every kind of `/mcp` answer against the published schema of the protocol revision, in `internal/server/testdata/mcp` | every change |
 | end to end | the built binaries, over TLS, as a script | every change |
 | attack suite | hostile agent, content, provider and disk | every change and on a release |
 | benchmark | time added by Whimsey to a read and a write | on a release |
