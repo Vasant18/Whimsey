@@ -931,3 +931,16 @@ names.
 
 **Why:** an operator checks the program that is installed, with no account. What
 is worth checking is the whole path to a provider.
+
+## The demo is one agent that misbehaves, not a second attack suite
+
+**Chosen:** `docker compose` runs Whimsey, AgentShield, fake GitHub, Slack and
+Google, a person's shell and an agent's. The setup and the calls are the ones a
+person would type. It publishes only Whimsey and AgentShield, on loopback.
+
+**Alternatives:** a hostile agent container with an attacker's sink, as the
+design sketched.
+
+**Why:** `make attack` already runs hostile scenarios and checks the providers'
+ledgers after each. A second, smaller copy in containers would be maintained
+twice and prove less.

@@ -11,6 +11,10 @@ internet.
 | `make attack` | the attack suite against the built broker; `ATTACK="--scenario NAME"` for one, `--list` for their names; needs ps |
 | `make fuzz` | each fuzz target for `FUZZTIME` |
 | `whimsey selftest` | the built program against a fake GitHub on a port of the system's choice |
+| `make build` | every package, and `bin/whimsey` with its version stamped |
+| `make dist` | release archives for Linux and macOS and `SHA256SUMS`, in `dist/` |
+| `make reproducible` | `dist` twice, the second from a fresh clone with an empty cache, compared; needs a clean tree |
+| `make demo` | the Docker demo, from `docker-compose.yml`; `make demo-down` removes it; needs Docker with compose |
 
 ## Ports
 
@@ -31,8 +35,19 @@ and stop everything they started. They cannot run at the same time.
 | 17948 | the sign-in redirect | the sign-in redirect |
 | 17949 | | a gate in front of AgentShield |
 
-`whimsey-attack --port-base N` moves the ten ports. 18100 to 18109 are kept for
-the demo. All are listed in [docs/architecture/testing.md](docs/architecture/testing.md).
+`whimsey-attack --port-base N` moves the ten ports. All are listed in
+[docs/architecture/testing.md](docs/architecture/testing.md).
+
+The demo keeps to 18100 to 18109. Check they are free before you start it
+(`lsof -nP -iTCP:18100-18109 -sTCP:LISTEN`), and remove it when you are done.
+
+| Port | `make demo` | Published on 127.0.0.1 |
+|---|---|---|
+| 18100 | Whimsey | yes |
+| 18101 | fake GitHub | no, inside the compose network |
+| 18102 | fake Slack | no |
+| 18103 | fake Google | no |
+| 18107 | AgentShield control plane | yes |
 
 Both keep their files, keys and certificate authority in a directory of their
 own under `/tmp` and remove it when they end.

@@ -149,7 +149,7 @@ A file format that a release does not know is refused, never converted
 silently. A release that changes a format will say how to move.
 
 To go back, install the old program. If the new one changed a format, restore
-the backup from step 2.
+the backup you made.
 
 ## Disk
 

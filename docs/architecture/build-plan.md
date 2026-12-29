@@ -55,7 +55,7 @@ packaging, demo, documentation
 | export and import | the file, the approval path, import | export without approval is impossible; round trip into a new vault | broker | 1 | built |
 | attack suite | `whimsey-attack`, fuzz targets, `selftest` | every scenario in [testing.md](testing.md) passes | the parts it attacks | 1 to 2 | built |
 | real accounts | one run of every connector against throwaway GitHub, Slack and Google accounts, and an OpenAPI service, by the owner with their own test accounts; each connector's label set from `early` to `verified` only for what ran | every tool of every connector ran once for real, or is labelled `early` with the reason; no credential is kept after the run | the connectors, attack suite | 1 | not started |
-| packaging and docs | Makefile targets, Docker, systemd unit, examples, demo, README, deploy, configure and operate pages, SECURITY, CHANGELOG | the quick start run from a clean clone prints what the README shows | all above | 1 to 2 | not started |
+| packaging and docs | Makefile targets, Docker, systemd unit, examples, demo, README, deploy, configure and operate pages, SECURITY, CHANGELOG | the quick start run from a clean clone prints what the README shows | all above | 1 to 2 | built |
 
 Estimate: 18 to 21 builder sessions, counting the run on real accounts. With the parallel groups run together, the
 longest chain is 9 to 12 sessions: base, egress and mint, GitHub, broker, Gmail

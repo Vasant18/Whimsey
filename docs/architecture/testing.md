@@ -50,12 +50,12 @@ uses fixed ports and checks them first.
 | 17941 | fake GitHub | 18101 | fake GitHub |
 | 17942 | fake Slack | 18102 | fake Slack |
 | 17943 | fake Google | 18103 | fake Google |
-| 17944 | fake REST | 18104 | reserved (Microsoft) |
-| 17945 | AgentShield | 18105 | reserved (Atlassian) |
-| 17946 | attacker sink | 18106 | fake REST |
+| 17944 | fake REST | 18104 | not used |
+| 17945 | AgentShield | 18105 | not used |
+| 17946 | attacker sink | 18106 | not used |
 | 17947 | redirect and metadata target | 18107 | AgentShield |
-| 17948 | sign-in redirect | 18108 | attacker sink |
-| 17949 | gate in front of AgentShield | 18109 | demo agent |
+| 17948 | sign-in redirect | 18108 | not used |
+| 17949 | gate in front of AgentShield | 18109 | not used |
 
 The end-to-end script and the demo make a certificate authority at run time; the
 fakes and the control plane serve TLS, and connection files name it in

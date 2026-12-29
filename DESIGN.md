@@ -777,19 +777,19 @@ Per `PRODUCT-STANDARD`:
 
 | Part | Status |
 |---|---|
-| Core types: connection, tool, canonical arguments, rendered effect | planned |
-| Vault: sealed entries, KEK sources (passphrase, Shamir, key file), rekey, `cred` commands | planned |
-| Audit chain: records, signed checkpoints, `log verify` | planned |
-| Egress: the dialer, address checks, redirects, limits | planned |
-| Response pipeline: projection, secret scan, untrusted marking, size bounds | planned |
-| AgentShield client: token checks, authorize, approvals, held calls, intent and result journal | planned |
-| Server: MCP endpoint, HTTP API, admin socket, rate limits, taint | planned |
-| Fake SaaS servers and the GitHub connector (App tokens) | planned |
-| Slack connector | planned |
-| Google connector: sign-in flow, refresh rotation, Gmail and Calendar | planned |
-| Generic connector from an OpenAPI file | planned |
+| Core types: connection, tool, canonical arguments, rendered effect | built |
+| Vault: sealed entries, KEK sources (passphrase, Shamir, key file), rekey, `cred` commands | built |
+| Audit chain: records, signed checkpoints, `log verify` | built |
+| Egress: the dialer, address checks, redirects, limits | built |
+| Response pipeline: projection, secret scan, untrusted marking, size bounds | built |
+| AgentShield client: token checks, authorize, approvals, held calls, intent and result journal | built |
+| Server: MCP endpoint, HTTP API, admin socket, rate limits, taint | built |
+| Fake SaaS servers and the GitHub connector (App tokens) | built |
+| Slack connector | built |
+| Google connector: sign-in flow, refresh rotation, Gmail and Calendar | built |
+| Generic connector from an OpenAPI file | built |
 | Attack suite, fuzzers, self-test (the live one writes nothing) | built |
-| Packaging: Docker, compose demo, systemd, docs, README | planned |
+| Packaging: Docker, compose demo, systemd, docs, README | built |
 | Chain anchoring in the control plane | later |
 | Microsoft 365 connector | later |
 | Jira and Confluence connector | later |
