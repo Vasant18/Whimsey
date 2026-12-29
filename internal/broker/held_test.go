@@ -539,6 +539,28 @@ func (g *gatedPlane) Authorize(context.Context, token.Claims, []byte) (shield.De
 	return shield.Decision{Action: shield.Run, Step: "approved", Approval: strings.Repeat("a", 32)}, nil
 }
 
+// A provider may answer 200 and not say whether it did the work. The connector
+// says so, and the call is kept as unresolved rather than as failed.
+func TestAnAnswerThatDoesNotSayWhatBecameOfAWrite(t *testing.T) {
+	w := start(t)
+	w.things.answer(func(rw http.ResponseWriter, r *http.Request) bool {
+		rw.Header().Set("Content-Type", "application/json")
+		rw.Write([]byte(`{"unsure":true}`))
+		return true
+	})
+	out, err := w.call("things", "poke", map[string]any{"text": "x", "inside": true})
+	wantCode(t, err, model.CodeOutcomeUnknown)
+	if left := w.b.Calls(false, true); len(left) != 1 || left[0].ID != out.CallID {
+		t.Errorf("unresolved: %v", left)
+	}
+	// A read has nothing to leave unresolved.
+	_, err = w.call("things", "peek", map[string]any{"text": "x"})
+	wantCode(t, err, model.CodeOutcomeUnknown)
+	if left := w.b.Calls(false, true); len(left) != 1 {
+		t.Errorf("unresolved: %v", left)
+	}
+}
+
 // An answer too large to read does not say what became of a write.
 func TestAnOversizedAnswerToAWrite(t *testing.T) {
 	w := start(t, func(o *Options) { o.Network = egress.Options{MaxResponse: 1 << 12} })

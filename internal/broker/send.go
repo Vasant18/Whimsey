@@ -81,8 +81,9 @@ func (b *Broker) send(ctx context.Context, j *job, d shield.Decision) (Outcome, 
 			Response: reply.Response, RetryAfterS: reply.RetryAfterS, Echoed: reply.Echoed,
 		}, b.vault.Known())
 		switch {
-		case failure != nil && write && status >= 500:
-			// A server that failed may have done the work first.
+		case failure != nil && write && (status >= 500 || unsure(failure)):
+			// A server that failed may have done the work first, and so may
+			// one whose answer the connector could not take as a yes or a no.
 			state, failure = held.OutcomeUnknown, refuse(model.CodeOutcomeUnknown, unknownText)
 		case failure != nil:
 			state = held.Failed
@@ -137,6 +138,11 @@ func (b *Broker) send(ctx context.Context, j *job, d shield.Decision) (Outcome, 
 	}
 	out.Result = result
 	return out, state, nil
+}
+
+func unsure(failure error) bool {
+	var e *model.Error
+	return errors.As(failure, &e) && e.Code == model.CodeOutcomeUnknown
 }
 
 // undone is what a failed send comes to. status is that of an answer's head.

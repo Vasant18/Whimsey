@@ -52,6 +52,7 @@ listed test does not exist in the repository once the part that owns it is in.
 | No tool has an effect key that AgentShield would hide from an approver | `TestNoSecretNamedKeys` | `connector` |
 | A GitHub call names only a repository its connection lists | `TestOnlyListedRepositories` | `github` |
 | A GitHub effect is checked again on the connection as it is when it runs | `TestCheckAppliesTheBoundsAgain` | `github` |
+| A write that the provider may have done is kept as unresolved, not as failed | `TestAnAnswerThatDoesNotSayWhatBecameOfAWrite` | `broker` |
 
 ## The MCP endpoint
 

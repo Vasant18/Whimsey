@@ -261,10 +261,15 @@ func (t *fakeTool) Build(e model.Effect) (model.Request, error) {
 
 func (t *fakeTool) Filter(r model.Response) (connector.Result, error) {
 	var in struct {
-		Text string `json:"text"`
+		Text   string `json:"text"`
+		Unsure bool   `json:"unsure"`
 	}
 	if err := json.Unmarshal(r.Body, &in); err != nil {
 		return connector.Result{}, errors.New("not JSON")
+	}
+	// As a provider that answers 200 and says the work may have been done.
+	if in.Unsure {
+		return connector.Result{}, &model.Error{Code: model.CodeOutcomeUnknown, Message: "it may have been done"}
 	}
 	return connector.Result{Data: map[string]any{"text": in.Text}}, nil
 }
