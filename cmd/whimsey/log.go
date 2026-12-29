@@ -3,9 +3,11 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"regexp"
 	"slices"
@@ -28,10 +30,21 @@ func (c *cli) logVerify(args []string) error {
 	fs := set("log verify")
 	keyFile := fs.String("key", "", "")
 	decisionFile := fs.String("decisions", "", "")
+	savedFile := fs.String("checkpoint", "", "")
 	var accepted spans
 	fs.Var(&accepted, "accept-unproven", "")
-	if _, err := exactly(fs, args, 0, "log verify [--key FILE] [--decisions FILE] [--accept-unproven FROM-TO:HASH]..."); err != nil {
+	if _, err := exactly(fs, args, 0, "log verify [--key FILE] [--checkpoint FILE] [--decisions FILE] [--accept-unproven FROM-TO:HASH]..."); err != nil {
 		return err
+	}
+	// An empty name would leave a check out and still pass.
+	var empty string
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name != "accept-unproven" && f.Value.String() == "" {
+			empty = f.Name
+		}
+	})
+	if empty != "" {
+		return wrongUse("--%s needs a file", empty)
 	}
 	cfg, err := c.load()
 	if err != nil {
@@ -46,6 +59,14 @@ func (c *cli) logVerify(args []string) error {
 		if options.Pinned, err = chain.ParsePublicKey(strings.TrimSpace(string(data))); err != nil {
 			return fail(exitUsage, "log verify: the key file", err)
 		}
+	}
+	if *savedFile != "" {
+		data, err := config.ReadFile(*savedFile, 4<<10)
+		if err != nil {
+			return fail(exitUsage, "log verify", err)
+		}
+		// Never nil, which would be no checkpoint at all.
+		options.Anchor = append([]byte{}, bytes.TrimSpace(data)...)
 	}
 	var allows map[decisions.Key]int
 	if *decisionFile != "" {

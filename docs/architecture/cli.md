@@ -47,7 +47,7 @@ the others work on files.
 | `calls [--pending\|--unresolved]` | server | held calls, never their content | 4 |
 | `calls resolve ID --sent\|--not-sent` | server | closes an unknown outcome after checking at the provider | 1 |
 | `taint list`, `taint clear AGENT` | server | session taint | 4 |
-| `log verify [--key FILE] [--decisions FILE] [--accept-unproven FROM-TO:HASH]` | | hashes, links, checkpoint signatures; matches calls to AgentShield decisions | 3 broken, unmatched or unproven |
+| `log verify [--key FILE] [--checkpoint FILE] [--decisions FILE] [--accept-unproven FROM-TO:HASH]` | | hashes, links, checkpoint signatures; matches calls to AgentShield decisions | 3 broken, unmatched or unproven |
 | `log show [--since T] [--call ID]`, `log export` | | records; unproven ones are marked and warned about | 2, 3 |
 | `log rotate-key` | server | new checkpoint key | 4 |
 | `vault export --agent-token-file F -out FILE [--resume ID]` | server | sealed export after approval | 1 cancelled or already given, 2 the file exists, 5 denied, 6 held |
@@ -62,6 +62,9 @@ reads a secret back.
 
 `log verify` without `--key` checks signatures against the keys in the data
 directory and says that this proves nothing against someone who can write there.
+`--checkpoint` is a file with a checkpoint line that an earlier run printed: the
+chain must still hold it, so records cut or a directory put back show. A flag
+that is given an empty name is wrong use, not a check left out.
 
 Records that were written while the vault was sealed and never signed by the
 same server are unproven: someone else may have written them. `log verify`

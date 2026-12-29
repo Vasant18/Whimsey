@@ -166,7 +166,8 @@ listed test does not exist in the repository once the part that owns it is in.
   forgotten when the vault seals or the server stops.
 - **The chain's tail** after the last checkpoint can be cut by someone with the
   data directory, and the whole directory can be put back to an earlier state.
-  Only a checkpoint saved outside the host shows either; anchoring comes later.
+  Only a checkpoint saved outside the host shows either, given to `log verify
+  --checkpoint`; anchoring comes later.
   Records written while the vault was sealed carry no signature until the same
   server signs a checkpoint.
 - **Provider-side rights broader than the bounds** (Slack and Google scopes).
