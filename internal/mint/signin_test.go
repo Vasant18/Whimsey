@@ -85,11 +85,24 @@ func TestASignInIsExchangedOnce(t *testing.T) {
 	if form.Encode() != want.Encode() {
 		t.Error(form.Encode())
 	}
-	// Both new tokens are searched for from now on.
-	for _, token := range []string{filler("at"), filler("rt-new")} {
-		found, err := w.vault.Known().Find("x " + token + " y")
-		if err != nil || len(found) == 0 {
-			t.Error("a new token is not watched for", err)
+}
+
+// The new tokens are searched for before anything is stored, the refused ones
+// too.
+func TestEveryTokenOfASignInIsKnown(t *testing.T) {
+	// Unlike one another and every other value here.
+	access, refresh := "at-"+strings.Repeat("Zx7Lm", 6), "rt-"+strings.Repeat("Hn3Pw", 6)
+	for _, account := range []string{"support@acme.example", "other@acme.example"} {
+		w := newWorld(t)
+		w.handle(w.consent(func(a map[string]any) { a["access_token"], a["refresh_token"] = access, refresh }))
+		s := w.signIn()
+		s.Account = account
+		_, _ = w.exchange(s, w.to())
+		for _, token := range []string{access, refresh} {
+			found, err := w.vault.Known().Find("x " + token + " y")
+			if err != nil || len(found) == 0 {
+				t.Error(account, "a new token is not watched for", err)
+			}
 		}
 	}
 }
@@ -98,6 +111,9 @@ func errorOnly(_ vault.Info, err error) error { return err }
 
 func TestASignInThatDoesNotSayWhoOrWhatIsRefused(t *testing.T) {
 	for name, change := range map[string]func(map[string]any){
+		"another of the same length": func(a map[string]any) {
+			a["id_token"] = idToken(map[string]any{"aud": "client-1", "email": "suppory@acme.example", "email_verified": true})
+		},
 		"another account": func(a map[string]any) {
 			a["id_token"] = idToken(map[string]any{"aud": "client-1", "email": "me@acme.example", "email_verified": true})
 		},

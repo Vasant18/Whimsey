@@ -4,6 +4,7 @@ package broker
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/Vasant18/whimsey/internal/mint"
@@ -17,6 +18,12 @@ func TestASignInIsRefusedBeforeItsCodeIsSpent(t *testing.T) {
 	asked := w.sent()
 	private := []string{"127.0.0.1/32"}
 	origins := []string{w.things.URL}
+	// Whole, so that only the broker's own refusal keeps it from the network.
+	whole := mint.SignIn{
+		ClientID: "c", ClientSecret: []byte("cs-secret-filler"), TokenURL: w.things.URL + "/token",
+		RevokeURL: w.things.URL + "/revoke", Code: []byte("code"), Verifier: []byte(strings.Repeat("v", 43)),
+		RedirectURI: "http://127.0.0.1:1/callback", Scopes: []string{"a"}, Account: "a@acme.example", CA: w.things.ca(),
+	}
 	for name, c := range map[string]struct {
 		credential string
 		origins    []string
@@ -31,7 +38,7 @@ func TestASignInIsRefusedBeforeItsCodeIsSpent(t *testing.T) {
 		"renewing an api-key":     {"tool-key", nil, true, model.CodeBadRequest},
 		"moving a renewal":        {"tool-key", origins, true, model.CodeBadRequest},
 	} {
-		_, err := w.b.CredentialSignIn(context.Background(), c.credential, c.origins, private, c.renew, mint.SignIn{})
+		_, err := w.b.CredentialSignIn(context.Background(), c.credential, c.origins, private, c.renew, whole)
 		if code(err) != c.want {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -42,12 +49,12 @@ func TestASignInIsRefusedBeforeItsCodeIsSpent(t *testing.T) {
 		"token_url": w.things.URL + "/token", "scopes": []string{"a"},
 	}))
 	must(t, err)
-	_, err = w.b.CredentialSignIn(context.Background(), "mail", []string{"https://other.example"}, nil, true, mint.SignIn{})
+	_, err = w.b.CredentialSignIn(context.Background(), "mail", []string{"https://other.example"}, nil, true, whole)
 	wantCode(t, err, model.CodeBadRequest)
 	if w.sent() != asked {
 		t.Error("a provider was asked")
 	}
 	w.b.Seal()
-	_, err = w.b.CredentialSignIn(context.Background(), "later", origins, private, false, mint.SignIn{})
+	_, err = w.b.CredentialSignIn(context.Background(), "later", origins, private, false, whole)
 	wantCode(t, err, model.CodeSealed)
 }
