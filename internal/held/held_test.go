@@ -161,3 +161,25 @@ func TestOnlyTheTreeThatWasHeldIsGivenBack(t *testing.T) {
 		t.Fatalf("%q %v", got, err)
 	}
 }
+
+// The reserved connection holds the vault export and nothing else.
+func TestTheReservedConnectionHoldsOnlyAnExport(t *testing.T) {
+	for _, c := range []struct {
+		connection, tool string
+		kept             bool
+	}{{"whimsey", "vault_export", true}, {"whimsey", "comment_issue", false}, {"Whimsey", "vault_export", false}} {
+		data, lock, v := setup(t)
+		s := open(t, data, lock)
+		held := call()
+		held.Connection, held.Tool = c.connection, c.tool
+		must(t, s.Add(held, tree, v))
+		must(t, s.Close())
+		again, err := Open(data, lock)
+		if (err == nil) != c.kept {
+			t.Fatal(c.connection, c.tool, err)
+		}
+		if err == nil {
+			again.Close()
+		}
+	}
+}

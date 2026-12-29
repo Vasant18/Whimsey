@@ -106,6 +106,10 @@ func (b *Broker) resume(ctx context.Context, claims token.Claims, id string) (Ou
 	if !ok {
 		return Outcome{}, errNotFound
 	}
+	// An export is resumed only from the operator's socket, and is left waiting.
+	if c.Connection == model.ReservedConnection {
+		return Outcome{}, errNotFound
+	}
 	if c.State != held.Pending {
 		return out, over(c)
 	}

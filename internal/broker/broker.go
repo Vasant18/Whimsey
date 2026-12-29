@@ -49,6 +49,8 @@ type Options struct {
 	Registry *connector.Registry
 	Network  egress.Options
 	Limits   Limits
+	// Recipient is who an export is sealed to; nil refuses every export.
+	Recipient *vault.Recipient
 	// TaintWindow is how long an agent stays tainted after untrusted content.
 	TaintWindow time.Duration
 	// Log takes one line that is already safe to print.
@@ -69,11 +71,12 @@ type link struct {
 
 // Broker is safe for concurrent use.
 type Broker struct {
-	dataDir  string
-	clock    clock.Clock
-	shield   Shield
-	registry *connector.Registry
-	logLine  func(string)
+	dataDir   string
+	clock     clock.Clock
+	shield    Shield
+	registry  *connector.Registry
+	logLine   func(string)
+	recipient *vault.Recipient
 
 	lock   *statefs.Lock
 	vault  *vault.Vault
@@ -131,7 +134,7 @@ func New(o Options) (_ *Broker, err error) {
 	}
 	b := &Broker{
 		dataDir: o.DataDir, clock: o.Clock, shield: o.Shield, registry: o.Registry, logLine: o.Log,
-		net: egress.New(o.Network), waiters: make(chan struct{}, maxWaiters),
+		net: egress.New(o.Network), recipient: o.Recipient, waiters: make(chan struct{}, maxWaiters),
 		ran: map[string]bool{}, unresolved: map[string]Unresolved{}, lost: map[string]bool{},
 		refusals: map[refusalKey]*refusal{}, flushed: o.Clock.Now(),
 	}
