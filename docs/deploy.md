@@ -31,13 +31,13 @@ The record of calls is one file that only grows. See
 
 ## Get the program
 
-No release is published yet, so build the archives from a clone. Go 1.27 is
-needed to build and nothing is needed to run.
+Download the archive for the machine and `SHA256SUMS` from the
+[v0.1.0 release](https://github.com/Vasant18/Whimsey/releases/tag/v0.1.0), then
+check and unpack it. Nothing is needed to run it. The same archives can be built
+from a clone of the tag with `make dist` (Go 1.27).
 
 ```
-make dist
-cd dist
-sha256sum -c SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
 tar -xzf whimsey-v0.1.0-linux-amd64.tar.gz
 cd whimsey-v0.1.0-linux-amd64
 sudo install -m 755 whimsey /usr/local/bin/whimsey
