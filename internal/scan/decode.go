@@ -53,8 +53,8 @@ func (w *work) walk(text []byte, encoding string, level int, visit func([]byte, 
 	if level == depth {
 		return nil
 	}
-	next := func(decoded []byte, as string) error {
-		if len(decoded) == 0 || bytes.Equal(decoded, text) {
+	next := func(from, decoded []byte, as string) error {
+		if len(decoded) == 0 || bytes.Equal(decoded, from) {
 			return nil
 		}
 		if isText(decoded) {
@@ -71,24 +71,26 @@ func (w *work) walk(text []byte, encoding string, level int, visit func([]byte, 
 		}
 		return nil
 	}
-	if bytes.IndexByte(text, '%') >= 0 {
-		if err := next(percent(text), "url"); err != nil {
+	// An unseen character inside an escape must not stop it being read.
+	clean, _ := seen(text)
+	if bytes.IndexByte(clean, '%') >= 0 {
+		if err := next(clean, percent(clean), "url"); err != nil {
 			return err
 		}
 	}
-	if bytes.IndexByte(text, '\\') >= 0 {
-		if err := next(unescape(text), "json"); err != nil {
+	if bytes.IndexByte(clean, '\\') >= 0 {
+		if err := next(clean, unescape(clean), "json"); err != nil {
 			return err
 		}
 	}
 	joined := compact(text)
 	for offset := range 4 {
-		if err := next(fromBase64(joined, offset), "base64"); err != nil {
+		if err := next(text, fromBase64(joined, offset), "base64"); err != nil {
 			return err
 		}
 	}
 	for offset := range 2 {
-		if err := next(fromHex(joined, offset), "hex"); err != nil {
+		if err := next(text, fromHex(joined, offset), "hex"); err != nil {
 			return err
 		}
 	}
@@ -105,11 +107,12 @@ func isText(b []byte) bool {
 	return utf8.Valid(b) && odd*10 < len(b)
 }
 
-// printable is every stretch of the bytes that could spell an encoding.
+// printable is every stretch of the bytes that could spell an encoding, once
+// what a search does not count is left out.
 func printable(b []byte) []byte {
 	var out []byte
-	in := func(c byte) bool { return c >= ' ' && c <= '~' || c == '\n' || c == '\r' || c == '\t' }
-	runs(b, 6, in, func(run []byte) { out = append(append(out, run...), '\n') })
+	in := func(c byte) bool { return c > ' ' && c <= '~' }
+	runs(compact(b), 6, in, func(run []byte) { out = append(append(out, run...), '\n') })
 	return out
 }
 

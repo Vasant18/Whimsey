@@ -338,3 +338,20 @@ func TestASecretThatCannotBeKnownIsAnError(t *testing.T) {
 		t.Errorf("four bytes: %v", err)
 	}
 }
+
+// A character nobody sees inside an encoding within an encoding, after words.
+func TestUnseenCharactersInsideANestedEncoding(t *testing.T) {
+	secret := secretOf("", "nested", 40)
+	s := setWith(secret)
+	std := base64.StdEncoding
+	inner := std.EncodeToString([]byte(secret))
+	for name, c := range map[string]string{"zero width space": "\u200b", "soft hyphen": "\u00ad", "no-break space": "\u00a0"} {
+		var broken strings.Builder
+		for i := 0; i < len(inner); i += 5 {
+			broken.WriteString(inner[i:min(i+5, len(inner))] + c)
+		}
+		if found(t, s, "result: "+std.EncodeToString([]byte(broken.String()))) == "" {
+			t.Errorf("%s: not found", name)
+		}
+	}
+}
