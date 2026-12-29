@@ -15,11 +15,12 @@ test:
 	$(GO) test -race -count=1 ./...
 
 # contracttest is a module of its own, with a real AgentShield control plane. A
-# workspace made for the run joins it to this tree.
+# workspace made for the run joins it to this tree. The cd takes the same path as
+# CURDIR, which differs from the shell's own behind a link such as /tmp.
 contract:
 	@set -e; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
 		GOWORK="$$dir/go.work" $(GO) work init "$(CURDIR)" "$(CURDIR)/contracttest"; \
-		cd contracttest; GOWORK="$$dir/go.work" $(GO) vet ./...; \
+		cd "$(CURDIR)/contracttest"; GOWORK="$$dir/go.work" $(GO) vet ./...; \
 		GOWORK="$$dir/go.work" $(GO) test -race -count=1 ./...
 
 # go test runs one fuzz target per invocation.
