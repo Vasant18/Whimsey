@@ -171,8 +171,9 @@ rendered effect to it: same tool, version and risk, and only declared keys.
 package shield
 
 type Client interface {
-	Authorize(ctx context.Context, server, tool string, tree []byte, token string) (Answer, error)
+	Authorize(ctx context.Context, agent token.Claims, tree []byte) (Decision, error)
 	Wait(ctx context.Context, approval string, d time.Duration) (Status, error)
+	Keys(ctx context.Context) ([]token.Key, error)
 }
 ```
 
@@ -180,9 +181,9 @@ type Client interface {
 its context, and `model.ParseCallTree` reads back exactly those bytes and no
 others, so a held call is built from what was hashed.
 
-`Answer` mirrors AgentShield's: `decision`, `step`, `rule`, `reason`, `agent`,
-`approval`, `expires_ms`. An answer with an unknown decision, an `ask` with no
-approval ID, or an `allow` naming another agent than the token's is a refusal.
+`Decision` is what to do: `Run`, `Hold` or `Refuse`, with the step, the rule
+and the approval. Its zero value refuses, and a refusal comes with a
+`*model.Error`. The table it applies is in [policy.md](policy.md).
 
 ## What runs where
 

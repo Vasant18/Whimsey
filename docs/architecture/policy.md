@@ -24,9 +24,15 @@ Whimsey takes it only as `Authorization: Bearer …`.
 - `now < exp`, and `iat` no more than 60 seconds ahead;
 - `aud` contains this plane's name.
 
+The signature is checked before a claim is read. A token is not single-use: an
+agent sends the same one with each call until it expires, so a copied token
+works as long as the original.
+
 Issuer keys come from `GET /v1/agent/keys` and are used only if their SHA-256
 fingerprint is pinned in `whimsey.toml`. A new key appears as a readiness
-warning until the operator pins it.
+warning until the operator pins it. A retired key is used for 16 minutes more,
+the life of the last token it can have signed, and a key that is no longer
+served is not used.
 
 The token is never stored, logged or sent anywhere except to AgentShield in the
 `token` field of an authorize request.
@@ -36,7 +42,8 @@ The token is never stored, logged or sent anywhere except to AgentShield in the
 A permission is `<connection>:<tool>`, for example `github:comment_issue`.
 AgentShield intersects the token's scopes with the agent's current roles. For
 listing tools Whimsey filters by the token's scopes only; the roles are applied
-when the call is decided.
+when the call is decided. A token with no scopes claim is not narrowed; one with
+an empty list permits no tool.
 
 A `user` connection also lists the agent names that may use it (`agents` in the
 connection file). Whimsey refuses every other agent with `not_found`, before
@@ -144,11 +151,16 @@ AgentShield answers `decision`, `step`, `rule`, `reason`, `agent`, `approval`,
 | `allow`, any other step, `ctx.floor` is `ask` | refuse, `floor_not_met` |
 | `ask` with an approval ID | hold the call, answer `pending_approval` |
 | `deny`, step `approval-unshowable` | refuse, `approval_unshowable` |
-| `deny`, step `denied` | refuse, `approval_denied` |
+| `deny`, step `approval-denied` | refuse, `approval_denied` |
 | `deny`, any other step | refuse, `denied`, with step and rule |
-| `agent` is not the token's `sub` | refuse, `control_plane_refused` |
+| `agent` is not the token's `sub`, except a `deny` that names none | refuse, `control_plane_refused` |
 | anything else: 4xx, unreadable, unknown decision, `ask` without an ID | refuse, `control_plane_refused` |
 | no connection, timeout, 5xx | refuse, `control_plane_unavailable` |
+
+A `deny` made before AgentShield knows the agent (`bad-token`, `no-policy`)
+names none. An answer is read only if it is one object with the fields above,
+`permission` and `failed_rules`, and no others. The request is made once, over
+HTTP/1.1, with no proxy and no redirect.
 
 ## Approvals bound to the exact effect
 

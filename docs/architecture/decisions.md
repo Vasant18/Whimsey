@@ -136,6 +136,30 @@ offers.
 **Why:** a broker's call moves real data. An unlogged send is worse than a
 failed one.
 
+## The client reads the call and says what to do
+
+**Chosen:** `shield.Authorize` takes the verified claims and the call tree. It
+reads the server, the tool and `require_approval` from the tree, and answers
+`Run`, `Hold` or `Refuse`, not AgentShield's fields.
+
+**Alternatives:** take the server, tool and token as separate arguments and
+return the answer for the broker to read, as the first architecture had it.
+
+**Why:** a server or tool passed beside the tree could differ from the hashed
+one, a caller could forget `require_approval`, and only `token.Verify` can make
+claims that carry a token. The table of answers is in one place.
+
+## A token is used again until it expires
+
+**Chosen:** Whimsey keeps no list of token IDs it has seen.
+
+**Alternatives:** refuse a `jti` the second time.
+
+**Why:** an agent signs a login and then makes many calls with one token, so
+single use would end that. A copied token works for at most 15 minutes, TLS
+keeps it from the wire, and AgentShield can revoke it. One approval still runs
+one call.
+
 ## The floor requires a spent approval
 
 **Chosen:** when a person must decide, Whimsey puts `ctx.floor = "ask"` in the
