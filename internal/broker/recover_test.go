@@ -69,6 +69,15 @@ func TestARefreshWithNoDoneNeedsReconnect(t *testing.T) {
 	if len(w.records(chain.KindCredRefreshStart)) != 1 || len(w.records(chain.KindCredRefreshDone)) != 0 {
 		t.Fatal("not journalled")
 	}
+	// At once it shows, and nothing more is asked of anyone.
+	sentNow, askedNow := w.sent(), w.plane.asked()
+	wantCode(t, peek(), model.CodeNeedsReconnect)
+	if w.sent() != sentNow || w.plane.asked() != askedNow {
+		t.Fatal("asked again about a connection that is lost")
+	}
+	if !strings.Contains(string(document(t, map[string]any{"c": w.b.Report().Connections})), `"needs_reconnect":true`) {
+		t.Fatal("status does not say so")
+	}
 	// A new process has no memory of it but the chain's.
 	w.restart()
 	before, asked := w.sent(), w.plane.asked()

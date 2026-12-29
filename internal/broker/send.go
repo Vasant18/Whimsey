@@ -107,6 +107,9 @@ func (b *Broker) send(ctx context.Context, j *job, d shield.Decision) (Outcome, 
 		e := b.asModel(failure)
 		e.CallID = j.id
 		failure, code = e, string(e.Code)
+		if e.Code == model.CodeNeedsReconnect {
+			b.lose(j.conn.Credential)
+		}
 	}
 	for _, leak := range result.Leaks {
 		_ = b.record(chain.KindLeakResponse, map[string]any{

@@ -99,6 +99,12 @@ func (b *Broker) isLost(credential string) bool {
 	return b.lost[credential]
 }
 
+func (b *Broker) lose(credential string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.lost[credential] = true
+}
+
 func (b *Broker) found(credential string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
