@@ -3,6 +3,9 @@ package scan
 import (
 	"bytes"
 	"regexp"
+	"unicode/utf8"
+
+	"github.com/Vasant18/whimsey/internal/safeout"
 )
 
 // Marker stands where a secret was.
@@ -44,27 +47,56 @@ func present(text []byte, any []string) bool {
 	return false
 }
 
+// seen is the text without controls and unseen characters, so that none of them
+// can break a token's shape, and where each of its bytes came from. Spaces stay:
+// they are what ends a token in prose.
+func seen(text []byte) (out []byte, from []int) {
+	out, from = make([]byte, 0, len(text)), make([]int, 0, len(text))
+	for i := 0; i < len(text); {
+		r, size := utf8.DecodeRune(text[i:])
+		if r == ' ' || !safeout.Invisible(r) || size == 1 && r == utf8.RuneError {
+			for k := range size {
+				out, from = append(out, text[i+k]), append(from, i+k)
+			}
+		}
+		i += size
+	}
+	return out, from
+}
+
 // Redact replaces text shaped like a known token and counts what it replaced.
+// Whatever was hidden inside a token goes with it.
 func Redact(text string) (string, int) {
 	out, n := []byte(text), 0
+	view, from := seen(out)
 	for _, s := range shapes {
-		if present(out, s.with) {
-			out = s.pattern.ReplaceAllFunc(out, func([]byte) []byte {
-				n++
-				return []byte(Marker)
-			})
+		if !present(view, s.with) {
+			continue
 		}
+		matches := s.pattern.FindAllIndex(view, -1)
+		if matches == nil {
+			continue
+		}
+		next, done := []byte(nil), 0
+		for _, m := range matches {
+			next = append(append(next, out[done:from[m[0]]]...), Marker...)
+			done = from[m[1]-1] + 1
+			n++
+		}
+		out = append(next, out[done:]...)
+		view, from = seen(out)
 	}
 	return string(out), n
 }
 
-// Hidden reports a token shape that shows only once the text is decoded, where
-// no part of the text can be replaced on its own.
+// Hidden reports a token shape in the text or in any decoding of it. After Redact
+// it finds what no part of the text can be replaced for on its own.
 func Hidden(text string) (bool, error) {
 	found := false
-	err := newWork(len(text)).walk([]byte(text), "plain", 0, func(view []byte, encoding string) {
+	err := newWork(len(text)).walk([]byte(text), "plain", 0, func(view []byte, _ string) {
+		view, _ = seen(view)
 		for _, s := range shapes {
-			if encoding != "plain" && !found && present(view, s.with) {
+			if !found && present(view, s.with) {
 				found = s.pattern.Match(view)
 			}
 		}

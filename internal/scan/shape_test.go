@@ -65,12 +65,30 @@ func TestOrdinaryTextIsLeftAlone(t *testing.T) {
 		"", "the ghp_ prefix, xoxb- tokens and ya29. are not tokens",
 		"ASIA and AKIA are places; sk_live_ is a prefix", "eyJ is how base64 JSON starts, e.g. eyJhbGci.",
 		"-----BEGIN CERTIFICATE-----\n" + filler("cert", 64), "-----BEGIN PUBLIC KEY-----\n" + filler("pub", 64),
-		"https://github.com/acme/support/pull/12", base64.StdEncoding.EncodeToString([]byte(strings.Repeat("plain ", 20))),
+		"- ghp_\n- xoxb-\n- sk_live_\nprefixes of GitHub,\nSlack and Stripe", "https://github.com/acme/support/pull/12", base64.StdEncoding.EncodeToString([]byte(strings.Repeat("plain ", 20))),
 	} {
 		got, n := Redact(text)
 		hidden, err := Hidden(text)
 		if n != 0 || got != text || hidden || err != nil {
 			t.Errorf("%q: %d %v %v", text, n, hidden, err)
+		}
+	}
+}
+
+// A character nobody sees must not take a token out of its shape.
+func TestAnUnseenCharacterDoesNotHideAShape(t *testing.T) {
+	for name, token := range shaped() {
+		for breaker, c := range map[string]string{"zero width space": "\u200b", "NUL": "\x00", "CRLF": "\r\n"} {
+			for _, at := range []int{2, len(token) / 2, len(token) - 3} {
+				broken := token[:at] + c + token[at:]
+				got, n := Redact("before " + broken + " after")
+				if n != 1 || !strings.HasPrefix(got, "before [secret]") || strings.Contains(got, token[len(token)-3:]+" after") {
+					t.Errorf("%s with %s at %d: %d, %q", name, breaker, at, n, got)
+				}
+				if hidden, err := Hidden(broken); err != nil || !hidden {
+					t.Errorf("%s with %s at %d: not seen: %v %v", name, breaker, at, hidden, err)
+				}
+			}
 		}
 	}
 }
