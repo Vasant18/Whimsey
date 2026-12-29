@@ -96,33 +96,64 @@ hand.
 
 **Set up in advance.** A person makes a KRYPT recipient key on a machine that is
 not the broker (`krypt keygen recipient -out break-glass.key`), keeps the
-private file offline, and puts the public key's fingerprint in `whimsey.toml`
-(`[export] recipient_file = "…public key file"`, `fingerprint = "…"`). Only
-MLKEM768-X25519 (X-Wing) keys are accepted.
+private file offline, copies the `.pub` file to the broker and puts the key ID
+that `keygen` printed in `whimsey.toml`
+(`[export] recipient_file = "break-glass.key.pub"`, `fingerprint = "…"`). Only
+MLKEM768-X25519 (X-Wing) keys are accepted. The server reads the file when it
+starts and refuses one whose key has another ID. The public checkpoint key that
+`init` printed is kept too: an import needs it.
 
 **Exporting** is a tool call like any other, so AgentShield decides it:
 
 1. The operator runs `whimsey vault export --agent-token-file F -out vault.wxp`,
-   with a token of an agent registered for operations.
+   with a token of an agent registered for operations. It asks and exits 6.
 2. Whimsey asks authorize for connection `whimsey`, tool `vault_export`, with
-   the recipient fingerprint and the list of entry names in the effect. Its
-   floor is always `ask`.
-3. The approvers compare the fingerprint with the one they wrote down at set-up,
-   so a changed configuration file is noticed, and answer with `veilctl`. Set
+   the recipient's key ID, the vault ID and the name, entry ID, kind and version
+   of every credential. Its floor is always `ask`.
+3. The approvers compare the key ID with the one they wrote down at set-up, so a
+   changed configuration is noticed, and answer with `veilctl`. Set
    `approvers = 2` or more: AgentShield then does not let the agent's owner be one
    of them.
-4. With a spent approval, Whimsey writes the file and records `vault.export`
-   with the fingerprint and the file's hash. The checkpoint signing key is not
-   exported.
+4. The operator runs the command again with `--resume ID`. Whimsey builds the
+   call anew and offers the approval only if it is byte for byte the one that
+   was held: a changed recipient, or a credential added, removed or rotated,
+   cancels it. With the approval spent, the same list is checked again where the
+   secrets are read.
+5. Whimsey records `vault.export` with the recipient, the file's hash and the
+   decision, and only then gives the file out. The command writes it, mode 0600,
+   and never over an existing file. One approval gives one file.
+
+An agent cannot reach an export: the agent API and `/mcp` neither list nor run
+it, and resuming the held call there finds nothing. The request is made on the
+operator's socket only.
 
 **The file** holds a plain header, a 32-byte data key wrapped to the recipient
-with `kem.Wrap` (info `"whimsey export v1" ‖ SHA-256(header)`), and the entries
-with their plaintext sealed in KRYPT's segmented stream under that data key,
-bound to the header hash. A changed header or a cut stream does not open.
+with `kem.Wrap` (info `"whimsey export v1" ‖ SHA-256(header)`), the entries with
+their plaintext sealed in KRYPT's segmented stream under that data key, bound to
+the header hash, and an Ed25519 signature of all of that by the vault's
+checkpoint key. Anyone who has the recipient's public key can seal a file to it,
+so the signature is what says which vault made one. The signature is classical:
+it does not stand against an attacker who can break Ed25519, as the chain does
+not. After `log rotate-key`, an earlier export still needs the key that was
+printed when it was made.
 
-**Importing** happens on a new host: `whimsey vault import vault.wxp -key
-break-glass.key` asks for the KRYPT passphrase and seals each entry under the new
-vault's KEK. It never prints a secret.
+It holds the version of each credential that is in use. A version that a
+rotation replaced and that was not yet confirmed is not in it. The checkpoint
+signing key and the held-call key are not exported.
+
+**Importing** happens on a new host, with no server running:
+
+```
+whimsey init --key passphrase
+whimsey vault import vault.wxp -key break-glass.key --from checkpoint.pub
+```
+
+`--from` names a file with the public checkpoint key of the vault that made the
+export, so that a changed file, a forged one and another tenant's are refused. It
+asks for the KRYPT passphrase, then for what unseals the new vault. It takes a
+vault with no credential only, writes all of them or none, seals each under the
+new key encryption key and records `cred.add` for each. It never prints a
+secret. Connection files are not part of an export.
 
 ## Rotation
 

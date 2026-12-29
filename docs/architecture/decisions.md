@@ -27,7 +27,7 @@ no code path can read another customer's vault.
 | Module | Used by | Never used by |
 |---|---|---|
 | `github.com/pelletier/go-toml/v2` | loading operator-written files | anything that reads an agent or a provider |
-| `github.com/Vasant18/krypt` v0.1.1 (`kem`, `stream`, `keyfile`) | `vault export` and `vault import` | the request path |
+| `github.com/Vasant18/krypt` v0.1.1 (`kem`, `stream`, `keyfile`, `suite`) | `vault export` and `vault import` | the request path |
 
 `krypt` itself has no dependencies.
 
@@ -657,7 +657,7 @@ other statuses hold only Whimsey's own words.
 ## An export promise waits for the export
 
 **Chosen:** `archtest` asks for the test of an `export` promise once `go.mod`
-requires KRYPT, which the export file cannot be written without.
+requires KRYPT, which the export file cannot be written without. It does now.
 
 ## One package may use unsafe
 
@@ -798,6 +798,34 @@ are old routing forms.
 
 **Why:** an attendee sees the event either way, and a guest who may invite would
 widen the list after the approval.
+
+## An export is signed by the vault it came from
+
+**Chosen:** the file ends with an Ed25519 signature by the checkpoint key, and
+`vault import` takes the public half from the operator.
+
+**Alternatives:** trust whatever opens with the recovery key; compare the vault
+ID; compare a hash from the chain.
+
+**Why:** the recipient's public key is on the broker host, so anyone who reads it
+can seal credentials of their own to it, and one company that manages several
+tenants may well use one recovery key for all. The vault ID is in the file, so
+it proves nothing, and the chain is lost with the host. The checkpoint public key
+is already kept outside the host.
+
+## An export is not the agents' call
+
+**Chosen:** an export is held and approved like a call, but it is asked for and
+resumed on the admin socket only. The agent API answers `not_found`.
+
+**Why:** the token says who asks, so that AgentShield can decide. The socket says
+that the person at the broker host asks: a stolen or misled agent that may export
+in policy still has no way to get the file.
+
+## One package of tests makes recipient keys
+
+**Chosen:** `internal/testkit/recovery` may import `krypt`, as only tests import
+it. The other tests cannot, as the program cannot.
 
 ## What changed from DESIGN.md
 

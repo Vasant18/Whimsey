@@ -149,7 +149,8 @@ follows a clean shutdown, where the server leaves nothing behind it.
 | `refused.summary` | agent, code, count, since_ms |
 | `cred.add`, `cred.rotate`, `cred.confirm`, `cred.revoke` | name, id, kind, version, origins, provider_answer |
 | `cred.refresh.start`, `cred.refresh.done` | name, id, from_version, to_version |
-| `vault.init`, `vault.unseal`, `vault.seal`, `vault.rekey`, `vault.export` | source, recipient_fingerprint, file_sha256, entries |
+| `vault.init`, `vault.unseal`, `vault.seal`, `vault.rekey` | source, and for a rekey entries |
+| `vault.export` | call_id, agent, jti, connection, tool, effect_sha256, step, rule, approval, source, recipient_fingerprint, file_sha256, entries |
 | `connector.enable`, `connector.disable` | connection, connector, connection_version |
 | `taint.clear` | agent, by |
 | `leak.response`, `leak.effect` | call_id, connection, entry name, encoding |
@@ -226,8 +227,13 @@ Numbers have no sign or leading zero.
 uint32 big-endian length, header JSON
 uint16 big-endian length, the data key wrapped with kem.Wrap
 KRYPT segmented stream of the payload, bound to SHA-256(header)
+64 bytes: Ed25519 by the source vault's checkpoint key
 ```
 
 The header is in [formats/export.schema.json](formats/export.schema.json), with
-the payload's shape under `$defs/payload`. The checkpoint signing key is not
-exported.
+the payload's shape under `$defs/payload`. The signature is over
+`"whimsey export signature v1\0" ‖ SHA-256(every byte before it)`, and is
+checked before anything in the file is read. The checkpoint signing key is not
+exported. A file is at most 70 MiB. The payload is read as strictly as it is
+written: every key present, lists never `null`, no name twice, and each entry
+held to what a credential added by hand is held to.

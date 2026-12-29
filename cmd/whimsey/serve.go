@@ -60,6 +60,10 @@ func (c *cli) serve(args []string) error {
 	if err != nil {
 		return refused(err)
 	}
+	recipient, err := cfg.Recipient()
+	if err != nil {
+		return refused(err)
+	}
 	var logging sync.Mutex
 	logLine := func(line string) {
 		logging.Lock()
@@ -68,7 +72,7 @@ func (c *cli) serve(args []string) error {
 	}
 	b, err := broker.New(broker.Options{
 		DataDir: cfg.DataDir, Clock: clock.System{}, Shield: control, Registry: connectors,
-		Limits: cfg.Limits, TaintWindow: cfg.TaintWindow, Log: logLine,
+		Limits: cfg.Limits, TaintWindow: cfg.TaintWindow, Recipient: recipient, Log: logLine,
 	})
 	if err != nil {
 		return fail(exitFailed, "serve", err)
@@ -96,6 +100,7 @@ func (c *cli) serve(args []string) error {
 	}
 	operator := admin.NewHandler(admin.Options{
 		Broker: b, KeyFile: cfg.KeyFile, ControlPlane: keys.State, Unpinned: keys.Unpinned, Log: logLine,
+		Verify: verifier.Verify,
 		Reload: func() error {
 			links, err := cfg.Connections(connectors)
 			if err != nil {
@@ -124,6 +129,9 @@ func (c *cli) serve(args []string) error {
 		scheme = "https"
 	}
 	logLine(fmt.Sprintf("serving %s://%s; the operator's socket is in %s", scheme, listener.Addr(), cfg.DataDir))
+	if recipient != nil {
+		logLine("an export is sealed to the key " + recipient.Fingerprint())
+	}
 	if b.Report().Sealed {
 		logLine("the vault is sealed: run whimsey unseal")
 	}

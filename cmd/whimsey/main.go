@@ -35,6 +35,7 @@ const (
 	exitVerify      = 3
 	exitUnavailable = 4
 	exitRefused     = 5
+	exitHeld        = 6
 )
 
 var (
@@ -82,6 +83,8 @@ const usage = `usage: whimsey [--config FILE] <command>
   log verify [--key FILE] [--decisions FILE] [--accept-unproven FROM-TO:HASH]...
   log show [--since T] [--call ID]               log export      log rotate-key
   vault rekey --key passphrase|shamir|keyfile [--shares N --threshold K] [--key-file F]
+  vault export --agent-token-file F -out FILE [--resume ID]
+  vault import FILE -key KEYFILE --from CHECKPOINTKEY
   --version
 `
 
@@ -224,10 +227,10 @@ func (c *cli) dispatch(args []string) error {
 		"connector tools": c.connectorTools, "reload": c.reload, "policy print": c.policyPrint,
 		"policy check": c.policyCheck, "calls": c.calls, "taint list": c.taintList, "taint clear": c.taintClear,
 		"log verify": c.logVerify, "log show": c.logShow, "log export": c.logExport, "log rotate-key": c.logRotateKey,
-		"vault rekey": c.vaultRekey,
+		"vault rekey": c.vaultRekey, "vault export": c.vaultExport, "vault import": c.vaultImport,
 	}
 	switch name {
-	case "vault export", "vault import", "selftest":
+	case "selftest":
 		return fail(exitUsage, name, errors.New("this command is not built yet"))
 	case "--version", "version":
 		c.printf("%s\n", versionLine())

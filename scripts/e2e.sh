@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # End to end with the built programs, over TLS: a real AgentShield control plane
 # and veilctl, the fake GitHub, Slack, Google and billing API, and Whimsey. A
-# read, a held write, an approval, a resume, the refusals, a sign-in, and log
-# verify. Needs curl, jq, openssl and lsof.
+# read, a held write, an approval, a resume, the refusals, a sign-in, log
+# verify, and a vault export with a KRYPT key into a new vault. Needs curl, jq,
+# openssl and lsof.
 set -euo pipefail
 umask 077
 
@@ -42,7 +43,7 @@ is() { [ "$2" = "$3" ] || die "$1: got '$2', want '$3'"; }
 step "building"
 bin=$work/bin
 mkdir "$bin"
-(cd "$root" && go build -o "$bin/" ./cmd/whimsey ./cmd/fakesaas)
+(cd "$root" && go build -o "$bin/" ./cmd/whimsey ./cmd/fakesaas github.com/Vasant18/krypt/cmd/krypt)
 # veilcp and veilctl of the version the contract tests are pinned to.
 (cd "$root/contracttest" && GOWORK=off go build -o "$bin/" \
 	github.com/Vasant18/veil/controlplane/cmd/veilcp github.com/Vasant18/veil/controlplane/cmd/veilctl)
@@ -117,6 +118,8 @@ for agent in support-agent other-agent; do
 	veilctl agent keygen -out "$agent.key" >/dev/null
 	veilctl agent add "$agent" -owner alice -role repo-agent -key "$agent.key.pub" >/dev/null
 done
+veilctl agent keygen -out ops-agent.key >/dev/null
+veilctl agent add ops-agent -owner alice -role operations -key ops-agent.key.pub >/dev/null
 {
 	"$bin/whimsey" policy print
 	printf '\n[[role]]\nname = "repo-agent"\n'
@@ -127,6 +130,11 @@ veilctl authz push policy.toml -activate >/dev/null
 
 pin=sha256:$(curl -sS --cacert ca.pem "https://127.0.0.1:$shield_port/v1/agent/keys" |
 	jq -r '.[0].public' | openssl base64 -d -A | openssl dgst -sha256 -r | cut -d' ' -f1)
+
+# The recovery key of a vault export, as a person makes it on another machine.
+recovery="e2e recovery $(openssl rand -hex 12)"
+KRYPT_PASSPHRASE=$recovery "$bin/krypt" keygen recipient -out glass.key >keygen.out
+recipient=$(awk '{print $3}' keygen.out)
 
 printf '%s\n' "$plane_token" >plane-token
 cat >whimsey.toml <<EOF
@@ -144,6 +152,10 @@ url = "https://127.0.0.1:$shield_port"
 plane_token_file = "plane-token"
 issuer_keys = ["$pin"]
 ca_file = "ca.pem"
+
+[export]
+recipient_file = "glass.key.pub"
+fingerprint = "$recipient"
 EOF
 mkdir connections
 cat >connections/github.toml <<EOF
@@ -564,17 +576,70 @@ unseal
 api "$support" POST "/v1/calls/$call/resume"
 is "a resume after a restart" "$code $(field .error.code)" "409 already_run"
 is "no comment after the restart" "$(comments docs)" 2
+
+step "exporting the vault: held, approved, written once"
+token ops-agent >ops.token
+export_vault() { # [--resume ID]: the exit code in $status
+	status=0
+	whimsey vault export --agent-token-file ops.token -out vault.wxp "$@" >export.out 2>export.log || status=$?
+}
+export_vault
+is "an export waits for a person" "$status" 6
+[ ! -e vault.wxp ] || die "a file before approval"
+exporting=$(sed -n 's/.*--resume \(call_[0-9a-f]*\)$/\1/p' export.out)
+asked=$(sed -n 's/.*approve \([0-9a-f]*\), until.*/\1/p' export.out)
+pending=$(approver approvals)
+joined=${pending//$'\n  > '/}
+[[ $joined == *"\"recipient\": \"$recipient\""* && $joined == *'"name": "github-app"'* ]] ||
+	die "the approver is not shown the recipient and the credentials: $pending"
+api "$(<ops.token)" POST "/v1/calls/$exporting/resume"
+is "the agent API cannot take an export" "$code $(field .error.code)" "404 not_found"
+export_vault --resume "$exporting"
+is "a resume before approval" "$status" 6
+approver approve "$asked" >/dev/null
+export_vault --resume "$exporting"
+is "the export" "$status" 0
+[ -s vault.wxp ] || die "no file"
+cp vault.wxp kept.wxp
+export_vault --resume "$exporting"
+is "never over an existing file" "$status" 2
+cmp -s vault.wxp kept.wxp || die "the file was written over"
+rm vault.wxp
+export_vault --resume "$exporting"
+is "one approval, one file" "$status" 1
+[ ! -e vault.wxp ] || die "a second file"
+curl -sS --cacert ca.pem -H "Authorization: Bearer $admin_token" \
+	"https://127.0.0.1:$shield_port/v1/decisions?from=$from&limit=100" >>decisions.json
 stop
+whimsey log verify --key pin.key --decisions decisions.json >verify.out || die "log verify after the export"
+[[ $(<verify.out) == *"16 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
+
+step "importing into a new vault"
+sed -e 's/^data_dir = .*/data_dir = "restored"/' whimsey.toml >restored.toml
+printf '\n[key]\nfile = "restored.kek"\n' >>restored.toml
+restored() { "$bin/whimsey" --config "$work/restored.toml" "$@"; }
+restored init --key keyfile >restored.out
+import() { printf '%s\n' "$recovery" | restored vault import kept.wxp -key glass.key --from pin.key; }
+import >import.out || die "import"
+listed=$(restored cred list)
+for name in github-app slack-bot google-support; do
+	[[ $listed == *"$name"* ]] || die "$name was not imported"
+done
+status=0
+import >/dev/null 2>&1 || status=$?
+is "a second import" "$status" 1
 
 step "no secret in a log, an answer, a record or the data directory"
+written=(serve.log answers.txt decisions.json verify.out signin.out signin.log data
+	export.out export.log kept.wxp import.out restored.out restored)
 for secret in "$(sed -n 2p app.pem)" "$(cat slack.token)" "$(jq -r .installed.client_secret client.json)" \
-	"$(cat billing.key)" "$passphrase" "$plane_token" "$support" ghs_; do
-	if grep -rqF -- "$secret" serve.log answers.txt decisions.json verify.out signin.out signin.log data; then
+	"$(cat billing.key)" "$passphrase" "$recovery" "$plane_token" "$support" "$(<ops.token)" ghs_; do
+	if grep -rqF -- "$secret" "${written[@]}"; then
 		die "a secret was found: ${secret:0:12}..."
 	fi
 done
 # The shapes of the fake Google's access and refresh tokens.
-if grep -rqE -- '(ya29\.|1//)[0-9a-f]{48}' serve.log answers.txt decisions.json verify.out signin.out signin.log data; then
+if grep -rqE -- '(ya29\.|1//)[0-9a-f]{48}' "${written[@]}"; then
 	die "a Google token was found"
 fi
 

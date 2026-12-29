@@ -22,8 +22,9 @@ Early. GitHub, Slack, Gmail, Google Calendar and any REST API described by an
 OpenAPI document work end to end: the broker, its HTTP API, its MCP endpoint and
 the `whimsey` command are built and tested against a real AgentShield control
 plane and fakes of the providers. Nothing has been run against a real service.
-Break-glass export, the attack suite and release packaging are not built yet. A
-starting AgentShield policy is in
+A break-glass export of the vault, and its import into a new one, are built. The
+attack suite and release packaging are not built yet. A starting AgentShield
+policy is in
 [policy/whimsey.toml](policy/whimsey.toml).
 
 | Part | Status |
@@ -31,7 +32,7 @@ starting AgentShield policy is in
 | Research | done |
 | Design | done |
 | Architecture | done |
-| Build | started: the sealed vault, the signed record chain, token minting, token verification and the AgentShield client, filtering of provider answers, the GitHub, Slack, Gmail, Calendar and OpenAPI connectors, the command-line Google sign-in, the call pipeline with held calls, taint and limits, the agent API, the MCP endpoint, the operator socket and the command |
+| Build | started: the sealed vault, the signed record chain, token minting, token verification and the AgentShield client, filtering of provider answers, the GitHub, Slack, Gmail, Calendar and OpenAPI connectors, the command-line Google sign-in, the call pipeline with held calls, taint and limits, the agent API, the MCP endpoint, the operator socket and the command, the break-glass export and import |
 
 ## Try it
 
@@ -75,6 +76,27 @@ whimsey cred add google-support --kind oauth-refresh \
 
 The bounds that keep an agent to its recipients and labels, and what they do not
 cover, are in [connectors](docs/architecture/connectors.md#google-gmail-gcalendar).
+
+## Break glass
+
+For the day the broker host is lost, the whole vault can be exported, sealed to a
+[KRYPT](https://github.com/Vasant18/KRYPT) recovery key that is kept offline, and
+imported into a new vault.
+
+```
+krypt keygen recipient -out break-glass.key        # on another machine
+# whimsey.toml: [export] recipient_file = "break-glass.key.pub", fingerprint = "…"
+whimsey vault export --agent-token-file ops.token -out vault.wxp    # held: exit 6
+veilctl approve APPROVAL_ID
+whimsey vault export --agent-token-file ops.token -out vault.wxp --resume CALL_ID
+# on the new host, after whimsey init
+whimsey vault import vault.wxp -key break-glass.key --from checkpoint.pub
+```
+
+A person approves each export, seeing who it is sealed to and which credentials
+it holds. Import needs the public checkpoint key that `init` printed, so that only
+a file that the old vault signed is taken, and writes into an empty vault only.
+See [vault and keys](docs/architecture/vault.md#break-glass-export).
 
 ## Read more
 

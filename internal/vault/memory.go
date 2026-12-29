@@ -9,8 +9,9 @@ import (
 
 // Tests replace these.
 var (
-	mlock = syscall.Mlock
-	unmap = syscall.Munmap
+	mlock     = syscall.Mlock
+	unmap     = syscall.Munmap
+	setrlimit = syscall.Setrlimit
 )
 
 // lockedKey holds the key encryption key outside the Go heap, in a page that is
@@ -41,7 +42,7 @@ func (k *lockedKey) destroy() {
 
 // noCoreDumps keeps the keys out of a crash dump.
 func noCoreDumps() error {
-	if err := syscall.Setrlimit(syscall.RLIMIT_CORE, &syscall.Rlimit{}); err != nil {
+	if err := setrlimit(syscall.RLIMIT_CORE, &syscall.Rlimit{}); err != nil {
 		return fmt.Errorf("vault: core dumps cannot be turned off: %w", err)
 	}
 	return nil

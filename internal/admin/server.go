@@ -23,7 +23,9 @@ import (
 	"github.com/Vasant18/whimsey/internal/mint"
 	"github.com/Vasant18/whimsey/internal/model"
 	"github.com/Vasant18/whimsey/internal/safeout"
+	"github.com/Vasant18/whimsey/internal/strictjson"
 	"github.com/Vasant18/whimsey/internal/sys"
+	"github.com/Vasant18/whimsey/internal/token"
 	"github.com/Vasant18/whimsey/internal/vault"
 )
 
@@ -113,6 +115,8 @@ type Options struct {
 	KeyFile string
 	// Reload reads the connection files again.
 	Reload func() error
+	// Verify checks the token of the agent an export is asked as.
+	Verify func(string) (token.Claims, error)
 	// ControlPlane and Unpinned report on AgentShield.
 	ControlPlane func() model.Code
 	Unpinned     func() []string
@@ -170,6 +174,7 @@ func NewHandler(o Options) http.Handler {
 		"GET /admin/taint":                       s.taint,
 		"DELETE /admin/taint/{agent}":            s.clear,
 		"POST /admin/log/rotate-key":             s.rotateLogKey,
+		"POST /admin/vault/export":               s.export,
 	} {
 		mux.HandleFunc(pattern, s.serve(h))
 	}
@@ -419,4 +424,43 @@ func (s *server) rekey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = out.Encode(rekeyLine{Done: true})
+}
+
+// Export is the answer to one vault export: it waits for a person, or it is the
+// sealed file.
+type Export struct {
+	CallID    string `json:"call_id"`
+	Pending   bool   `json:"pending,omitempty"`
+	Approval  string `json:"approval,omitempty"`
+	ExpiresMs int64  `json:"expires_ms,omitempty"`
+	File      []byte `json:"file,omitempty"`
+	SHA256    string `json:"sha256,omitempty"`
+	Recipient string `json:"recipient,omitempty"`
+	Signer    string `json:"signer,omitempty"`
+	Entries   int    `json:"entries,omitempty"`
+}
+
+type exportAsk struct {
+	Token  string `json:"token"`
+	Resume string `json:"resume,omitempty"`
+}
+
+func (s *server) export(r *http.Request, body []byte) (any, error) {
+	var ask exportAsk
+	if err := strictjson.Unmarshal(body, maxSecret, &ask); err != nil {
+		return nil, &model.Error{Code: model.CodeBadRequest, Message: "the request for an export cannot be read"}
+	}
+	refused := &model.Error{Code: model.CodeUnauthenticated, Message: "an export needs a valid agent token"}
+	if s.o.Verify == nil {
+		return nil, refused
+	}
+	claims, err := s.o.Verify(ask.Token)
+	if err != nil {
+		return nil, refused
+	}
+	out, err := s.o.Broker.Export(r.Context(), claims, ask.Resume)
+	if err != nil {
+		return nil, err
+	}
+	return Export{out.CallID, out.Pending, out.Approval, out.ExpiresMs, out.File, out.SHA256, out.Recipient, out.Signer, out.Entries}, nil
 }

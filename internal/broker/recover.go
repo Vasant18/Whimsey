@@ -26,7 +26,7 @@ func (b *Broker) recover() error {
 		switch r.Kind {
 		case chain.KindCallIntent, chain.KindCallResult, chain.KindCallResolved, chain.KindCredAdd,
 			chain.KindCredRotate, chain.KindCredConfirm, chain.KindCredRevoke,
-			chain.KindCredRefreshStart, chain.KindCredRefreshDone:
+			chain.KindCredRefreshStart, chain.KindCredRefreshDone, chain.KindVaultExport:
 		default:
 			return nil
 		}
@@ -55,6 +55,10 @@ func (b *Broker) recover() error {
 			if outcome != held.OutcomeUnknown {
 				delete(writes, id)
 			}
+		case chain.KindVaultExport:
+			if heldIDs[id] {
+				b.ran[id], ended[id] = true, held.Done
+			}
 		case chain.KindCallResolved:
 			delete(writes, id)
 		case chain.KindCredRefreshStart:
@@ -76,6 +80,10 @@ func (b *Broker) recover() error {
 		}
 		// The result may be on the chain though the state was not written.
 		state, known := ended[c.ID]
+		// A file is given only after its record, so without one none was.
+		if !known && c.Connection == model.ReservedConnection {
+			state, known = held.Failed, true
+		}
 		if !known {
 			state = held.OutcomeUnknown
 			b.unresolved[c.ID] = Unresolved{ID: c.ID, Agent: c.Agent, Connection: c.Connection, Tool: c.Tool}

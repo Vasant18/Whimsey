@@ -11,6 +11,9 @@ import (
 // ReservedConnection is the connection name of Whimsey's own tools.
 const ReservedConnection = "whimsey"
 
+// ExportTool is the one tool of the reserved connection.
+const ExportTool = "vault_export"
+
 const (
 	callPrefix  = "call_"
 	errorPrefix = "err_"

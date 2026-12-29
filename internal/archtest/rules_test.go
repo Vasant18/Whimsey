@@ -78,6 +78,10 @@ var dependencies = map[string]string{
 	"github.com/Vasant18/krypt":       "internal/vault",
 }
 
+// The one test-only package that may import a dependency: it makes the
+// recipient keys that an export is sealed to.
+const keyMaker, keyMakerModule = "internal/testkit/recovery", "github.com/Vasant18/krypt"
+
 // helpers are not the broker: the fakes and the attack suite. Only another
 // helper imports one, outside tests.
 var helpers = []string{"cmd/fakesaas", "cmd/whimsey-attack", "internal/fakeapi", "internal/fakegithub", "internal/fakeslack", "internal/fakegoogle"}
@@ -324,7 +328,8 @@ func (c *checker) imports(rel string, p listed) {
 
 func allowedDependency(rel, imp string) bool {
 	for module, only := range dependencies {
-		if rel == only && (imp == module || strings.HasPrefix(imp, module+"/")) {
+		may := rel == only || rel == keyMaker && module == keyMakerModule
+		if may && (imp == module || strings.HasPrefix(imp, module+"/")) {
 			return true
 		}
 	}

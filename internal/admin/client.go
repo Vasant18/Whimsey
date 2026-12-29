@@ -17,9 +17,14 @@ import (
 
 	"github.com/Vasant18/whimsey/internal/chain"
 	"github.com/Vasant18/whimsey/internal/model"
+	"github.com/Vasant18/whimsey/internal/vault"
 )
 
-const maxAnswer = 4 << 20
+const (
+	maxAnswer = 4 << 20
+	// An export file in base64, with what stands beside it.
+	maxExportAnswer = vault.MaxExport/3*4 + 4<<10
+)
 
 func formatKey(k ed25519.PublicKey) string { return chain.FormatPublicKey(k) }
 
@@ -91,14 +96,30 @@ func (c *Client) Post(path string, query url.Values, body []byte, out any) error
 // Delete removes what is at path.
 func (c *Client) Delete(path string) error { return c.Do(http.MethodDelete, path, nil, nil, nil) }
 
+// Export asks for a vault export as the agent with this token, or with resume
+// takes up one that was approved.
+func (c *Client) Export(token, resume string) (Export, error) {
+	body, err := json.Marshal(exportAsk{token, resume})
+	if err != nil {
+		return Export{}, err
+	}
+	var out Export
+	err = c.do(http.MethodPost, "/admin/vault/export", nil, body, &out, maxExportAnswer)
+	return out, err
+}
+
 // Do makes one request and reads the answer into out, if it is not nil.
 func (c *Client) Do(method, path string, query url.Values, body []byte, out any) error {
+	return c.do(method, path, query, body, out, maxAnswer)
+}
+
+func (c *Client) do(method, path string, query url.Values, body []byte, out any, most int64) error {
 	response, err := c.send(method, path, query, body)
 	if err != nil {
 		return err
 	}
 	defer response.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(response.Body, maxAnswer))
+	data, err := io.ReadAll(io.LimitReader(response.Body, most))
 	if err != nil {
 		return errors.New("admin: the server's answer was cut short")
 	}

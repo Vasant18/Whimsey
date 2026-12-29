@@ -6,6 +6,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/Vasant18/whimsey/internal/broker"
+	"github.com/Vasant18/whimsey/internal/chain"
+	"github.com/Vasant18/whimsey/internal/testkit/recovery"
+	"github.com/Vasant18/whimsey/internal/vault"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -28,7 +32,7 @@ type env struct {
 	reload error
 }
 
-func setup(t *testing.T) *env {
+func setup(t *testing.T, change ...func(*broker.Options)) *env {
 	t.Helper()
 	// A socket's path is short, which a test's own directory is not.
 	dir, err := os.MkdirTemp("/tmp", "wadm")
@@ -36,13 +40,14 @@ func setup(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	e := &env{t: t, w: testkit.New(t), dir: dir}
+	e := &env{t: t, w: testkit.New(t, change...), dir: dir}
 	l, err := Listen(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	server := &http.Server{Handler: NewHandler(Options{Broker: e.w.Broker, KeyFile: e.w.KeyFile,
-		Reload: func() error { return e.reload }, ControlPlane: func() model.Code { return "" }})}
+		Reload: func() error { return e.reload }, ControlPlane: func() model.Code { return "" },
+		Verify: e.w.Verifier.Verify})}
 	go server.Serve(l)
 	t.Cleanup(func() { server.Close() })
 	e.c = NewClient(dir)
@@ -266,5 +271,44 @@ func TestAnOutcomeIsSaidInFull(t *testing.T) {
 		if code(err) != model.CodeBadRequest {
 			t.Errorf("%q: %v", outcome, err)
 		}
+	}
+}
+
+func TestAnExportOverTheSocket(t *testing.T) {
+	key := recovery.New(t)
+	to, err := vault.ParseRecipient(key.Public, key.Fingerprint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := setup(t, func(o *broker.Options) { o.Recipient = to })
+	token := e.w.Issuer.Token(t, "ops-agent")
+	for _, bad := range []string{"", "v1.x.y", testkit.NewIssuer(t).Token(t, "ops-agent")} {
+		if _, err := e.c.Export(bad, ""); code(err) != model.CodeUnauthenticated {
+			t.Fatal(err)
+		}
+	}
+	held, err := e.c.Export(token, "")
+	if err != nil || !held.Pending || held.File != nil || held.CallID == "" {
+		t.Fatal(held, err)
+	}
+	e.w.Plane.Approve(held.Approval)
+	got, err := e.c.Export(token, held.CallID)
+	if err != nil || got.Pending || len(got.File) == 0 || got.Entries != 1 || got.Recipient != key.Fingerprint {
+		t.Fatal(got.CallID, got.Pending, err)
+	}
+	from, err := chain.ParsePublicKey(got.Signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := vault.OpenExport(got.File, from, key.Private, vault.Hide(key.Passphrase)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.c.Export(token, held.CallID); code(err) != model.CodeAlreadyRun {
+		t.Fatal(err)
+	}
+	// Nothing else in the request is taken, and a server with no way to check a
+	// token exports nothing.
+	if err := e.do("POST", "/admin/vault/export", nil, `{"token":"`+token+`","approve":true}`, nil); code(err) != model.CodeBadRequest {
+		t.Fatal(err)
 	}
 }

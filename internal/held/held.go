@@ -148,10 +148,18 @@ func (s *Store) read(id string) (file, error) {
 	}
 	states := []State{Pending, Executing, Done, Failed, OutcomeUnknown, Cancelled}
 	if f.Schema != schemaName || f.ID != id || !slices.Contains(states, f.State) || f.Approval == "" ||
-		!model.ValidAgentName(f.Agent) || !model.ValidConnectionName(f.Connection) || !model.ValidToolName(f.Tool) {
+		!model.ValidAgentName(f.Agent) || !heldFor(f.Connection, f.Tool) {
 		return file{}, ErrDamaged
 	}
 	return f, nil
+}
+
+// heldFor allows the reserved connection for the vault export alone.
+func heldFor(connection, tool string) bool {
+	if connection == model.ReservedConnection {
+		return tool == model.ExportTool
+	}
+	return model.ValidConnectionName(connection) && model.ValidToolName(tool)
 }
 
 func (s *Store) write(f file) error {
