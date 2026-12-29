@@ -666,7 +666,7 @@ An honest list, in the README too:
 - **Refresh-token revocation and rotation edge cases** across providers.
 - **Rate limits and abuse detection** on real services.
 
-`whimsey selftest --live` runs a read-only and a write-then-undo check against
+`whimsey selftest --live` runs a connection's read tools against
 the operator's own test accounts, and the contract fixtures are recorded from
 live runs with the date in the file name. Until a connector has passed a live
 run it is labelled `early` in the connector table.
@@ -788,7 +788,7 @@ Per `PRODUCT-STANDARD`:
 | Slack connector | planned |
 | Google connector: sign-in flow, refresh rotation, Gmail and Calendar | planned |
 | Generic connector from an OpenAPI file | planned |
-| Attack suite, fuzzers, live self-test | planned |
+| Attack suite, fuzzers, self-test (the live one writes nothing) | built |
 | Packaging: Docker, compose demo, systemd, docs, README | planned |
 | Chain anchoring in the control plane | later |
 | Microsoft 365 connector | later |

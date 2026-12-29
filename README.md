@@ -22,9 +22,15 @@ Early. GitHub, Slack, Gmail, Google Calendar and any REST API described by an
 OpenAPI document work end to end: the broker, its HTTP API, its MCP endpoint and
 the `whimsey` command are built and tested against a real AgentShield control
 plane and fakes of the providers. Nothing has been run against a real service.
-A break-glass export of the vault, and its import into a new one, are built. The
-attack suite and release packaging are not built yet. A starting AgentShield
-policy is in
+A break-glass export of the vault, and its import into a new one, are built.
+
+`make attack` runs a hostile agent, content, provider and disk against the built
+broker with a real control plane, and reports per scenario whether anything got
+through. The same author wrote the rules and the scenarios, so it is a
+regression net and not an independent assessment. `whimsey selftest` checks a
+build on your own machine against a fake provider.
+
+Release packaging is not built yet. A starting AgentShield policy is in
 [policy/whimsey.toml](policy/whimsey.toml).
 
 | Part | Status |
@@ -32,7 +38,7 @@ policy is in
 | Research | done |
 | Design | done |
 | Architecture | done |
-| Build | started: the sealed vault, the signed record chain, token minting, token verification and the AgentShield client, filtering of provider answers, the GitHub, Slack, Gmail, Calendar and OpenAPI connectors, the command-line Google sign-in, the call pipeline with held calls, taint and limits, the agent API, the MCP endpoint, the operator socket and the command, the break-glass export and import |
+| Build | started: the sealed vault, the signed record chain, token minting, token verification and the AgentShield client, filtering of provider answers, the GitHub, Slack, Gmail, Calendar and OpenAPI connectors, the command-line Google sign-in, the call pipeline with held calls, taint and limits, the agent API, the MCP endpoint, the operator socket and the command, the break-glass export and import, the attack suite and the self-test |
 
 ## Try it
 
@@ -42,6 +48,7 @@ Go 1.27 on Linux or macOS.
 make check      # tests, with the race detector
 make contract   # against a real AgentShield control plane
 make e2e        # the built programs, over TLS: read, held write, approval, resume, sign-in, log verify
+make attack     # the attack suite, against the built broker
 go build ./cmd/whimsey
 ```
 
