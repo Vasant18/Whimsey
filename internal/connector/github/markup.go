@@ -18,6 +18,7 @@ var (
 	entity = regexp.MustCompile(`&(#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);`)
 	// The text of this link shows as nothing, so only its address is left. A
 	// quote marker on a following line is not part of the text.
+	footnote  = regexp.MustCompile(`^\[\^[^\]\s\x00]+\]:`)
 	emptyLink = regexp.MustCompile(`\[(\s|\p{Zs}|>|\\\n)*\][(\[]`)
 
 	// An address that runs from "](" straight to ")" leaves no room for a title,
@@ -132,6 +133,10 @@ func blocks(s string) error {
 // definition reports "[label]:" at the start of a block. A label may go over
 // several lines.
 func definition(s string) bool {
+	// a footnote's label ends at the first ']', whatever else it holds
+	if footnote.MatchString(s) {
+		return true
+	}
 	if !strings.HasPrefix(s, "[") {
 		return false
 	}
