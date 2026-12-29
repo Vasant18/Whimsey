@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,7 +30,7 @@ func (c *cli) logVerify(args []string) error {
 	decisionFile := fs.String("decisions", "", "")
 	var accepted spans
 	fs.Var(&accepted, "accept-unproven", "")
-	if _, err := exactly(fs, args, 0, "log verify [--key FILE] [--decisions FILE] [--accept-unproven FROM-TO]..."); err != nil {
+	if _, err := exactly(fs, args, 0, "log verify [--key FILE] [--decisions FILE] [--accept-unproven FROM-TO:HASH]..."); err != nil {
 		return err
 	}
 	cfg, err := c.load()
@@ -59,27 +60,27 @@ func (c *cli) logVerify(args []string) error {
 		}
 	}
 	matched, unmatched := 0, []string{}
-	if allows != nil {
-		options.Each = func(r chain.Record) error {
-			if r.Kind != chain.KindCallIntent {
-				return nil
-			}
-			tree, err := strictjson.Decode([]byte(r.Body), len(r.Body))
-			body, ok := tree.(map[string]any)
-			if err != nil || !ok {
-				return fmt.Errorf("record %d cannot be read", r.Seq)
-			}
-			text := func(key string) string { s, _ := body[key].(string); return s }
-			key := decisions.Key{Agent: text("agent"), JTI: text("jti"), Connection: text("connection"), Tool: text("tool"),
-				ArgsSHA256: text("effect_sha256"), Step: text("step")}
-			if allows[key] == 0 {
-				unmatched = append(unmatched, text("call_id"))
-				return nil
-			}
-			allows[key]--
-			matched++
+	hashes := map[int64]string{}
+	options.Each = func(r chain.Record) error {
+		hashes[r.Seq] = r.Hash
+		if allows == nil || r.Kind != chain.KindCallIntent {
 			return nil
 		}
+		tree, err := strictjson.Decode([]byte(r.Body), len(r.Body))
+		body, ok := tree.(map[string]any)
+		if err != nil || !ok {
+			return fmt.Errorf("record %d cannot be read", r.Seq)
+		}
+		text := func(key string) string { s, _ := body[key].(string); return s }
+		key := decisions.Key{Agent: text("agent"), JTI: text("jti"), Connection: text("connection"), Tool: text("tool"),
+			ArgsSHA256: text("effect_sha256"), Step: text("step")}
+		if allows[key] == 0 {
+			unmatched = append(unmatched, text("call_id"))
+			return nil
+		}
+		allows[key]--
+		matched++
+		return nil
 	}
 	report, err := chain.Verify(cfg.DataDir, options)
 	if err != nil {
@@ -97,13 +98,14 @@ func (c *cli) logVerify(args []string) error {
 	}
 	unaccepted := 0
 	for _, s := range report.Unproven {
-		note := ""
-		if accepted.accepts(s) {
-			note = " (accepted)"
+		this, note := span{s.From, s.To, hashes[s.To]}, ""
+		if slices.Contains(accepted, this) {
+			note = ", accepted"
 		} else {
 			unaccepted++
 		}
-		c.printf("UNPROVEN: records %d to %d%s may have been written by someone else\n", s.From, s.To, note)
+		c.printf("UNPROVEN: records %d to %d (%d-%d:%s%s) may have been written by someone else\n",
+			this.from, this.to, this.from, this.to, this.hash, note)
 	}
 	if options.Pinned == nil {
 		c.note("checked against the keys in the data directory, which proves nothing against someone who can write there")
@@ -123,26 +125,32 @@ func (c *cli) logVerify(args []string) error {
 	return nil
 }
 
-// spans is a list of ranges of records, each given as FROM-TO.
-type spans []chain.Span
+// span is a range of records an operator has looked at, with the hash of the
+// last one. That hash covers the ones before it, so the range accepts those
+// records and no others under the same numbers.
+type span struct {
+	from, to int64
+	hash     string
+}
+
+type spans []span
 
 func (s *spans) String() string { return "" }
 
-func (s *spans) Set(v string) error {
-	from, to, ok := strings.Cut(v, "-")
-	a, errA := strconv.ParseInt(from, 10, 64)
-	b, errB := strconv.ParseInt(to, 10, 64)
-	if !ok || errA != nil || errB != nil || a < 1 || b < a {
-		return errors.New("a range of records is FROM-TO")
-	}
-	*s = append(*s, chain.Span{From: a, To: b})
-	return nil
-}
+var spanForm = regexp.MustCompile(`^([1-9][0-9]{0,17})-([1-9][0-9]{0,17}):([0-9a-f]{64})$`)
 
-// accepts reports a span that was named exactly, so that accepting one that is
-// known about never covers one that has grown.
-func (s spans) accepts(u chain.Span) bool {
-	return slices.ContainsFunc(s, func(a chain.Span) bool { return a.From == u.From && a.To == u.To })
+func (s *spans) Set(v string) error {
+	m := spanForm.FindStringSubmatch(v)
+	if m == nil {
+		return errors.New("an accepted range is FROM-TO:HASH, as log verify prints it")
+	}
+	from, _ := strconv.ParseInt(m[1], 10, 64)
+	to, _ := strconv.ParseInt(m[2], 10, 64)
+	if to < from {
+		return errors.New("a range ends where it starts or later")
+	}
+	*s = append(*s, span{from, to, m[3]})
+	return nil
 }
 
 // records runs each record of a chain that verifies past f, saying whether it

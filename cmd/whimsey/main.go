@@ -73,7 +73,7 @@ const usage = `usage: whimsey [--config FILE] <command>
   policy print           policy check FILE
   calls [--pending|--unresolved] [--json]        calls resolve ID --sent|--not-sent
   taint list             taint clear AGENT
-  log verify [--key FILE] [--decisions FILE] [--accept-unproven FROM-TO]...
+  log verify [--key FILE] [--decisions FILE] [--accept-unproven FROM-TO:HASH]...
   log show [--since T] [--call ID]               log export      log rotate-key
   vault rekey --key passphrase|shamir|keyfile [--shares N --threshold K] [--key-file F]
   --version

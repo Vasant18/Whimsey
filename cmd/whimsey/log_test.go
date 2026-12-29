@@ -3,6 +3,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,8 +15,10 @@ import (
 )
 
 // forged appends a record that nothing signs, as someone who can write the data
-// directory would. It is record 2, after the one init wrote.
-func forged(t *testing.T, e *env) {
+// directory would. It is record 3, after the two init wrote.
+func forged(t *testing.T, e *env) { forgedAs(t, e, "call_forged") }
+
+func forgedAs(t *testing.T, e *env, callID string) {
 	t.Helper()
 	data := filepath.Join(e.dir, "data")
 	dir, err := statefs.Open(data)
@@ -37,7 +40,7 @@ func forged(t *testing.T, e *env) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.Append(chain.KindCallRefused, map[string]any{"call_id": "call_forged", "code": "denied"}); err != nil {
+	if _, err := c.Append(chain.KindCallRefused, map[string]any{"call_id": callID, "code": "denied"}); err != nil {
 		t.Fatal(err)
 	}
 	// Sealed, it cannot sign, and says so.
@@ -54,16 +57,42 @@ func TestUnprovenRecordsFailVerify(t *testing.T) {
 	if code != 3 || !strings.Contains(out, "UNPROVEN: records 3 to 3") {
 		t.Fatalf("exit %d: %s%s", code, out, errs)
 	}
-	// Accepting a span takes naming it, exactly.
-	for _, wrong := range []string{"1-3", "3-4", "2-2", "4-4"} {
+	// Accepting a span takes its range and the hash of its last record.
+	_, hash, found := strings.Cut(out, "UNPROVEN: records 3 to 3 (3-3:")
+	if !found {
+		t.Fatal("the line does not give what to accept: ", out)
+	}
+	hash, _, _ = strings.Cut(hash, ")")
+	if len(hash) != 64 {
+		t.Fatal(hash)
+	}
+	other := strings.Repeat("0", 64)
+	for _, wrong := range []string{"1-3:" + hash, "3-4:" + hash, "2-2:" + hash, "4-4:" + hash, "3-3:" + other} {
 		e.exit(3, "", "log", "verify", "--accept-unproven", wrong)
 	}
-	for _, bad := range []string{"3", "3-", "a-b", "4-3", "0-3"} {
+	for _, bad := range []string{"3", "3-3", "3-:" + hash, "a-b:" + hash, "4-3:" + hash, "0-3:" + hash, "3-3:", "3-3:abc",
+		"3-3:" + strings.ToUpper(hash)} {
 		e.exit(2, "", "log", "verify", "--accept-unproven", bad)
 	}
-	accepted := e.ok("", "log", "verify", "--accept-unproven", "3-3")
-	if !strings.Contains(accepted, "UNPROVEN: records 3 to 3 (accepted)") {
+	accepted := e.ok("", "log", "verify", "--accept-unproven", "3-3:"+hash)
+	if !strings.Contains(accepted, "records 3 to 3 (3-3:"+hash+", accepted)") {
 		t.Error(accepted)
+	}
+
+	// Another record of the same number is not the one that was accepted.
+	path := filepath.Join(e.dir, "data", "chain", "000001.jsonl")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.SplitAfter(string(data), "\n")
+	if err := os.WriteFile(path, []byte(lines[0]+lines[1]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	forgedAs(t, e, "call_other")
+	code, out, errs = e.run("", "log", "verify", "--accept-unproven", "3-3:"+hash)
+	if code != 3 || !strings.Contains(out, "UNPROVEN: records 3 to 3 (3-3:") || strings.Contains(out, "accepted") {
+		t.Fatalf("a replaced record passed: exit %d: %s%s", code, out, errs)
 	}
 }
 
@@ -97,4 +126,30 @@ func TestShowAndExportMarkUnprovenRecords(t *testing.T) {
 	if _, out, _ := e.run("", "log", "show", "--call", "call_forged"); !strings.HasPrefix(out, "UNPROVEN ") {
 		t.Error(out)
 	}
+}
+
+// The hash is the last record's, so it covers the whole range.
+func TestAnAcceptedRangeIsBoundToItsLastRecord(t *testing.T) {
+	e := setup(t)
+	e.ok("", "init", "--key", "keyfile")
+	forgedAs(t, e, "call_first")
+	forgedAs(t, e, "call_second")
+	_, out, _ := e.run("", "log", "verify")
+	_, after, found := strings.Cut(out, "records 3 to 4 (")
+	if !found {
+		t.Fatal(out)
+	}
+	accept, _, _ := strings.Cut(after, ")")
+	e.ok("", "log", "verify", "--accept-unproven", accept)
+	path := filepath.Join(e.dir, "data", "chain", "000001.jsonl")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.SplitAfter(string(data), "\n")
+	if err := os.WriteFile(path, []byte(lines[0]+lines[1]+lines[2]), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	forgedAs(t, e, "call_replaced")
+	e.exit(3, "", "log", "verify", "--accept-unproven", accept)
 }

@@ -47,7 +47,7 @@ the others work on files.
 | `calls [--pending\|--unresolved]` | server | held calls, never their content | 4 |
 | `calls resolve ID --sent\|--not-sent` | server | closes an unknown outcome after checking at the provider | 1 |
 | `taint list`, `taint clear AGENT` | server | session taint | 4 |
-| `log verify [--key FILE] [--decisions FILE] [--accept-unproven FROM-TO]` | | hashes, links, checkpoint signatures; matches calls to AgentShield decisions | 3 broken, unmatched or unproven |
+| `log verify [--key FILE] [--decisions FILE] [--accept-unproven FROM-TO:HASH]` | | hashes, links, checkpoint signatures; matches calls to AgentShield decisions | 3 broken, unmatched or unproven |
 | `log show [--since T] [--call ID]`, `log export` | | records; unproven ones are marked and warned about | 2, 3 |
 | `log rotate-key` | server | new checkpoint key | 4 |
 | `vault export --agent-token-file F -out FILE [--resume ID]` | server | sealed export after approval | 6 held, 5 denied |
@@ -66,8 +66,11 @@ directory and says that this proves nothing against someone who can write there.
 Records that were written while the vault was sealed and never signed by the
 same server are unproven: someone else may have written them. `log verify`
 exits 3 while there are any. A range that is understood, such as one a crash
-left, is named in full with `--accept-unproven FROM-TO`; it stays listed, and a
-range that has grown or moved is not covered.
+left, is accepted with `--accept-unproven FROM-TO:HASH`, copied from the line
+that reports it. `HASH` is that of the last record in the range, which covers
+the ones before it, so the flag accepts those records only: a range that has
+grown or moved, or a record replaced by another of the same number, fails
+again. An accepted range stays listed.
 
 `--decisions FILE` holds the answers of AgentShield's `GET /v1/decisions`, one
 after another. A record that appears twice counts once. Two different records
