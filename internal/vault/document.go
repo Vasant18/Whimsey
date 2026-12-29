@@ -80,6 +80,11 @@ func (d *document) encodeRefresh() ([]byte, error) {
 	return append(out, `]}`...), nil
 }
 
+// secrets are the values that must never be seen outside the vault.
+func (d *document) secrets() [][]byte {
+	return [][]byte{d.value, d.privateKey, d.clientSecret, d.refreshToken, d.seed}
+}
+
 // primary is the value the fingerprint is taken of.
 func (d *document) primary() []byte {
 	switch d.kind {
@@ -98,7 +103,7 @@ func (d *document) primary() []byte {
 }
 
 func (d *document) wipe() {
-	for _, b := range [][]byte{d.value, d.privateKey, d.clientSecret, d.refreshToken, d.seed} {
+	for _, b := range d.secrets() {
 		clear(b)
 	}
 }

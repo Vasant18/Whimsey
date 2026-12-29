@@ -122,12 +122,14 @@ func (v *Vault) change(f func(dir *statefs.Dir, groups map[string][]*entry) erro
 	}
 	defer dir.Close()
 	err = f(dir, groups)
-	index, loadErr := v.load(v.head, v.key.bytes())
+	index, marks, loadErr := v.load(v.head, v.key.bytes())
 	if loadErr != nil {
 		v.sealLocked()
 		return errors.Join(err, loadErr)
 	}
 	v.index = index
+	// Added only, never taken out: an old secret may still work at its provider.
+	v.known.Keep(marks...)
 	return err
 }
 
