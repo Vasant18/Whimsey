@@ -214,6 +214,7 @@ The data directory and `veilcp` may share a host. The agent should not.
 | package layers and import rules | [whimsey-packages.png](../diagrams/whimsey-packages.png) |
 | approval of a held call | [whimsey-approval.png](../diagrams/whimsey-approval.png) |
 | the keys and what they seal | [whimsey-keys.png](../diagrams/whimsey-keys.png) |
+| what runs on which host | [whimsey-deploy.png](../diagrams/whimsey-deploy.png) |
 
 They are drawn by [whimsey_spec.py](../diagrams/whimsey_spec.py) with the
 product diagram kit on `PYTHONPATH`, and redrawn when the architecture changes.

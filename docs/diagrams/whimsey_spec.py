@@ -197,8 +197,43 @@ def keys():
     return d
 
 
+def deploy():
+    d = Diagram(1600, 760)
+    A = d.frame("agent", 40, 90, 300, 160, "Agent host", "blue")
+    H = d.frame("broker", 520, 90, 620, 440, "Broker host: systemd or one container", "orange")
+    P = d.frame("saas", 1320, 90, 240, 160, "Providers", "red")
+    S = d.frame("shield", 40, 370, 300, 160, "AgentShield host", "green")
+    O = d.frame("off", 520, 610, 620, 140, "Kept off the broker host", "gray", dashed=True)
+
+    agent = d.box("Agent", 70, 135, 240, 90, ["its own signing key only"], parent=A)
+    serve = d.box("whimsey serve", 560, 135, 540, 90,
+                  ["HTTPS for agents, such as port 18100", "a unix socket for the operator, never on the network"],
+                  accent="orange", parent=H)
+    etc = d.box("/etc/whimsey", 560, 280, 250, 90, ["whimsey.toml, connections,", "TLS key, plane token"], parent=H)
+    data = d.box("/var/lib/whimsey", 850, 280, 250, 90, ["sealed vault, record chain,", "held calls"], parent=H)
+    cli = d.box("Operator: whimsey commands", 560, 420, 540, 76,
+                ["unseal, status, cred add, calls, log verify"], parent=H)
+    prov = d.box("SaaS APIs", 1345, 135, 190, 90, ["GitHub, Slack,", "Google, REST"], parent=P)
+    shield = d.box("veilcp", 70, 415, 240, 90, ["policy, tokens, approvals,", "decision log"], parent=S)
+    keep = d.box("Key and checkpoint", 730, 640, 200, None, ["passphrase or shares,", "public checkpoint key"], parent=O)
+    back = d.box("Backups", 950, 640, 170, None, ["a copy of the data", "directory, sealed"], parent=O)
+
+    y = serve.y + serve.h / 2
+    d.arrow(agent.right(), Pt(serve.x, y, "left"), "HTTPS")
+    d.arrow(Pt(serve.x + serve.w, y, "right"), prov.left(), "HTTPS out")
+    d.arrow(Pt(serve.x, 200, "left"), shield.top(), "asks", via=((430, 200), (430, 340), (190, 340)))
+    d.arrow(etc.top(), Pt(etc.x + etc.w / 2, serve.y + serve.h, "bottom"), "read")
+    d.arrow(data.top(), Pt(data.x + data.w / 2, serve.y + serve.h, "bottom"), both=True)
+    d.arrow(keep.top(), Pt(keep.x + keep.w / 2, cli.y + cli.h, "bottom"), "unseal")
+    d.arrow(Pt(data.x + data.w, data.y + data.h / 2, "right"), back.right(), "copy",
+            via=((1180, data.y + data.h / 2), (1180, back.y + back.h / 2)), dashed=True)
+    d.note(1200, 320, 360, "Root on this host",
+           ["can read memory or a key file.", "Keep the agent somewhere else."])
+    return d
+
+
 for name, make in [("where", where), ("call", call), ("packages", packages),
-                   ("approval", approval), ("keys", keys)]:
+                   ("approval", approval), ("keys", keys), ("deploy", deploy)]:
     try:
         make().save(os.path.join(OUT, "whimsey-" + name))
         print("ok", name)
