@@ -228,70 +228,138 @@ timestamp.
 ## Google (`gmail`, `gcalendar`)
 
 **Authentication:** the OAuth refresh token of one user, from the customer's own
-internal Google Cloud app, stored as `oauth-refresh`. No domain-wide
-delegation: it would let the key read every mailbox.
+internal Google Cloud app (a desktop-app client), stored as `oauth-refresh`. No
+domain-wide delegation: it would let the key read every mailbox.
 **Hosts:** `https://gmail.googleapis.com`, `https://www.googleapis.com` (Calendar)
-and `https://oauth2.googleapis.com` (token and revoke).
+and `https://oauth2.googleapis.com` (token and revoke). All three are origins of
+the credential.
 **Scopes:** `gmail.readonly`, `gmail.compose`, `gmail.send`, `gmail.modify`
-(only if `modify_labels` is used), `calendar.events`.
+(only if `modify_labels` is used), `calendar.events`. The sign-in asks for no
+others, plus `openid email` to learn who consented.
+
+**Sign-in:** `whimsey cred add` ([CLI](cli.md)). The account named with
+`--account` must be the one that consented, exactly the scopes asked must be
+granted, and the account is sealed with the credential: a connection whose
+`user` is another address is refused before the token is offered.
 
 Both connectors are `mode = "user"` and need `user` and `agents`.
 
 ```toml
 schema = "whimsey.connection/1"
 connector = "gmail"
-credential = "gmail-support"
+credential = "google-support"
 mode = "user"
 user = "support@acme.example"
 agents = ["support-agent"]
 
 [bounds]
 internal_domains = ["acme.example"]
-send_to_domains = ["acme.example", "customer.example"]   # required; "*" must be written out
+send_to_domains  = ["acme.example", "customer.example"]   # "*" alone means everyone
 send_to_addresses = []
 max_recipients = 5
-labels = ["Support/*", "INBOX"]
-search_from_labels = ["Support/*"]
+labels = ["INBOX", "UNREAD", "Label_200"]   # may be put on or taken off
+search_from_labels = ["Label_100"]          # may be searched and read
 max_subject = 200
 max_body = 16000
 footer = true
 ```
 
-A Google connection with no recipient bound does not start.
+A Google connection starts only with a recipient bound: `send_to_domains` or
+`send_to_addresses` lists someone. `"*"` stands alone in `send_to_domains` and
+is never an internal domain. `max_recipients` is 5 when not set, from 1 to 100,
+and counts `to`, `cc` and `bcc` (or the attendees) together.
 
 **Addresses.** An address is `local@domain` in ASCII: local part
-`[A-Za-z0-9._%+-]` with no leading, trailing or double dot; domain in
-letters-digits-hyphen labels. No display names, quotes, comments, groups,
-routes, IP literals or non-ASCII (use the punycode form in both the bound and
-the call). Comparison is case-insensitive. Domains match exactly; subdomains are
-listed separately. `to`, `cc` and `bcc` are separate arrays, and the limit and
-allowlist apply to all of them together.
+`[A-Za-z0-9._+-]` with no leading, trailing or double dot; domain of two or more
+letters-digits-hyphen labels, the last not a number. No display names, quotes,
+comments, groups, routes, IP literals, non-ASCII (use the punycode form in both
+the bound and the call), and no `%` or `!`, which some mailers read as another
+destination. Comparison ignores case. Domains match exactly; subdomains are
+listed separately. An address listed twice in one call is refused.
+
+**Labels** are named by ID, as the Gmail API names them on a message: `INBOX`,
+`UNREAD`, or `Label_123` for a label of the user's own (the ID is what
+`users.labels.list` shows, not the name). The two lists are separate:
+
+- `search_from_labels`: a message is searched and read only if it has one of
+  them. With none, there is no `search_messages` and no `get_message`.
+- `labels`: what `modify_labels` may put on or take off. A label of
+  `search_from_labels` can never be put on a message, so a change of labels
+  never widens what an agent reads. `TRASH`, `SPAM`, `DRAFT`, `SENT` and `CHAT`
+  cannot be listed.
 
 **Messages.** Whimsey writes the MIME itself: `From` is the connection's user,
-headers come from the normalised values, the subject is RFC 2047 encoded when
-not ASCII, the body is `text/plain; charset=utf-8`. No HTML, no attachments, no
-extra headers.
+headers come from the checked values, the body is `text/plain; charset=utf-8` in
+base64. A subject that is long or not ASCII is written as RFC 2047 encoded
+words; one that holds `=?` is refused, since a mail program would decode it. No
+HTML, no attachments, no other headers.
 
-| Tool | Risk | Effect fields | Returns |
+| Tool (`gmail`) | Risk | Effect fields | Returns |
 |---|---|---|---|
-| `search_messages` | read | label (from `search_from_labels`), words, from, newer_than_days, page_cursor | id, from, to, subject, date, snippet |
-| `get_message` | read | id | headers above, plain text body, attachment names and sizes (never content) |
-| `create_draft` | write | to, cc, bcc, subject, body | draft id |
-| `send_message` | write | to, cc, bcc, subject, body, external_recipients | message id |
-| `modify_labels` | write | id, add, remove | labels |
+| `search_messages` | read | label, words, from, newer_than_days, page_cursor | message IDs, next_cursor |
+| `get_message` | read | id | id, from, to, cc, bcc, date, subject, plain text body, attachment names and sizes (never content) |
+| `create_draft` | write | from, to, cc, bcc, subject, body, external_recipients | draft id |
+| `send_message` | write | the same | message id |
+| `modify_labels` | write | id, add, remove | the message's labels that the connection names |
 
-`search_messages` builds the query itself from these fields; there is no free
-query. `get_message` checks the message carries an allowed label and returns
-`not_found` otherwise. A draft obeys the same recipient bounds as a send.
+`search_messages` builds the query itself: the label is a parameter of its own,
+each word is quoted and holds no space, quote, bracket or colon, and `from` is
+an address or a domain. There is no free query. Gmail answers a search with IDs
+only, so a message is read with `get_message`. A message without an allowed
+label answers `upstream_not_found`, in the words used for a message that is not
+there. Only `text/plain` parts are read; a message with only HTML says so. A
+draft obeys the same recipient bounds as a send and is external in the same way.
+`footer = true` puts the footer on the body in the effect.
+
+```toml
+[bounds]
+internal_domains = ["acme.example"]
+send_to_domains = ["acme.example", "customer.example"]
+calendars = ["primary"]
+max_title = 200
+max_body = 16000
+footer = true
+```
 
 | Tool (`gcalendar`) | Risk | Effect fields | Returns |
 |---|---|---|---|
-| `list_events` | read | calendar, from, to, page_cursor | id, title, start, end, attendees |
+| `list_events` | read | calendar, from, to, page_cursor | id, title, start, end, attendees; next_cursor |
 | `get_event` | read | calendar, id | the same, plus description and location |
-| `create_event` | write | calendar, title, start, end, description, location, attendees, notify | id |
+| `create_event` | write | calendar, title, start, end, description, location, attendees, notify, external_attendees | id |
 
-An invitation is mail: attendees obey the recipient bounds, and an event with an
-external attendee is external. Bounds add `calendars = ["primary"]`.
+A calendar is one the connection lists, by ID. `start` and `end` are both dates,
+or both times with an offset from UTC; `from` and `to` are times at most a year
+apart. An invitation is mail: attendees obey the recipient bounds. An event is
+external if an attendee is outside `internal_domains`, **whether or not Google
+mails them** (`notify`), or if the calendar is not the user's own (`primary` or
+their address), since who reads it is not known. `sendUpdates` is always said,
+and guests may not invite others, change the event or add themselves. No
+recurrence, conference, attachment or reminder is set. A title, description or
+location that HTML would show as something else (a tag, a comment, a character
+reference) is refused, because Google Calendar may read a description as HTML.
+
+**What this does not do.**
+
+- Google's scopes cover the whole mailbox and every calendar. A stolen token is
+  not held to any bound here.
+- An address may be a group or an alias that sends on to anyone, and one in an
+  internal domain counts as internal. Whimsey does not ask Google who is behind
+  it. Where that matters, leave `internal_domains` unset, so that every send and
+  invitation asks a person.
+- A domain spelt with look-alike ASCII letters reads as another. With `"*"`
+  the approver is the only check.
+- Two connections of one account do not know each other's labels: a label one
+  may put on can be one the other reads.
+- `modify_labels` does not check which message it changes; an agent that has
+  the ID of a message it may not read can still archive or mark it.
+- An event alone on the user's own calendar asks nobody, though others may have
+  been given sight of that calendar.
+- `notify = false` sends no mail, but Google may still show the event on an
+  attendee's calendar.
+- Rate limits answered as 403 are reported as `upstream_forbidden`.
+- A sign-in that is refused leaves the app's access at Google; remove it in the
+  account's settings.
+- Nothing here has run against Google itself: both connectors are `early`.
 
 ## Generic REST (`openapi`)
 

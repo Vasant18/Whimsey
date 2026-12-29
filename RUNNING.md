@@ -21,7 +21,9 @@ everything it started.
 | 17940 | Whimsey |
 | 17941 | fake GitHub |
 | 17942 | fake Slack |
+| 17943 | fake Google |
 | 17945 | AgentShield |
+| 17948 | the sign-in redirect |
 
 The other ports of 17940 to 17949 are kept for later tests, and 18100 to 18109
 for the demo. All are listed in [docs/architecture/testing.md](docs/architecture/testing.md).

@@ -16,6 +16,10 @@ listed test does not exist in the repository once the part that owns it is in.
 | The data directory without the external key opens nothing | `TestDataDirAloneOpensNothing` | `vault` |
 | While sealed, every call is refused and no provider is contacted | `TestSealedRefusesEverything` | `broker` |
 | A replaced refresh token is on disk before the new access token is used | `TestRefreshTokenStoredBeforeUse` | `mint` |
+| Only the redirect of the sign-in that was started ends it | `TestSignInTakesOnlyItsOwnRedirect` | `signin` |
+| A sign-in is asked with PKCE and a state of its own | `TestTheAddressAsksWithPKCEAndState` | `signin` |
+| A token is kept only for the named account and exactly the scopes asked | `TestASignInThatDoesNotSayWhoOrWhatIsRefused` | `mint` |
+| A token is used only by a connection of the account that consented | `TestATokenActsForTheAccountThatConsented` | `mint` |
 | An export needs a spent approval and opens only with the recipient key | `TestExportNeedsSpentApproval` | `export` |
 
 ## Decisions and approvals
@@ -85,6 +89,12 @@ listed test does not exist in the repository once the part that owns it is in.
 |---|---|---|
 | Unknown, duplicate, case-variant and fractional arguments are refused | `TestStrictArguments` | `schema` |
 | No address form sends to a recipient the approver does not see and the bounds do not allow | `TestRecipientSmuggling` | `gmail` |
+| An address is accepted in one form only, which a mail library reads as that one address | `TestAddressHasOneReading` | `connector` |
+| A sent message is read as it was approved: its headers, its subject and its text | `TestMIMEIsReadAsItWasApproved` | `gmail` |
+| Gmail delivers to the approved recipients and no one else | `TestGmailDeliversWhatWasApproved` | `fakegoogle` |
+| A change of labels never widens what an agent reads | `TestLabelsCannotWidenReading` | `gmail` |
+| A message is shown only if it has a label that may be read | `TestOnlyAllowedMessagesAreRead` | `gmail` |
+| An invitation reaches only who was approved, and no guest can add another | `TestInvitationGoesOnlyToWhoWasApproved` | `gcalendar` |
 | A path value cannot add or remove a segment | `TestPathSegmentsCannotEscape` | `egress` |
 | Outbound text holds no control, bidirectional or zero-width character | `TestOutboundTextPlain` | `connector` |
 | A GitHub body holds no HTML, image or other markup that hides from a reader | `TestNoHiddenMarkup` | `github` |

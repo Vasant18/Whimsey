@@ -49,7 +49,7 @@ packaging, demo, documentation
 | GitHub | the connector and the fake GitHub | every tool has golden effects and requests; the fake enforces narrowing | egress and mint, respond | 1 | built |
 | broker, server, admin, CLI | the pipeline, held calls, taint, limits, configuration, the commands | the end-to-end script runs a read, a held write, an approval with `veilctl`, a resume and `log verify`; decision invariants pass | all above | 2 | built |
 | Slack | connector and fake | tools, bounds, golden tests | broker | 1 | built |
-| Gmail and Calendar | connectors, fake, the sign-in flow | recipient invariants pass; MIME golden tests; refresh rotation handled | broker | 2 | not started |
+| Gmail and Calendar | connectors, fake, the sign-in flow | recipient invariants pass; MIME golden tests; refresh rotation handled | broker | 2 | built |
 | generic OpenAPI | importer, connector, fake | refusals listed with reasons; the fuzzer finds no panic | broker | 1 | not started |
 | MCP | `/mcp` | a conformance test against the published revision; the same refusals as the HTTP API | broker | 1 | built |
 | export and import | the file, the approval path, import | export without approval is impossible; round trip into a new vault | broker | 1 | not started |
