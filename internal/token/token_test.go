@@ -234,11 +234,15 @@ func TestARetiredKeyStopsAfterTheLongestToken(t *testing.T) {
 		clk := clock.NewManual(epoch)
 		v := verifier(t, clk, s)
 		v.SetKeys(keys)
-		clk.Advance(16*time.Minute - time.Second)
-		tok := s.with(t, map[string]any{"iat": clk.Now().Unix(), "exp": clk.Now().Unix() + 300})
+		tok := s.with(t, map[string]any{"iat": epoch.Unix(), "exp": epoch.Unix() + 900})
+		// Whoever holds a key that was retired signs nothing new with it.
+		late := s.with(t, map[string]any{"iat": epoch.Unix() + 1, "exp": epoch.Unix() + 900})
+		clk.Advance(14 * time.Minute)
 		if _, err := v.Verify(tok); err != nil {
 			t.Errorf("%s: inside the grace: %v", name, err)
 		}
+		refused(t, v, name+": signed after the retirement", late, ErrSignature)
+		clk.Advance(2*time.Minute - time.Second)
 		if !v.Usable() {
 			t.Errorf("%s: not usable inside the grace", name)
 		}

@@ -140,10 +140,10 @@ func (v *Verifier) Verify(tok string) (Claims, error) {
 	}
 	now := v.clock.Now().Unix()
 	signed := []byte(domain + parts[1])
-	kid := ""
+	kid, retired := "", time.Time{}
 	for _, k := range v.usable() {
 		if ed25519.Verify(k.Public, signed, sig) {
-			kid = KeyID(k.Public)
+			kid, retired = KeyID(k.Public), k.Retired
 			break
 		}
 	}
@@ -161,6 +161,10 @@ func (v *Verifier) Verify(tok string) (Claims, error) {
 	if c.Iss != issuer || !model.ValidAgentName(c.Sub) || !tokenID.MatchString(c.JTI) || !loginKey.MatchString(c.LK) ||
 		c.Iat <= 0 || c.Exp <= c.Iat || c.Exp-c.Iat > int64(MaxTTL/time.Second) {
 		return Claims{}, ErrClaims
+	}
+	// A retired key's grace is for the tokens it had signed.
+	if !retired.IsZero() && c.Iat > retired.Unix() {
+		return Claims{}, ErrSignature
 	}
 	if now >= c.Exp {
 		return Claims{}, ErrExpired
