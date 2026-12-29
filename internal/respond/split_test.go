@@ -43,7 +43,7 @@ func TestATokenShapeCutIntoPartsIsRefused(t *testing.T) {
 		refused(t, name+", two items", with, body(map[string]any{"list": []any{first, rest}}), token[4:])
 		refused(t, name+", two records", with, body(map[string]any{"deep": map[string]any{"er": records([]any{first, rest})}}), token[4:])
 		refused(t, name+", a name and its value", with, body(map[string]any{"a": first, "b": rest}), token[4:])
-		refused(t, name+", unseen at the cut", with, body(map[string]any{"list": []any{first + "​", "\x00" + rest}}), token[4:])
+		refused(t, name+", unseen at the cut", with, body(map[string]any{"list": []any{first + "\u200b", "\x00" + rest}}), token[4:])
 	}
 	encoded := base64.StdEncoding.EncodeToString([]byte("token " + token))
 	refused(t, "encoded and cut", with, body(map[string]any{"list": []any{encoded[:20], encoded[20:]}}), encoded)
