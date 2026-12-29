@@ -36,6 +36,7 @@ const (
 	ReasonUnknownKey     Reason = "unknown_key"
 	ReasonNull           Reason = "null"
 	ReasonType           Reason = "type"
+	ReasonValues         Reason = "values"
 )
 
 var messages = map[Reason]string{
@@ -47,6 +48,7 @@ var messages = map[Reason]string{
 	ReasonCaseVariantKey: "two object keys differ only in case",
 	ReasonNumber:         "a number is not a plain 64-bit integer",
 	ReasonTrailing:       "there is data after the value",
+	ReasonValues:         "more than " + strconv.Itoa(MaxAnswerValues) + " values",
 	ReasonUnknownKey:     "an object has an unknown key",
 	ReasonNull:           "null is not allowed",
 	ReasonType:           "a value has the wrong type",
@@ -77,8 +79,12 @@ func Decode(data []byte, maxBytes int) (any, error) {
 	return read(data, maxBytes, false)
 }
 
+// MaxAnswerValues bounds the values of one answer: each takes far more memory
+// than the bytes it came as.
+const MaxAnswerValues = 250_000
+
 // DecodeAnswer is Decode for what a provider answered: a number may also come
-// as a Number or an Overlong.
+// as a Number or an Overlong, and there are at most MaxAnswerValues values.
 func DecodeAnswer(data []byte, maxBytes int) (any, error) {
 	return read(data, maxBytes, true)
 }
@@ -90,7 +96,7 @@ func read(data []byte, maxBytes int, answer bool) (any, error) {
 	if !utf8.Valid(data) {
 		return nil, &Error{Reason: ReasonUTF8}
 	}
-	d := &decoder{jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(true)), answer}
+	d := &decoder{Decoder: jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(true)), answer: answer}
 	v, err := d.value(0)
 	if err != nil {
 		return nil, err
@@ -104,11 +110,15 @@ func read(data []byte, maxBytes int, answer bool) (any, error) {
 type decoder struct {
 	*jsontext.Decoder
 	answer bool
+	values int
 }
 
 func (d *decoder) fail(r Reason) error { return &Error{Reason: r, Offset: d.InputOffset()} }
 
 func (d *decoder) value(depth int) (any, error) {
+	if d.values++; d.answer && d.values > MaxAnswerValues {
+		return nil, d.fail(ReasonValues)
+	}
 	tok, err := d.ReadToken()
 	if err != nil {
 		return nil, d.fail(ReasonSyntax)

@@ -22,15 +22,19 @@ func TestAnAnswerOfTooManyValuesIsRefused(t *testing.T) {
 		runtime.ReadMemStats(&before)
 		r, err := Process(reads("list"), answer(200, listOf(item, n)), known(t))
 		runtime.ReadMemStats(&after)
-		if code(err) != model.CodeUpstreamError || r.Data != nil || !strings.Contains(err.Error(), strconv.Itoa(maxValues)) {
+		if code(err) != model.CodeUpstreamError || r.Data != nil {
 			t.Errorf("%s: %v", item, err)
 		}
 		if spent := (after.TotalAlloc - before.TotalAlloc) >> 20; spent > 2500 {
 			t.Errorf("%s: %d MB allocated", item, spent)
 		}
 	}
+	_, err := Process(reads("list"), answer(200, listOf(`1`, 2*maxValues)), known(t))
+	if err == nil || !strings.Contains(err.Error(), strconv.Itoa(maxValues)) {
+		t.Errorf("the count is not reported: %v", err)
+	}
 	// The object, the list and the items are counted.
-	if _, err := Process(reads("list"), answer(200, listOf(`1`, maxValues-2)), known(t)); err != nil {
+	if _, err = Process(reads("list"), answer(200, listOf(`1`, maxValues-2)), known(t)); err != nil {
 		t.Errorf("at the limit: %v", err)
 	}
 	if _, err := Process(reads("list"), answer(200, listOf(`1`, maxValues-1)), known(t)); err == nil {
