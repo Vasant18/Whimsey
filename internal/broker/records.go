@@ -100,6 +100,9 @@ func (b *Broker) count(agent string, code model.Code) {
 // Unauthenticated counts a request that had no valid token.
 func (b *Broker) Unauthenticated() { b.count("", model.CodeUnauthenticated) }
 
+// BadRequest counts an agent's request that did not get as far as a call.
+func (b *Broker) BadRequest(agent string) { b.count(agent, model.CodeBadRequest) }
+
 // flushRefusals records the counts. While sealed they wait.
 func (b *Broker) flushRefusals() {
 	if !b.usable() {

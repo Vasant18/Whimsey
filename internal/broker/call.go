@@ -85,14 +85,26 @@ var (
 
 // Call runs one call, or holds it for a person.
 func (b *Broker) Call(ctx context.Context, claims token.Claims, body []byte) (Outcome, error) {
-	out, err := b.call(ctx, claims, body)
+	return b.outcome(b.call(ctx, claims, func() (string, string, any, error) { return parseCall(body) }))
+}
+
+// CallTool is Call for a request that the caller has read: args are of the
+// types strictjson.Decode returns.
+func (b *Broker) CallTool(ctx context.Context, claims token.Claims, connection, tool string, args map[string]any) (Outcome, error) {
+	if args == nil {
+		args = map[string]any{}
+	}
+	return b.outcome(b.call(ctx, claims, func() (string, string, any, error) { return connection, tool, args, nil }))
+}
+
+func (b *Broker) outcome(out Outcome, err error) (Outcome, error) {
 	if err != nil {
 		return Outcome{CallID: out.CallID}, b.asModel(err)
 	}
 	return out, nil
 }
 
-func (b *Broker) call(ctx context.Context, claims token.Claims, body []byte) (Outcome, error) {
+func (b *Broker) call(ctx context.Context, claims token.Claims, read func() (string, string, any, error)) (Outcome, error) {
 	// Only token.Verify makes claims that carry a token.
 	if claims.Bearer() == "" || claims.Agent == "" {
 		return Outcome{}, refuse(model.CodeUnauthenticated, "the call has no verified token")
@@ -100,7 +112,7 @@ func (b *Broker) call(ctx context.Context, claims token.Claims, body []byte) (Ou
 	if !b.usable() {
 		return Outcome{}, errSealed
 	}
-	connName, toolName, args, err := parseCall(body)
+	connName, toolName, args, err := read()
 	if err != nil {
 		b.count(claims.Agent, model.CodeBadRequest)
 		return Outcome{}, err

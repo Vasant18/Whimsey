@@ -17,6 +17,7 @@ import (
 	"github.com/Vasant18/whimsey/internal/connector"
 	"github.com/Vasant18/whimsey/internal/model"
 	"github.com/Vasant18/whimsey/internal/shield"
+	"github.com/Vasant18/whimsey/internal/strictjson"
 	"github.com/Vasant18/whimsey/internal/token"
 )
 
@@ -612,5 +613,43 @@ func TestBadCallsAreRefused(t *testing.T) {
 	}
 	if w.sent() != 0 || w.plane.asked() != 0 {
 		t.Error("something went out")
+	}
+}
+
+// A call whose request was read by the caller is the same call.
+func TestACallAlreadyReadIsTheSameCall(t *testing.T) {
+	w := start(t)
+	ctx := context.Background()
+	first := w.held("Once.")
+	read, err := strictjson.Decode(callBody(t, "github", "comment_issue", comment("acme/docs", "Once.")), MaxBody)
+	must(t, err)
+	args, _ := read.(map[string]any)["args"].(map[string]any)
+	again, err := w.b.CallTool(ctx, w.claims(agent), "github", "comment_issue", args)
+	must(t, err)
+	if !again.Pending || again.CallID != first.CallID {
+		t.Fatalf("%+v", again)
+	}
+	_, err = w.b.CallTool(ctx, w.claims(agent), "things", "peek", nil)
+	wantCode(t, err, model.CodeBadRequest)
+	_, err = w.b.CallTool(ctx, token.Claims{Agent: agent}, "things", "peek", map[string]any{"text": "x"})
+	wantCode(t, err, model.CodeUnauthenticated)
+	_, err = w.b.CallTool(ctx, w.claims(agent), "things", "nothing", nil)
+	wantCode(t, err, model.CodeNotFound)
+	w.b.Seal()
+	_, err = w.b.CallTool(ctx, w.claims(agent), "things", "peek", map[string]any{"text": "x"})
+	wantCode(t, err, model.CodeSealed)
+}
+
+func TestAnUnreadableRequestIsCounted(t *testing.T) {
+	w := start(t)
+	w.b.BadRequest(agent)
+	w.b.BadRequest(agent)
+	w.clock.Advance(2 * time.Minute)
+	w.b.Tick()
+	got := strings.Join(w.records(chain.KindRefusedSummary), "\n")
+	for _, want := range []string{`"code":"bad_request"`, `"count":2`, `"agent":"` + agent + `"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%s not in %s", want, got)
+		}
 	}
 }
