@@ -12,7 +12,11 @@ API on a unix socket. Bodies are in
 - Requests are `application/json`, at most 256 KiB, strictly decoded.
 - A request with an `Origin` header is refused: no browser is a client.
 - Responses carry `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
-- Read and write timeouts, a header limit, and a cap on concurrent requests.
+- Read and write timeouts, a header limit, and a cap on concurrent requests: 64
+  at once and 32 long polls, of which one agent has at most 8 and 4. Over either
+  is `busy`.
+- A body arrives within 10 seconds. It is read before the request takes one of
+  the shared places, so a slow sender holds only its own share.
 
 ## Agent HTTP API
 

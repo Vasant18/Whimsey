@@ -249,9 +249,11 @@ func TestRequestsAtOnceAreCapped(t *testing.T) {
 	a.s = s
 	var wg sync.WaitGroup
 	results := make(chan answer, 200)
-	for range 100 {
-		wg.Go(func() { results <- a.do(testkit.Agent, "GET", "/v1/tools", "") })
-		wg.Go(func() { results <- a.do(testkit.Agent, "GET", "/v1/calls/x?wait=30", "") })
+	// Enough agents that no share is what stops them.
+	for i := range 100 {
+		who := "agent-" + strconv.Itoa(i%25)
+		wg.Go(func() { results <- a.do(who, "GET", "/v1/tools", "") })
+		wg.Go(func() { results <- a.do(who, "GET", "/v1/calls/x?wait=30", "") })
 	}
 	// 64 calls and 32 long polls are let in; the rest are told so at once.
 	busy := map[bool]int{}
@@ -446,5 +448,50 @@ func TestNoApprovalPath(t *testing.T) {
 	}
 	if want := []string{`../../internal/shield/client.go "/v1/plane/approvals/"`}; !slices.Equal(found, want) {
 		t.Errorf("%q", found)
+	}
+}
+
+// However many an agent sends, it holds eight places for calls and four to wait.
+func TestAnAgentHasItsShare(t *testing.T) {
+	a := setup(t)
+	for path, share := range map[string]int{"/v1/tools": 8, "/v1/calls/x?wait=30": 4} {
+		release := make(chan struct{})
+		s, err := server.New(server.Options{Broker: stub{release: release}, Verifier: a.w.Verifier})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.s = s
+		var wg sync.WaitGroup
+		results := make(chan answer, 40)
+		for range 20 {
+			wg.Go(func() { results <- a.do(testkit.Agent, "GET", path, "") })
+		}
+		for range 20 - share {
+			if got := <-results; got.status != 503 || got.code() != model.CodeBusy {
+				t.Fatal(path, got.status, got.body)
+			}
+		}
+		select {
+		case got := <-results:
+			t.Fatalf("%s: more than %d were let in: %d", path, share, got.status)
+		case <-time.After(50 * time.Millisecond):
+		}
+		// Another agent still has its own.
+		wg.Go(func() { results <- a.do("other-agent", "GET", path, "") })
+		select {
+		case got := <-results:
+			t.Fatalf("%s: another agent was refused: %d", path, got.status)
+		case <-time.After(50 * time.Millisecond):
+		}
+		close(release)
+		wg.Wait()
+		for range share + 1 {
+			if got := <-results; got.status != 200 {
+				t.Error(path, got.status)
+			}
+		}
+		if got := a.do(testkit.Agent, "GET", path, ""); got.status != 200 {
+			t.Error("the share was not given back", got.status)
+		}
 	}
 }

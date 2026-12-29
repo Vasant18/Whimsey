@@ -15,20 +15,28 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Vasant18/whimsey/internal/broker"
+	"github.com/Vasant18/whimsey/internal/clock"
 	"github.com/Vasant18/whimsey/internal/model"
 	"github.com/Vasant18/whimsey/internal/safeout"
 	"github.com/Vasant18/whimsey/internal/token"
 )
 
 const (
-	// Requests being served at once, and of those, long polls.
+	// Requests being served at once, long polls apart, and how many of each one
+	// agent may have.
 	maxRequests = 64
 	maxWaits    = 32
-	maxHeader   = 16 << 10
-	maxWait     = 60
+	agentShare  = 8
+	agentWaits  = 4
+
+	maxHeader = 16 << 10
+	maxWait   = 60
+	// How long a body may take to arrive.
+	defaultBodyTimeout = 10 * time.Second
 )
 
 // Broker is what a *broker.Broker does for the API.
@@ -55,14 +63,57 @@ type Options struct {
 	// ControlPlane says why AgentShield cannot be used, or "".
 	ControlPlane func() model.Code
 	Log          func(string)
+	Clock        clock.Clock
+	// BodyTimeout is how long a request's body may take to arrive.
+	BodyTimeout time.Duration
 }
 
 // Server is the agent API.
 type Server struct {
 	o        Options
 	mux      *http.ServeMux
-	requests chan struct{}
-	waits    chan struct{}
+	requests *pool
+	waits    *pool
+}
+
+// pool is the places for one kind of request, with a share for each agent.
+type pool struct {
+	places chan struct{}
+	share  int
+
+	mu   sync.Mutex
+	held map[string]int
+}
+
+func newPool(places, share int) *pool {
+	return &pool{places: make(chan struct{}, places), share: share, held: map[string]int{}}
+}
+
+// reserve counts a request against its agent, before anything of it is waited
+// for.
+func (p *pool) reserve(agent string) (leave func(), ok bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.held[agent] >= p.share {
+		return nil, false
+	}
+	p.held[agent]++
+	return func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		if p.held[agent]--; p.held[agent] == 0 {
+			delete(p.held, agent)
+		}
+	}, true
+}
+
+func (p *pool) take() (leave func(), ok bool) {
+	select {
+	case p.places <- struct{}{}:
+		return func() { <-p.places }, true
+	default:
+		return nil, false
+	}
 }
 
 // New makes a server.
@@ -76,7 +127,13 @@ func New(o Options) (*Server, error) {
 	if o.Log == nil {
 		o.Log = func(string) {}
 	}
-	s := &Server{o: o, mux: http.NewServeMux(), requests: make(chan struct{}, maxRequests), waits: make(chan struct{}, maxWaits)}
+	if o.Clock == nil {
+		o.Clock = clock.System{}
+	}
+	if o.BodyTimeout <= 0 {
+		o.BodyTimeout = defaultBodyTimeout
+	}
+	s := &Server{o: o, mux: http.NewServeMux(), requests: newPool(maxRequests, agentShare), waits: newPool(maxWaits, agentWaits)}
 	s.mux.HandleFunc("GET /v1/tools", s.agent(s.requests, s.tools))
 	s.mux.HandleFunc("POST /v1/call", s.agent(s.requests, s.call))
 	s.mux.HandleFunc("GET /v1/calls/{id}", s.status)
@@ -106,13 +163,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mux.ServeHTTP(w, r)
 }
 
-type handler func(w http.ResponseWriter, r *http.Request, claims token.Claims)
+type handler func(w http.ResponseWriter, r *http.Request, claims token.Claims, body []byte)
 
 // authenticate verifies the one bearer token of a request. Nothing is read from
 // the query or a cookie.
 func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (token.Claims, bool) {
 	refused := func() (token.Claims, bool) {
 		s.o.Broker.Unauthenticated()
+		unread(w)
 		challenge := "Bearer"
 		if s.o.PublicURL != "" {
 			challenge += ` resource_metadata="` + strings.TrimRight(s.o.PublicURL, "/") + `/.well-known/oauth-protected-resource"`
@@ -136,30 +194,66 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (token.Cla
 	return claims, true
 }
 
-// acquire takes a place, or answers that there is none.
-func acquire(w http.ResponseWriter, places chan struct{}) (leave func(), ok bool) {
-	select {
-	case places <- struct{}{}:
-		return func() { <-places }, true
-	default:
-		fail(w, &model.Error{Code: model.CodeBusy, Message: "too many requests at once", RetryAfterS: 1})
-		return nil, false
-	}
+// unread marks a refusal of a request whose body was not read: the connection
+// is closed, so that the answer does not wait for the rest of the body.
+func unread(w http.ResponseWriter) { w.Header().Set("Connection", "close") }
+
+func busy(w http.ResponseWriter) {
+	fail(w, &model.Error{Code: model.CodeBusy, Message: "too many requests at once", RetryAfterS: 1})
 }
 
-func (s *Server) agent(places chan struct{}, h handler) http.HandlerFunc {
+// agent serves an authenticated request. It is counted against its agent first,
+// its body is read next, and only then does it take one of the places everyone
+// shares: a slow sender holds its own share and nothing else.
+func (s *Server) agent(of *pool, h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		claims, ok := s.authenticate(w, r)
 		if !ok {
 			return
 		}
-		leave, ok := acquire(w, places)
+		leave, ok := of.reserve(claims.Agent)
 		if !ok {
+			unread(w)
+			busy(w)
 			return
 		}
 		defer leave()
-		h(w, r, claims)
+		body, err := s.read(w, r)
+		if err != nil {
+			unread(w)
+			fail(w, err)
+			return
+		}
+		free, ok := of.take()
+		if !ok {
+			busy(w)
+			return
+		}
+		defer free()
+		h(w, r, claims, body)
 	}
+}
+
+// read takes in a whole body, within the limit and the time.
+func (s *Server) read(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	// With no body the server is already reading ahead, and a deadline would
+	// end the request.
+	if r.ContentLength == 0 {
+		return nil, nil
+	}
+	deadline := http.NewResponseController(w)
+	// A writer with no deadline, as in a test, is left without one.
+	_ = deadline.SetReadDeadline(s.o.Clock.Now().Add(s.o.BodyTimeout))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, broker.MaxBody))
+	var large *http.MaxBytesError
+	switch {
+	case errors.As(err, &large):
+		return nil, &model.Error{Code: model.CodeTooLarge, Message: "the body is over " + strconv.Itoa(broker.MaxBody) + " bytes"}
+	case err != nil:
+		return nil, &model.Error{Code: model.CodeBadRequest, Message: "the body did not arrive in time"}
+	}
+	_ = deadline.SetReadDeadline(time.Time{})
+	return body, nil
 }
 
 func write(w http.ResponseWriter, status int, body any) {
@@ -207,7 +301,7 @@ type toolBody struct {
 	Maturity    string     `json:"maturity"`
 }
 
-func (s *Server) tools(w http.ResponseWriter, _ *http.Request, claims token.Claims) {
+func (s *Server) tools(w http.ResponseWriter, _ *http.Request, claims token.Claims, _ []byte) {
 	tools, err := s.o.Broker.Tools(claims)
 	if err != nil {
 		fail(w, err)
@@ -254,27 +348,17 @@ func outcome(w http.ResponseWriter, out broker.Outcome, err error) {
 	}
 }
 
-func (s *Server) call(w http.ResponseWriter, r *http.Request, claims token.Claims) {
+func (s *Server) call(w http.ResponseWriter, r *http.Request, claims token.Claims, body []byte) {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" || r.Header.Get("Content-Encoding") != "" {
 		fail(w, &model.Error{Code: model.CodeBadRequest, Message: "the body is application/json, not encoded"})
-		return
-	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, broker.MaxBody))
-	if err != nil {
-		var large *http.MaxBytesError
-		if errors.As(err, &large) {
-			fail(w, &model.Error{Code: model.CodeTooLarge, Message: "the body is over " + strconv.Itoa(broker.MaxBody) + " bytes"})
-			return
-		}
-		fail(w, &model.Error{Code: model.CodeBadRequest, Message: "the body did not arrive"})
 		return
 	}
 	out, err := s.o.Broker.Call(r.Context(), claims, body)
 	outcome(w, out, err)
 }
 
-func (s *Server) resume(w http.ResponseWriter, r *http.Request, claims token.Claims) {
+func (s *Server) resume(w http.ResponseWriter, r *http.Request, claims token.Claims, _ []byte) {
 	out, err := s.o.Broker.Resume(r.Context(), claims, r.PathValue("id"))
 	outcome(w, out, err)
 }
@@ -295,7 +379,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	if seconds > 0 {
 		places = s.waits
 	}
-	s.agent(places, func(w http.ResponseWriter, r *http.Request, claims token.Claims) {
+	s.agent(places, func(w http.ResponseWriter, r *http.Request, claims token.Claims, _ []byte) {
 		got, err := s.o.Broker.Status(r.Context(), claims, r.PathValue("id"), time.Duration(seconds)*time.Second)
 		if err != nil {
 			fail(w, err)
