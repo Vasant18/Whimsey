@@ -85,6 +85,7 @@ const usage = `usage: whimsey [--config FILE] <command>
   vault rekey --key passphrase|shamir|keyfile [--shares N --threshold K] [--key-file F]
   vault export --agent-token-file F -out FILE [--resume ID]
   vault import FILE -key KEYFILE --from CHECKPOINTKEY
+  selftest                (--live --connection NAME --agent-token-file F, against the running server)
   --version
 `
 
@@ -231,7 +232,7 @@ func (c *cli) dispatch(args []string) error {
 	}
 	switch name {
 	case "selftest":
-		return fail(exitUsage, name, errors.New("this command is not built yet"))
+		return c.selftest(args)
 	case "--version", "version":
 		c.printf("%s\n", versionLine())
 		return nil

@@ -187,6 +187,7 @@ admin in v0.1.
 | `POST /admin/vault/rekey` | `vault rekey` |
 | `POST /admin/vault/export` | `vault export`: a body of `{"token": …, "resume": …}`; answers that the export is held, or gives the sealed file in base64 |
 | `POST /admin/log/rotate-key` | `log rotate-key` |
+| `POST /admin/selftest` | `selftest --live`: a body of `{"token": …, "connection": …}`; runs the read tools as that agent and answers with shapes, no content |
 
 No admin endpoint returns a stored secret in a readable form, and none approves
 a call. An export is the stored secrets sealed to the configured recipient, and

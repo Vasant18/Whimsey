@@ -295,6 +295,21 @@ is "an internal write" "$code $(field .status)" "200 done"
 api "$support" POST /v1/call "$read_issue"
 is "a read" "$code $(field .status) $(field .untrusted) $(field .result.title)" "200 done true Login fails"
 
+step "the self-test: built-in fakes, then the read tools of a running connection"
+whimsey selftest >selftest.out || die "selftest: $(<selftest.out)"
+[[ $(<selftest.out) != *FAILED* && $(<selftest.out) == *"checks held"* ]] || die "selftest: $(<selftest.out)"
+printf '%s\n' "$support" >support.token
+status=0
+whimsey selftest --live --connection github --agent-token-file support.token >live.out 2>&1 || status=$?
+is "a live self-test with no target: $(<live.out)" "$status" 3
+printf '\n[selftest]\ntarget = "acme/support"\n' >>connections/github.toml
+whimsey reload >/dev/null
+whimsey selftest --live --connection github --agent-token-file support.token >live.out || die "live selftest: $(<live.out)"
+[[ $(<live.out) == *"ok       list_issues"* && $(<live.out) != *"Login fails"* ]] || die "live selftest: $(<live.out)"
+status=0
+whimsey selftest --live --write --connection github --agent-token-file support.token >live.out 2>&1 || status=$?
+is "a live write" "$status" 2
+
 step "the read tainted the agent, so an internal write now waits"
 api "$support" POST /v1/call "$(comment acme/support 'After reading.')"
 is "a tainted write" "$code $(field .status)" "202 pending_approval"
@@ -562,7 +577,7 @@ done
 step "stopping and verifying"
 stop
 whimsey log verify --key pin.key --decisions decisions.json >verify.out || die "log verify"
-[[ $(<verify.out) == *"15 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
+[[ $(<verify.out) == *"16 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
 [[ $(<verify.out) != *UNPROVEN* ]] || die "unproven records: $(<verify.out)"
 cp -R data tampered
 sed -i.bak '3s/"time_ms":[0-9]/&1/' tampered/chain/000001.jsonl && rm tampered/chain/000001.jsonl.bak
@@ -627,7 +642,7 @@ curl -sS --cacert ca.pem -H "Authorization: Bearer $admin_token" \
 	"https://127.0.0.1:$shield_port/v1/decisions?from=$from&limit=100" >>decisions.json
 stop
 whimsey log verify --key pin.key --decisions decisions.json >verify.out || die "log verify after the export"
-[[ $(<verify.out) == *"16 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
+[[ $(<verify.out) == *"17 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
 
 step "importing into a new vault"
 sed -e 's/^data_dir = .*/data_dir = "restored"/' whimsey.toml >restored.toml

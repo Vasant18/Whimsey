@@ -52,6 +52,7 @@ Everything before "record intent" works without touching a provider credential.
 cmd/whimsey              flags, wiring, the CLI
 cmd/fakesaas             fake providers for tests and the demo
 cmd/whimsey-attack       the attack suite runner
+internal/selftest        `whimsey selftest`, against a fake GitHub it serves
 
 edge      internal/server    agent HTTP API and MCP
           internal/admin     the unix-socket API and its client

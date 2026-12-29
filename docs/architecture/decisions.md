@@ -908,3 +908,26 @@ friction nobody asked for, and Whimsey does not decide who may approve.
 **Consequence:** an operator who wants exports raises `approvers`, which then
 holds for every approval of that policy. Whimsey cannot see the number a
 control plane was given: the check reads the file.
+
+## The live self-test writes nothing
+
+**Chosen:** `selftest --live` runs read tools. `--write` is refused.
+
+**Alternatives:** a write and its undo, a comment then removed or a draft then
+removed.
+
+**Why:** no connector can delete what it made. Adding requests that delete, for
+a test, would widen what the broker can do with a credential, outside the tools
+a person can see and approve. A write is tried by hand through the ordinary
+call and approval, which tests the same path an agent takes.
+
+## The broker carries one fake, for its self-test
+
+**Chosen:** `internal/selftest` serves the fake GitHub on loopback, and `whimsey`
+imports it. It is the one helper the broker takes in, which the import test
+names.
+
+**Alternatives:** a separate self-test program; a self-test with no provider.
+
+**Why:** an operator checks the program that is installed, with no account. What
+is worth checking is the whole path to a provider.

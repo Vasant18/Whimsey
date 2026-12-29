@@ -493,8 +493,9 @@ rows in this table and cases in the attack suite.
 
 ## Live self-test
 
-`whimsey selftest --live --connection NAME` runs the connector's read tools, and
-with `--write` one write followed by its undo (a comment then removed, a draft
-then removed) against a test target named in the connection file under
-`[selftest]`. It prints what each call returned in shape only and records the
-date. It never runs in normal tests.
+`whimsey selftest --live --connection NAME --agent-token-file F` runs the
+connector's read tools against the target named in the connection file under
+`[selftest]`: a repository, a channel ID, a label ID or a calendar. It prints
+what each call returned in shape only, with the date. It tries no write: a
+person sends one through the API, reads the approval, approves it and checks the
+provider. It never runs in normal tests.

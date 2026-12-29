@@ -108,6 +108,17 @@ func (c *Client) Export(token, resume string) (Export, error) {
 	return out, err
 }
 
+// Selftest runs the read tools of a connection as the agent of the token.
+func (c *Client) Selftest(token, connection string) (Selftest, error) {
+	body, err := json.Marshal(selftestAsk{token, connection})
+	if err != nil {
+		return Selftest{}, err
+	}
+	var out Selftest
+	err = c.do(http.MethodPost, "/admin/selftest", nil, body, &out, maxAnswer)
+	return out, err
+}
+
 // Do makes one request and reads the answer into out, if it is not nil.
 func (c *Client) Do(method, path string, query url.Values, body []byte, out any) error {
 	return c.do(method, path, query, body, out, maxAnswer)

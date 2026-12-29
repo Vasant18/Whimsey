@@ -177,7 +177,8 @@ func TestWrongUseAndUnreachable(t *testing.T) {
 		{}, {"approve", "call_x"}, {"cred"}, {"cred", "show", "x"}, {"cred", "add"}, {"init"}, {"init", "--key", "kms"},
 		{"init", "--key", "shamir"}, {"init", "--key", "passphrase", "--shares", "3"}, {"revoke"}, {"revoke", "--all", "--connection", "x"},
 		{"calls", "resolve", "call_x"}, {"calls", "resolve", "call_x", "--sent", "--not-sent"}, {"taint", "clear", "a b"},
-		{"status", "extra"}, {"connector", "disable", "../whimsey"}, {"vault", "export"}, {"vault", "import"}, {"selftest"},
+		{"status", "extra"}, {"connector", "disable", "../whimsey"}, {"vault", "export"}, {"vault", "import"}, {"selftest", "--write"}, {"selftest", "--live"},
+		{"selftest", "--connection", "github"},
 		{"log", "show", "--since", "yesterday"}, {"unseal", "--force"},
 	} {
 		if code, out, errs := e.run("", args...); code != 2 || !strings.HasPrefix(errs, "whimsey: ") {

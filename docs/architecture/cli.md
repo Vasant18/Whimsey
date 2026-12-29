@@ -54,7 +54,7 @@ the others work on files.
 | `vault import FILE -key KEYFILE --from CHECKPOINTKEY` | | into a new, empty, initialised vault | 1 wrong key, another vault's file or a vault that is not empty |
 | `vault rekey --key passphrase\|shamir\|keyfile` | server | new KEK | 1, 4 |
 | `selftest` | | runs against built-in fakes, no account needed | 3 |
-| `selftest --live --connection NAME [--write]` | server | read tools; with `--write`, one write and its undo | 3, 6 |
+| `selftest --live --connection NAME --agent-token-file F` | server | the read tools of one connection; no write | 3, 6 |
 | `--version` | | `whimsey v0.1.0 (commit, date)` | |
 
 There is no `approve` command: use `veilctl approve`. There is no command that
@@ -151,10 +151,26 @@ vault uses `[key] file`. From a pipe each is one line, in that order.
 
 See [vault.md](vault.md#break-glass-export) for what the file holds.
 
+## Self-test
+
+`whimsey selftest` needs no configuration, account or server. It serves a fake
+GitHub on loopback, stands in for AgentShield, builds a vault in a temporary
+directory and checks what this build promises: sealed means refused, a write
+outside waits for a person and is sent once, bounds, secrets, redirects, private
+addresses and the records. Any check that does not hold exits 3.
+
+`whimsey selftest --live --connection NAME --agent-token-file F` has the running
+server call each read tool of one connection as that agent, through AgentShield
+and the records like any call. The arguments `repo`, `channel`, `label` and
+`calendar` come from `[selftest] target` in the connection file; a tool that
+needs another argument is skipped and said to be. Only the shape of each answer
+is printed. It exits 3 when a read fails or none ran, and 6 when one is held.
+
+`--write` is refused: see [decisions](decisions.md).
+
 ## Not built yet
 
-`selftest` answers that it is not built and exits 2. `record_content = true` in a
-connection is refused for the same reason.
+`record_content = true` in a connection is refused.
 
 ## Configuration example
 

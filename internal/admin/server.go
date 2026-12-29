@@ -175,6 +175,7 @@ func NewHandler(o Options) http.Handler {
 		"DELETE /admin/taint/{agent}":            s.clear,
 		"POST /admin/log/rotate-key":             s.rotateLogKey,
 		"POST /admin/vault/export":               s.export,
+		"POST /admin/selftest":                   s.selftest,
 	} {
 		mux.HandleFunc(pattern, s.serve(h))
 	}
@@ -443,6 +444,36 @@ type Export struct {
 type exportAsk struct {
 	Token  string `json:"token"`
 	Resume string `json:"resume,omitempty"`
+}
+
+type selftestAsk struct {
+	Token      string `json:"token"`
+	Connection string `json:"connection"`
+}
+
+// Selftest is what a live self-test found.
+type Selftest struct {
+	Checks []broker.LiveCheck `json:"checks"`
+}
+
+func (s *server) selftest(r *http.Request, body []byte) (any, error) {
+	var ask selftestAsk
+	if err := strictjson.Unmarshal(body, maxSecret, &ask); err != nil {
+		return nil, &model.Error{Code: model.CodeBadRequest, Message: "the request for a self-test cannot be read"}
+	}
+	refused := &model.Error{Code: model.CodeUnauthenticated, Message: "a self-test needs a valid agent token"}
+	if s.o.Verify == nil {
+		return nil, refused
+	}
+	claims, err := s.o.Verify(ask.Token)
+	if err != nil {
+		return nil, refused
+	}
+	checks, err := s.o.Broker.LiveSelftest(r.Context(), claims, ask.Connection)
+	if err != nil {
+		return nil, err
+	}
+	return Selftest{checks}, nil
 }
 
 func (s *server) export(r *http.Request, body []byte) (any, error) {

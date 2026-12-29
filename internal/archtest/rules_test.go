@@ -41,7 +41,7 @@ var layers = map[string]place{
 	"internal/fakegithub": {level: edge}, "internal/fakeslack": {level: edge}, "internal/fakegoogle": {level: edge},
 	"internal/fakeapi": {level: edge},
 	"internal/server":  {level: edge}, "internal/admin": {level: edge}, "internal/config": {level: edge},
-	"internal/signin": {level: edge},
+	"internal/signin": {level: edge}, "internal/selftest": {level: edge},
 	"internal/broker": {level: flow},
 	"internal/egress": {netOrState, "net"}, "internal/mint": {netOrState, "net"}, "internal/shield": {netOrState, "net"},
 	"internal/vault": {netOrState, "state"}, "internal/chain": {netOrState, "state"},
@@ -84,7 +84,11 @@ const keyMaker, keyMakerModule = "internal/testkit/recovery", "github.com/Vasant
 
 // helpers are not the broker: the fakes and the attack suite. Only another
 // helper imports one, outside tests.
-var helpers = []string{"cmd/fakesaas", "cmd/whimsey-attack", "internal/fakeapi", "internal/fakegithub", "internal/fakeslack", "internal/fakegoogle"}
+var helpers = []string{"cmd/fakesaas", "cmd/whimsey-attack", "internal/selftest",
+	"internal/fakeapi", "internal/fakegithub", "internal/fakeslack", "internal/fakegoogle"}
+
+// The broker itself takes in one helper, for `whimsey selftest`.
+const selfTest, selfTester = "internal/selftest", "cmd/whimsey"
 
 var (
 	networkImporters = []string{"internal/egress", "internal/shield", "internal/server", "internal/admin", "internal/signin"}
@@ -250,6 +254,8 @@ func (c *checker) mayImport(from, to string) bool {
 	switch {
 	case a.level == 0 || b.level == 0:
 		return false
+	case to == selfTest && from == selfTester:
+		return true
 	case slices.Contains(helpers, to) && !slices.Contains(helpers, from):
 		return false
 	case a.level == base:
