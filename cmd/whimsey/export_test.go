@@ -25,16 +25,21 @@ type row struct {
 	Hash   string `json:"hash"`
 }
 
+// sealed is one record with the hash its own content has.
+func sealed(seq int64, prev, body string) row {
+	r := row{Seq: seq, Prev: prev, TimeMs: 1000, Kind: "decision", Body: body}
+	sum := sha256.Sum256(fmt.Appendf(nil, "veil decision record v1\x00%d\n%s\n%d\n%s\n%s", r.Seq, r.Prev, r.TimeMs, r.Kind, r.Body))
+	r.Hash = hex.EncodeToString(sum[:])
+	return r
+}
+
 // chained builds records as AgentShield chains them.
 func chained(bodies ...string) []row {
 	prev := strings.Repeat("0", 64)
 	var out []row
 	for i, body := range bodies {
-		r := row{Seq: int64(i + 1), Prev: prev, TimeMs: 1000, Kind: "decision", Body: body}
-		sum := sha256.Sum256(fmt.Appendf(nil, "veil decision record v1\x00%d\n%s\n%d\n%s\n%s", r.Seq, r.Prev, r.TimeMs, r.Kind, r.Body))
-		r.Hash = hex.EncodeToString(sum[:])
-		prev = r.Hash
-		out = append(out, r)
+		out = append(out, sealed(int64(i+1), prev, body))
+		prev = out[i].Hash
 	}
 	return out
 }
@@ -92,6 +97,11 @@ func TestAnExportIsCountedOnceAndCheckedWhole(t *testing.T) {
 		"a link that was changed":   page(t, rows[0], rows[1], rows[2], relinked),
 		"a number that was changed": page(t, rows[0], rows[1], rows[2], renumbered),
 		"a first record not first":  page(t, row{Seq: 1, Prev: rows[0].Hash, Kind: "decision", Body: "{}", Hash: rows[1].Hash}),
+		// Each of these has a right hash, so only one rule can refuse it.
+		"another last record beside the first": page(t, rows...) + page(t, sealed(4, rows[2].Hash, allowed("whimsey", "allow", "comment_issue"))),
+		"a number skipped":                     page(t, append(append([]row(nil), rows...), sealed(6, rows[3].Hash, "{}"))...),
+		"a link to the wrong record":           page(t, rows[0], rows[1], rows[2], sealed(4, rows[1].Hash, "{}")),
+		"a first record that follows one":      page(t, sealed(1, rows[0].Hash, "{}")),
 	} {
 		if _, err := count(export); err == nil || !errors.Is(err, decisions.ErrBroken) {
 			t.Errorf("%s: %v", name, err)
