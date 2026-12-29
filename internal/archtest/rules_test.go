@@ -47,6 +47,7 @@ var layers = map[string]place{
 	"internal/vault": {netOrState, "state"}, "internal/chain": {netOrState, "state"},
 	"internal/held": {netOrState, "state"}, "internal/statefs": {netOrState, "state"},
 	"internal/sys":       {netOrState, "state"},
+	"internal/backup":    {netOrState, "state"},
 	"internal/connector": {level: core}, "internal/connector/github": {level: core},
 	"internal/connector/slack": {level: core}, "internal/connector/gmail": {level: core},
 	"internal/connector/gcalendar": {level: core}, "internal/connector/openapi": {level: core},

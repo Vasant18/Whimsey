@@ -71,6 +71,7 @@ net       internal/egress    the only dialer for providers; attaches credentials
 state     internal/vault     sealed entries, KEK sources, export
           internal/chain     hash chain, checkpoints, verify
           internal/held      sealed held calls
+          internal/backup    the backup file; restore into an empty home
           internal/statefs   atomic writes, permissions, the lock
           internal/sys       peer credentials and terminal echo; the only unsafe
 
