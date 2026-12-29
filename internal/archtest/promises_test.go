@@ -24,7 +24,7 @@ var owners = map[string]string{
 	"archtest": "internal/archtest", "broker": "internal/broker", "chain": "internal/chain",
 	"connector": "internal/connector", "contracttest": "contracttest", "egress": "internal/egress",
 	"github": "internal/connector/github", "gmail": "internal/connector/gmail", "mint": "internal/mint",
-	"respond": "internal/respond", "safeout": "internal/safeout", "schema": "internal/schema",
+	"respond": "internal/respond", "scan": "internal/scan", "safeout": "internal/safeout", "schema": "internal/schema",
 	"server": "internal/server", "shield": "internal/shield", "statefs": "internal/statefs",
 	"token": "internal/token", "vault": "internal/vault",
 }

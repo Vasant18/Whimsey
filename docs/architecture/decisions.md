@@ -311,15 +311,25 @@ person instead of sending silently.
 
 ## The scanner knows fingerprints, not plaintext
 
-**Chosen:** when the vault is unsealed Whimsey keeps, for every static secret,
-its length, a keyed rolling hash and a SHA-256, for the plain, base64 and
-percent-encoded forms. Responses and outbound effects are searched with these.
-The secrets used by the current call are searched exactly.
+**Chosen:** `scan` keeps keyed hashes of 10-byte pieces of every held secret,
+and no secret. The vault adds each secret it opens, `mint` each token it gets,
+and the set closes when the vault seals: an answer that cannot be searched is
+not shown. Encodings are not stored; the text is decoded and then searched,
+with white space and unseen characters left out. The secret used by the current
+call is also searched exactly, by `egress`.
 
-**Alternatives:** keep every secret decrypted; search only for known shapes.
+**Alternatives:** keep every secret decrypted; search only for known shapes;
+fingerprint each whole secret in its encoded forms; overlapping pieces.
 
 **Why:** a secret from any connection is found without holding all of them in
-memory.
+memory, in any base64 alignment or percent spelling, and also when only part of
+it comes back. Pieces do not overlap, so knowing one does not make the next
+cheap to guess. A fixed start that every token of a provider has, and the
+framing every key of a kind has, are left out: they are no evidence.
+
+**Consequence:** a part under 19 bytes can fall across two pieces. Such parts
+are found only when the values that hold them follow one another. A secret with
+fewer than 4 characters other than spaces cannot be stored.
 
 ## The core types pull in no network package
 
@@ -453,10 +463,34 @@ are blocked unless their range is sealed.
 
 **Chosen:** `egress` replaces the key or token it attached, plain or in base64,
 percent or JSON form, with `[secret]` and marks the answer as echoed.
-`respond` still scans every answer; the mark is what records `leak.response`.
+`respond` still searches every answer, for every held secret; the mark is
+recorded as `leak.response` too.
 
-**Why:** `egress` is the last place that holds the value, and a minted token is
-known nowhere else.
+**Why:** `egress` searches for the exact value it sent. The scanner's pieces
+cover every other credential and every token minted since the vault was
+unsealed, which `egress` does not see.
+
+## A tool lists the result fields an agent may see
+
+**Chosen:** `connector.Info` lists result fields as paths such as
+`customer.name`. `respond` builds the result again from those names alone, each
+holding a plain value or what is listed under it. A value of another kind is
+left out and counted. No list means no data.
+
+**Alternatives:** trust each connector's `Filter` to keep only what it should.
+
+**Why:** the invariant then holds for every connector, also one built from an
+operator's OpenAPI file.
+
+## What an answer that cannot be shown becomes
+
+**Chosen:** a held secret inside one value replaces the value; a token shape
+replaces the matched text; a secret cut over several values refuses the whole
+answer. For a read the refusal is an error. For a write the provider accepted,
+the call is done with no data and a note. A provider's error body is never
+passed on.
+
+**Why:** an error after an accepted write invites the agent to send it again.
 
 ## A minted token must say what it covers
 

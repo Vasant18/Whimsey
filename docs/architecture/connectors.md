@@ -31,7 +31,7 @@ the policy. Whimsey never hands one out, so the narrowing that matters is here.
   bidirectional controls and zero-width characters.
 - Path values are one segment each and percent-encoded by `egress`; `.`, `..`,
   `/` and `%` are refused in them.
-- Responses are filtered to the listed fields. `untrusted` is true for every
+- A tool lists its result fields. Responses are filtered to the listed fields. `untrusted` is true for every
   tool that returns text someone else could have written.
 - Only the content types a tool lists are read. A result over its cap (256 KiB
   unless the tool says less) is cut and marked `truncated`.
