@@ -369,7 +369,7 @@ func TestASecretOfShortWordsIsFoundInAForm(t *testing.T) {
 
 // The URL alphabet differs in two characters, which letters rarely reach.
 func TestTheURLFormOfBase64IsRead(t *testing.T) {
-	secret := filler("low", 9) + strings.Repeat("?>?~??", 4) + filler("high", 9)
+	secret := filler("low", 9) + "??????>>>>>>??????>>>>>>" + filler("high", 9)
 	encoded := base64.RawURLEncoding.EncodeToString([]byte(secret))
 	if !strings.Contains(encoded, "-") || !strings.Contains(encoded, "_") {
 		t.Fatalf("the form holds neither: %s", encoded)
