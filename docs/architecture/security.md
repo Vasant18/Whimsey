@@ -16,7 +16,7 @@ listed test does not exist in the repository once the part that owns it is in.
 | The data directory without the external key opens nothing | `TestDataDirAloneOpensNothing` | `vault` |
 | While sealed, every call is refused and no provider is contacted | `TestSealedRefusesEverything` | `broker` |
 | A replaced refresh token is on disk before the new access token is used | `TestRefreshTokenStoredBeforeUse` | `mint` |
-| An export needs a spent approval and opens only with the recipient key | `TestExportNeedsSpentApproval` | `broker` |
+| An export needs a spent approval and opens only with the recipient key | `TestExportNeedsSpentApproval` | `export` |
 
 ## Decisions and approvals
 

@@ -121,6 +121,39 @@ func TestPlantedPromisesAreCaught(t *testing.T) {
 	}
 }
 
+// A promise of a part not built yet is due as soon as the part is.
+func TestAPromiseOfALaterPartIsDueWithIt(t *testing.T) {
+	root := t.TempDir()
+	for name, content := range map[string]string{
+		"docs/architecture/security.md": "| Invariant | Test | Where |\n|---|---|---|\n| x | `TestExport` | `export` |\n",
+		"internal/broker/b_test.go":     "package broker\n",
+		"go.mod":                        "module m\n",
+	} {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	due := func() []string {
+		t.Helper()
+		found, rows, err := checkPromises(root)
+		if err != nil || rows != 1 {
+			t.Fatal(rows, err)
+		}
+		return found
+	}
+	if got := due(); len(got) != 0 {
+		t.Errorf("due before the part: %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module m\nrequire github.com/Vasant18/krypt v0.1.1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, due(), []string{"TestExport is promised and not in internal/broker"})
+}
+
 func TestWorkflows(t *testing.T) {
 	files, err := filepath.Glob("../../.github/workflows/*")
 	if err != nil || len(files) == 0 {
