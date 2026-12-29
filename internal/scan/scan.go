@@ -3,22 +3,19 @@
 package scan
 
 import (
-	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"slices"
 	"sync"
 )
 
 const (
-	piece  = 10 // bytes of a secret that one fingerprint covers
-	least  = 4  // a shorter secret would match ordinary text
-	header = 64 // characters at the start of a private key that other keys share
+	piece = 10 // bytes of a secret that one fingerprint covers
+	least = 4  // a shorter secret would match ordinary text
 )
 
 var (
@@ -126,8 +123,8 @@ func (s *Set) Mark(label string, secret []byte) (Marks, error) {
 // bodies are the parts of a secret that tell it from any other, with no white
 // space, which a search also leaves out.
 func bodies(secret []byte) [][]byte {
-	if text, ok := pemBody(secret); ok {
-		return [][]byte{text}
+	if keys, ok := keyBodies(secret); ok {
+		return keys
 	}
 	out := [][]byte{skipPrefix(compact(secret))}
 	if slices.Contains(secret, ' ') {
@@ -142,30 +139,6 @@ func bodies(secret []byte) [][]byte {
 		clear(plus)
 	}
 	return out
-}
-
-var armor = regexp.MustCompile(`-----(?:BEGIN|END)[A-Za-z0-9 ]*-----`)
-
-// pemBody is what a private key holds between and around its markers, whether
-// its breaks are real, written out or missing. A body too short to tell from the
-// start of any key is not used.
-func pemBody(secret []byte) ([]byte, bool) {
-	if !bytes.Contains(secret, []byte("PRIVATE KEY")) || !armor.Match(secret) {
-		return nil, false
-	}
-	text := armor.ReplaceAll(secret, []byte(" "))
-	defer clear(text)
-	for _, written := range []string{`\r`, `\n`} {
-		spaced := bytes.ReplaceAll(text, []byte(written), []byte(" "))
-		clear(text)
-		text = spaced
-	}
-	body := compact(text)
-	if len(body) < header+piece {
-		clear(body)
-		return nil, false
-	}
-	return body[header:], true
 }
 
 // skipPrefix leaves out what every token of a kind starts with.
