@@ -378,16 +378,18 @@ func TestAPayloadIsReadStrictly(t *testing.T) {
 		return list(changed)
 	}
 	for name, payload := range map[string]string{
-		"nothing":             ``,
-		"no list":             `{}`,
-		"a null list":         `{"entries":null}`,
-		"another key":         `{"entries":[` + payloadEntry("a") + `],"more":1}`,
-		"data after":          list(payloadEntry("a")) + `{}`,
-		"two names":           list(payloadEntry("a"), payloadEntry("a")),
-		"no name":             edit(`"name":"a",`, ``),
-		"a reserved name":     list(payloadEntry(signingKeyName)),
-		"a bad name":          list(payloadEntry("../a")),
-		"a key of the vault":  edit(`"kind":"api-key"`, `"kind":"signing-key"`),
+		"nothing":            ``,
+		"no list":            `{}`,
+		"a null list":        `{"entries":null}`,
+		"another key":        `{"entries":[` + payloadEntry("a") + `],"more":1}`,
+		"data after":         list(payloadEntry("a")) + `{}`,
+		"two names":          list(payloadEntry("a"), payloadEntry("a")),
+		"no name":            edit(`"name":"a",`, ``),
+		"a reserved name":    list(payloadEntry(signingKeyName)),
+		"a bad name":         list(payloadEntry("../a")),
+		"a key of the vault": edit(`"kind":"api-key"`, `"kind":"signing-key"`),
+		"a whole key of the vault": list(`{"name":"a","kind":"held-key","version":1,"origins":[],"allow_private":[],` +
+			`"secret":{"seed":"` + strings.Repeat("A", 43) + `"}}`),
 		"no kind":             edit(`"kind":"api-key",`, ``),
 		"version nought":      edit(`"version":1`, `"version":0`),
 		"a fraction":          edit(`"version":1`, `"version":1.5`),

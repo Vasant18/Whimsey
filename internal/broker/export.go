@@ -261,6 +261,7 @@ func (b *Broker) sealExport(j *job, d shield.Decision, listed []vault.Listed) (E
 	}
 	file := slices.Concat(unsigned, signature)
 	sum := sha256.Sum256(file)
+	b.stop("signed")
 	out := Exported{
 		CallID: j.id, File: file, SHA256: hex.EncodeToString(sum[:]), Recipient: b.recipient.Fingerprint(),
 		Signer: chain.FormatPublicKey(public), Entries: len(listed),

@@ -331,6 +331,36 @@ func TestAChangeWhileAgentShieldAnswersExportsNothing(t *testing.T) {
 	}
 }
 
+// The held approval itself, without the step that says a person gave it.
+func TestAnUnspentApprovalExportsNothing(t *testing.T) {
+	w := exporting(t)
+	held := w.askedExport()
+	w.plane.answer(func(token.Claims, []byte) (shield.Decision, error) {
+		return shield.Decision{Action: shield.Run, Step: "role", Approval: held.Approval}, nil
+	})
+	out, err := w.export(held.CallID)
+	wantCode(t, err, model.CodeFloorNotMet)
+	noFile(t, out)
+	if len(w.records(chain.KindVaultExport)) != 0 {
+		t.Fatal("recorded as exported")
+	}
+}
+
+// The file is signed and whole, and still not given: its record failed.
+func TestAnExportThatIsSignedButNotRecordedGivesNoFile(t *testing.T) {
+	w := exporting(t)
+	held := w.askedExport()
+	w.plane.set(t, held.Approval, shield.Approved)
+	w.b.crash = func(at string) {
+		if at == "signed" {
+			must(t, w.b.chain.Close())
+		}
+	}
+	out, err := w.export(held.CallID)
+	wantCode(t, err, model.CodeChainUnavailable)
+	noFile(t, out)
+}
+
 func TestAnExportTheChainCannotRecordGivesNoFile(t *testing.T) {
 	w := exporting(t)
 	held := w.askedExport()
