@@ -1,0 +1,8 @@
+args    {"channel":"G0PRIVATE01"}
+tree    {"ctx":{"connection":"slack","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"channel":"G0PRIVATE01","cursor":"","external":false,"limit":20,"risk":"read","tool":"read_history","tool_version":1}}
+
+GET /api/conversations.history?channel=G0PRIVATE01&limit=20
+Accept: application/json
+read only: true
+
+

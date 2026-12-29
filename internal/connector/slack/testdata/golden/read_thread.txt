@@ -1,0 +1,8 @@
+args    {"channel":"C0PARTNERS1","ts":"1700000000.000100","cursor":"bmV4dF90czox"}
+tree    {"ctx":{"connection":"slack","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"channel":"C0PARTNERS1","cursor":"bmV4dF90czox","external":false,"risk":"read","tool":"read_thread","tool_version":1,"ts":"1700000000.000100"}}
+
+GET /api/conversations.replies?channel=C0PARTNERS1&cursor=bmV4dF90czox&limit=100&ts=1700000000.000100
+Accept: application/json
+read only: true
+
+

@@ -1,0 +1,9 @@
+args    {"channel":"C0INTERNAL1","text":"Done."}
+tree    {"ctx":{"connection":"slack","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"channel":"C0INTERNAL1","external":false,"risk":"write","text":"Done.\n\nSent by agent triage-bot through Whimsey","tool":"post_message","tool_version":1}}
+
+POST /api/chat.postMessage
+Accept: application/json
+Content-Type: application/json; charset=utf-8
+read only: false
+
+{"channel":"C0INTERNAL1","text":"Done.\n\nSent by agent triage-bot through Whimsey","link_names":false,"mrkdwn":false,"unfurl_links":false,"unfurl_media":false,"unfurl_app_links":false}

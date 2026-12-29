@@ -1,0 +1,9 @@
+args    {"channel":"C0INTERNAL1","thread_ts":"1700000000.000100","text":"Looking into it."}
+tree    {"ctx":{"connection":"slack","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"channel":"C0INTERNAL1","external":false,"risk":"write","text":"Looking into it.","thread_ts":"1700000000.000100","tool":"reply_thread","tool_version":1}}
+
+POST /api/chat.postMessage
+Accept: application/json
+Content-Type: application/json; charset=utf-8
+read only: false
+
+{"channel":"C0INTERNAL1","thread_ts":"1700000000.000100","text":"Looking into it.","reply_broadcast":false,"link_names":false,"mrkdwn":false,"unfurl_links":false,"unfurl_media":false,"unfurl_app_links":false}

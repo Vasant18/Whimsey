@@ -1,0 +1,8 @@
+args    {}
+tree    {"ctx":{"connection":"slack","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"risk":"read","tool":"list_channels","tool_version":1}}
+
+GET /api/users.conversations?exclude_archived=true&limit=999&types=public_channel%2Cprivate_channel
+Accept: application/json
+read only: true
+
+

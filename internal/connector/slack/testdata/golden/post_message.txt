@@ -1,0 +1,9 @@
+args    {"channel":"C0PARTNERS1","text":"Fix is out <!channel> & <https://example.com/?a=1|docs>"}
+tree    {"ctx":{"connection":"slack","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"channel":"C0PARTNERS1","external":true,"risk":"write","text":"Fix is out \u003c!channel\u003e \u0026 \u003chttps://example.com/?a=1|docs\u003e","tool":"post_message","tool_version":1}}
+
+POST /api/chat.postMessage
+Accept: application/json
+Content-Type: application/json; charset=utf-8
+read only: false
+
+{"channel":"C0PARTNERS1","text":"Fix is out \u0026lt;!channel\u0026gt; \u0026amp; \u0026lt;https://example.com/?a=1|docs\u0026gt;","link_names":false,"mrkdwn":false,"unfurl_links":false,"unfurl_media":false,"unfurl_app_links":false}

@@ -153,10 +153,13 @@ only a number, and its result is not marked as untrusted.
 
 **Authentication:** a bot token stored as `api-key`.
 **Host:** `https://slack.com` (`/api/<method>`).
-Slack answers 200 with `ok: false` for errors; the connector maps `error` codes
-to Whimsey's codes and drops the text.
 
 ```toml
+schema = "whimsey.connection/1"
+connector = "slack"
+credential = "slack-bot"
+mode = "shared"
+
 [bounds]
 channels = ["C0123456789", "C0987654321"]   # IDs, not names
 internal_channels = ["C0123456789"]         # others, including Slack Connect, are external
@@ -165,18 +168,62 @@ max_text = 4000
 footer = true
 ```
 
-| Tool | Risk | Bot scope | Effect fields | Returns |
-|---|---|---|---|---|
-| `list_channels` | read | channels:read, groups:read | — | the allowed channels only: id, name, topic |
-| `read_history` | read | channels:history, groups:history | channel, limit, cursor | user, text, ts, thread_ts |
-| `read_thread` | read | channels:history, groups:history | channel, ts, cursor | user, text, ts |
-| `post_message` | write | chat:write | channel, text | ts |
-| `reply_thread` | write | chat:write | channel, thread_ts, text | ts |
+A channel ID starts with `C`, or with `G` for an older private channel. A name,
+a user ID (`U`, `W`) and a direct message (`D`) are refused in the file and in a
+call. `direct_messages = true` does not start. With no `internal_channels`
+every write is external. `max_text` is 4000 when not set, and no more.
 
-Text is sent with `&`, `<` and `>` escaped, so `<!channel>` and disguised links
-arrive as the characters the approver read. `link_names`, `unfurl_links` and
-`unfurl_media` are false; `blocks` and `attachments` are never sent. File
-upload and search are left out.
+| Tool | Risk | Bot scope | Slack method | Effect fields | Returns |
+|---|---|---|---|---|---|
+| `list_channels` | read | channels:read, groups:read | users.conversations | — | the allowed channels the app is in: id, name, topic |
+| `read_history` | read | channels:history, groups:history | conversations.history | channel, limit, cursor | user, text, ts, thread_ts; next_cursor |
+| `read_thread` | read | channels:history, groups:history | conversations.replies | channel, ts, cursor | user, text, ts; next_cursor |
+| `post_message` | write | chat:write | chat.postMessage | channel, text | ts |
+| `reply_thread` | write | chat:write | chat.postMessage | channel, thread_ts, text | ts |
+
+`limit` is 1 to 100 and 20 when not given; a thread is read 100 messages at a
+time. There is no tool that uploads, searches, edits, deletes, reacts, invites
+or opens a conversation.
+
+**What the approver reads is what is posted.** The effect holds the text as a
+person in the channel will see it, footer included. It is sent with `&`, `<`
+and `>` escaped, so `<!channel>`, `<@U…>`, a link with other words on it and a
+date arrive as those characters. `link_names`, `mrkdwn`, `unfurl_links`,
+`unfurl_media`, `unfurl_app_links` and `reply_broadcast` are always false, so a
+typed `@here` notifies nobody, `~struck~` text is not struck through and Slack
+fetches no preview of an address. `blocks`, `attachments`, `username` and icons
+are never sent. What is sent, escapes and footer counted, is at most 4000
+characters, because Slack may split a longer message.
+
+**Answers.** Slack answers 200 with `ok: false` for errors; the connector maps
+`error` codes to Whimsey's codes and drops the text. Where a write's answer
+does not say what happened (`fatal_error`, `internal_error`,
+`service_unavailable`, or an answer with no readable `ok`), the call is kept as
+`outcome_unknown`. History is given oldest first. `&lt;`, `&gt;` and `&amp;` in
+what is read become the characters, so the secret search sees them. A direct
+message or group direct message is never listed. A write returns only a
+timestamp.
+
+**What this does not do.**
+
+- Slack's scopes are for the whole workspace. A stolen bot token is not held to
+  the channel list; the app can also be left out of channels it should not see.
+- A group direct message has an ID like a private channel's. If one is listed,
+  and the app is in it, it is posted to. Grant no `im:` or `mpim:` scope.
+- Whimsey does not ask Slack whether a channel is shared. A channel listed in
+  `internal_channels` that is, or later becomes, a Slack Connect channel is
+  still treated as internal.
+- `:name:` is drawn as an emoji, a custom one as its image. An address is
+  still a link a person can click, and one spelt with look-alike letters reads
+  as the other.
+- An app of the workspace that previews its own domains may still be told of
+  such an address.
+- A `thread_ts` that names no message may be posted as a new message.
+- The list of channels and a page of history are one request each. More than one
+  page of channels is reported, not followed.
+- A number with a fraction anywhere in an answer makes it unreadable, as for
+  every provider.
+- Nothing here has run against Slack itself: the connector is `early`.
 
 ## Google (`gmail`, `gcalendar`)
 

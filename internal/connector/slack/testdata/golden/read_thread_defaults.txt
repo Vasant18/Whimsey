@@ -1,0 +1,8 @@
+args    {"channel":"C0INTERNAL1","ts":"1700000000.000100"}
+tree    {"ctx":{"connection":"slack","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"channel":"C0INTERNAL1","cursor":"","external":false,"risk":"read","tool":"read_thread","tool_version":1,"ts":"1700000000.000100"}}
+
+GET /api/conversations.replies?channel=C0INTERNAL1&limit=100&ts=1700000000.000100
+Accept: application/json
+read only: true
+
+

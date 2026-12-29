@@ -727,6 +727,21 @@ refusal is a tool result.
 **Why:** the revision lists an unknown tool with protocol errors, and the broker
 still counts the refusal.
 
+## Slack text is sent plain
+
+**Chosen:** `&`, `<` and `>` are escaped, and `mrkdwn`, `link_names`, the three
+unfurl switches and `reply_broadcast` are sent as false. An approval shows the
+text itself. A write whose answer does not say whether it happened is
+`outcome_unknown`, also on status 200.
+
+**Alternatives:** allow `mrkdwn`; turn a checked subset of Markdown into links
+and bold; read every `ok: false` as a failure.
+
+**Why:** an approver reads characters, not a rendering, so anything Slack would
+draw differently is a place where the two can differ. Slack says of some errors
+that part of the work may have been done, and an agent told of a failure sends
+again.
+
 ## What changed from DESIGN.md
 
 | Design said | Architecture says |

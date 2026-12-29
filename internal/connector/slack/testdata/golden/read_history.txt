@@ -1,0 +1,8 @@
+args    {"channel":"C0INTERNAL1","limit":5,"cursor":"bmV4dF90czox"}
+tree    {"ctx":{"connection":"slack","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"channel":"C0INTERNAL1","cursor":"bmV4dF90czox","external":false,"limit":5,"risk":"read","tool":"read_history","tool_version":1}}
+
+GET /api/conversations.history?channel=C0INTERNAL1&cursor=bmV4dF90czox&limit=5
+Accept: application/json
+read only: true
+
+
