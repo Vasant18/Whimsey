@@ -1079,3 +1079,54 @@ Atlassian and the helper; the demo uses 18104, 18105 and 18109.
 
 **Why:** the first ten are all in use by the script and the suite, and moving
 them would change what is documented and tested for 0.1.
+
+## A backup is made with the server stopped
+
+**Chosen:** `whimsey backup` takes the data directory's lock and is refused while
+a server holds it.
+
+**Alternatives:** copy while the server runs and retry until two reads agree; a
+snapshot taken by the server on request over the admin socket.
+
+**Why:** a running server appends to the chain and, during a rotation, holds an
+entry in two versions. A copy of that is not one state, and a restore of it
+would be refused at the next unseal or, worse, would drop a credential version
+that the chain says exists. A stopped service is the one state that the
+existing readers already check. A file system snapshot remains for a host that
+cannot stop.
+
+**Consequence:** a passphrase or shares vault is unsealed again after each
+backup. A key file vault starts unsealed.
+
+## A backup is a file of its own with a closed list of names
+
+**Chosen:** a manifest and the files it lists, in a format of this project, read
+by a grammar that has no place for a path outside the home.
+
+**Alternatives:** a tar or zip file.
+
+**Why:** an archive format that carries paths, links, devices and modes leaves
+the reader to refuse each one, and a missed one is a write outside the home. A
+list of area, closed name and size has none of them. The reader is small enough
+to fuzz.
+
+## A backup is not signed
+
+**Chosen:** digests of every file and of the whole archive, the chain's head and
+last checkpoint in the manifest, and optional checks on restore: the public
+checkpoint key, a saved checkpoint and the archive's SHA-256.
+
+**Alternatives:** sign with the checkpoint key; a MAC under the key encryption
+key.
+
+**Why:** both need the vault unsealed, and a backup that needs the key is a
+backup of a running secret. The checks on restore are the ones `log verify`
+already offers, and the digest covers the connection files, which no key signs.
+
+## A restore brings back no held call and no approval
+
+**Chosen:** `held/` is not in a backup. Taint and the day's count are.
+
+**Why:** a held call that was resumed after the backup is, in the backup, one
+that was not. Restoring it would let an approval run a second time. Taint and a
+count only ever refuse, so carrying them forward cannot loosen anything.

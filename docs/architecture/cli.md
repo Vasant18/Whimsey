@@ -52,6 +52,8 @@ the others work on files.
 | `log rotate-key` | server | new checkpoint key | 4 |
 | `vault export --agent-token-file F -out FILE [--resume ID]` | server | sealed export after approval | 1 cancelled or already given, 2 the file exists, 5 denied, 6 held |
 | `vault import FILE -key KEYFILE --from CHECKPOINTKEY` | | into a new, empty, initialised vault | 1 wrong key, another vault's file or a vault that is not empty |
+| `backup --out FILE` | | writes the sealed vault, the chain, the state files and the connection files to one file, with no server running; see [backup.md](backup.md) | 1 a server holds the directory, 2 the file exists or the configuration is refused, 3 the chain does not verify |
+| `restore FILE --home DIR [--key FILE] [--checkpoint FILE] [--sha256 HEX]` | | into a home that does not exist or is empty; needs no configuration | 2 the archive or the home is refused, 3 the chain does not verify |
 | `vault rekey --key passphrase\|shamir\|keyfile` | server | new KEK | 1, 4 |
 | `selftest` | | runs against built-in fakes, no account needed | 3 |
 | `selftest --live --connection NAME --agent-token-file F` | server | the read tools of one connection; no write | 3, 6 |

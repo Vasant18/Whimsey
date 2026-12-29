@@ -9,7 +9,7 @@ at run time from a prefix and filler, never written whole.
 |---|---|---|
 | unit | each package alone, with a fake clock | every change |
 | property | dialer addresses, decision answers, canonical bytes, chain tamper, path segments | every change |
-| fuzz | arguments, recipient normalisation, the response scanner, the OpenAPI importer, chain and export readers | short in CI, long by hand |
+| fuzz | arguments, recipient normalisation, the response scanner, the OpenAPI importer, chain, export and backup readers | short in CI, long by hand |
 | integration | the whole broker against the fakes and a stub control plane | every change |
 | contract | the broker against a real `veilcp`, in `contracttest/` | every change |
 | conformance | every kind of `/mcp` answer against the published schema of the protocol revision, in `internal/server/testdata/mcp` | every change |

@@ -218,5 +218,7 @@ erased, and the command exits 1 and says the provider-side token may still work.
 
 ## Backup
 
-Back up the data directory as it is: everything secret in it is sealed. Keep the
-KEK source somewhere else. A backup plus the key is the whole vault.
+`whimsey backup` writes the sealed files, the chain and the connection files to
+one archive, and `whimsey restore` puts it into an empty home. Everything secret
+in it is sealed, and the key source is kept somewhere else: a backup plus the
+key is the whole vault. See [backup.md](backup.md).

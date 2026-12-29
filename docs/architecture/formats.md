@@ -34,6 +34,7 @@ says what a schema cannot.
 | call tree sent to AgentShield | `tool_version` in the effect | [tree](formats/tree.schema.json) | broker |
 | HTTP API bodies | path prefix `/v1` | [api](formats/api.schema.json) | server |
 | export file | `whimsey.export/1` | [export](formats/export.schema.json) | vault |
+| backup file | `whimsey.backup/1` | [backup](formats/backup.schema.json) | `backup` |
 | Shamir share | `whimsey-share-1` | below | `init`, `rekey` |
 | login helper configuration `whimsey-login.json` (0.2, not built) | `whimsey.login/1` | [login](formats/login.schema.json) | operator |
 | login helper journal `journal.jsonl` (0.2, not built) | `whimsey.login.journal/1` | [login-journal](formats/login-journal.schema.json) | helper |
