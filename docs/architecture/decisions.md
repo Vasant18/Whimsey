@@ -566,6 +566,20 @@ timeout still applies.
 up. `mint` remembers a lost token until the credential changes; after a restart
 the broker reads the same from a start with no done.
 
+## The footer is part of the effect
+
+**Chosen:** `connector.Connection` carries `Agent`, the agent a call is for,
+which the broker sets on its copy before `Render` and `Check`. A connector with
+`footer = true` puts the footer on the body in the effect, and refuses without
+an agent name.
+
+**Alternatives:** add the footer in `Build`; pass the agent to `Render` as a
+third argument.
+
+**Why:** `Build` takes the effect alone, and the approver has to read the footer
+with the rest of the text. A field on the connection leaves the `Tool` interface
+as it is for the connectors that have no footer.
+
 ## What changed from DESIGN.md
 
 | Design said | Architecture says |

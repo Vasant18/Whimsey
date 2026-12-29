@@ -21,16 +21,17 @@ func TestConnectionCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := map[string]func(*Connection){
-		"name":          func(c *Connection) { c.Name = "A" },
-		"reserved name": func(c *Connection) { c.Name = "whimsey" },
-		"version":       func(c *Connection) { c.Version = "" },
-		"connector":     func(c *Connection) { c.Connector = "" },
-		"credential":    func(c *Connection) { c.Credential = "a b" },
-		"mode":          func(c *Connection) { c.Mode = "" },
-		"no user":       func(c *Connection) { c.User = "" },
-		"long user":     func(c *Connection) { c.User = strings.Repeat("a", 255) },
-		"no agents":     func(c *Connection) { c.Agents = nil },
-		"bad agent":     func(c *Connection) { c.Agents = []string{"*"} },
+		"name":                   func(c *Connection) { c.Name = "A" },
+		"reserved name":          func(c *Connection) { c.Name = "whimsey" },
+		"version":                func(c *Connection) { c.Version = "" },
+		"connector":              func(c *Connection) { c.Connector = "" },
+		"credential":             func(c *Connection) { c.Credential = "a b" },
+		"mode":                   func(c *Connection) { c.Mode = "" },
+		"no user":                func(c *Connection) { c.User = "" },
+		"long user":              func(c *Connection) { c.User = strings.Repeat("a", 255) },
+		"no agents":              func(c *Connection) { c.Agents = nil },
+		"a call for a bad agent": func(c *Connection) { c.Agent = "a\nb" },
+		"bad agent":              func(c *Connection) { c.Agents = []string{"*"} },
 	}
 	for name, change := range cases {
 		c := user

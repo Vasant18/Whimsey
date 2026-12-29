@@ -21,6 +21,7 @@ const (
 type Connection struct {
 	Name    string `toml:"-"` // the file name
 	Version string `toml:"-"` // hash of the file's content and the connector's version
+	Agent   string `toml:"-"` // who this call is for; set by the broker, for a footer
 
 	Schema         string      `toml:"schema"`
 	Connector      string      `toml:"connector"`
@@ -119,6 +120,8 @@ func (c Connection) Check() error {
 		return fail("no connector")
 	case !model.ValidCredentialName(c.Credential):
 		return fail("bad credential name")
+	case c.Agent != "" && !model.ValidAgentName(c.Agent):
+		return fail("bad agent name")
 	case c.Mode != ModeShared && c.Mode != ModeUser:
 		return fail("mode must be shared or user")
 	case c.Agents != nil && len(c.Agents) == 0:
