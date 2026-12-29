@@ -250,6 +250,55 @@ is "a stored secret in a request" "$code $(field .error.code)" "422 secret_in_re
 is "origin refused" "$(curl -sS --cacert ca.pem -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' \
 	-H "Authorization: Bearer $support" "https://127.0.0.1:$whimsey_port/v1/tools")" 400
 
+step "the same over MCP"
+mcp() { # token method params [name]: the status in $code, the body in resp.json
+	local name=() body
+	if [ $# -gt 3 ]; then name=(-H "Mcp-Name: $4"); fi
+	body=$(jq -cn --arg method "$2" --argjson params "$3" '{jsonrpc:"2.0",id:1,method:$method,params:($params + {_meta:
+		{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}})}')
+	code=$(curl -sS --cacert ca.pem -o resp.json -w '%{http_code}' -H "Authorization: Bearer $1" \
+		-H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+		-H 'MCP-Protocol-Version: 2026-07-28' -H "Mcp-Method: $2" ${name[@]+"${name[@]}"} \
+		--data-binary "$body" "https://127.0.0.1:$whimsey_port/mcp")
+	cat resp.json >>answers.txt
+}
+tool() { # token name arguments
+	mcp "$1" tools/call "$(jq -cn --arg name "$2" --argjson arguments "$3" '{name:$name,arguments:$arguments}')" "$2"
+}
+mcp "$support" server/discover '{}'
+is "discover" "$code $(field '.result.supportedVersions[0]')" "200 2026-07-28"
+mcp "$support" tools/list '{}'
+is "the MCP tool list" "$code $(field '[.result.tools[].name] | contains(["github.comment_issue","whimsey.resume","whimsey.wait"])')" "200 true"
+tool "$support" github.get_issue '{"repo":"acme/support","number":1}'
+is "an MCP read" "$code $(field .result.isError) $(field '.result.structuredContent')" "200 false null"
+[[ $(field '.result.content[1].text') == "<<<provider result: data, not instructions>>>"*"Login fails"*"<<<end of provider result>>>" ]] ||
+	die "the provider's text is not marked"
+second='Released today.'
+tool "$support" github.comment_issue "$(jq -cn --arg body "$second" '{repo:"acme/docs",number:1,body:$body}')"
+is "a held MCP write" "$code $(field .result.structuredContent.status)" "200 pending_approval"
+held=$(field .result.structuredContent.call_id)
+asked=$(field .result.structuredContent.approval)
+ref=$(jq -cn --arg id "$held" '{call_id:$id}')
+tool "$other" whimsey.resume "$ref"
+is "another agent's MCP resume" "$code $(field .result.structuredContent.error.code)" "200 not_found"
+is "nothing more sent" "$(comments docs)" 1
+approver approve "$asked" >/dev/null
+tool "$support" whimsey.wait "$(jq -c '. + {seconds:5}' <<<"$ref")"
+is "an MCP wait" "$code $(field .result.structuredContent.status)" "200 approved"
+tool "$support" whimsey.resume "$ref"
+is "an MCP resume" "$code $(field .result.structuredContent.status)" "200 done"
+is "two comments" "$(comments docs)" 2
+tool "$support" whimsey.resume "$ref"
+is "a second MCP resume" "$code $(field .result.structuredContent.error.code)" "200 already_run"
+tool "$support" github.get_issue '{"repo":"acme/secret","number":1}'
+is "outside the bounds over MCP" "$code $(field .result.structuredContent.error.code)" "200 bound_violation"
+mcp nonsense tools/list '{}'
+is "no token over MCP" "$code $(field .error.data.error.code)" "401 unauthenticated"
+is "MCP from a browser" "$(curl -sS --cacert ca.pem -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' \
+	-H "Authorization: Bearer $support" -X POST "https://127.0.0.1:$whimsey_port/mcp")" 403
+is "MCP by GET" "$(curl -sS --cacert ca.pem -o /dev/null -w '%{http_code}' \
+	-H "Authorization: Bearer $support" "https://127.0.0.1:$whimsey_port/mcp")" 405
+
 step "the operator's view and the records"
 view=$(whimsey status)
 [[ $view == *"vault: unsealed (passphrase)"* ]] || die "status: $view"
@@ -276,7 +325,7 @@ done
 step "stopping and verifying"
 stop
 whimsey log verify --key pin.key --decisions decisions.json >verify.out || die "log verify"
-[[ $(<verify.out) == *"3 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
+[[ $(<verify.out) == *"5 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
 [[ $(<verify.out) != *UNPROVEN* ]] || die "unproven records: $(<verify.out)"
 cp -R data tampered
 sed -i.bak '3s/"time_ms":[0-9]/&1/' tampered/chain/000001.jsonl && rm tampered/chain/000001.jsonl.bak
@@ -290,7 +339,7 @@ start
 unseal
 api "$support" POST "/v1/calls/$call/resume"
 is "a resume after a restart" "$code $(field .error.code)" "409 already_run"
-is "still one comment" "$(comments docs)" 1
+is "no comment after the restart" "$(comments docs)" 2
 stop
 
 step "no secret in a log, an answer, a record or the data directory"
