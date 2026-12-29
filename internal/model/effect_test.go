@@ -228,3 +228,14 @@ func FuzzParseCallTree(f *testing.F) {
 		}
 	})
 }
+
+func TestAnAnswersNumberIsNeverPartOfACall(t *testing.T) {
+	for _, v := range []any{strictjson.Number("1.5"), strictjson.Overlong{}, 1.5} {
+		for _, fields := range []map[string]any{{"a": v}, {"a": []any{v}}, {"a": map[string]any{"b": v}}} {
+			e := Effect{Tool: "t", ToolVersion: 1, Risk: RiskRead, Fields: fields}
+			if _, err := CallTree(Context{Connection: "c", ConnectionVersion: "0123456789abcdef", Floor: FloorNone}, e); err == nil {
+				t.Errorf("%#v is part of a call", v)
+			}
+		}
+	}
+}

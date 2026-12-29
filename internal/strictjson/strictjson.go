@@ -74,13 +74,23 @@ func (e *Error) Error() string {
 // Decode reads exactly one value: nil, bool, string, int64, []any or
 // map[string]any. Input longer than maxBytes is refused.
 func Decode(data []byte, maxBytes int) (any, error) {
+	return read(data, maxBytes, false)
+}
+
+// DecodeAnswer is Decode for what a provider answered: a number may also come
+// as a Number or an Overlong.
+func DecodeAnswer(data []byte, maxBytes int) (any, error) {
+	return read(data, maxBytes, true)
+}
+
+func read(data []byte, maxBytes int, answer bool) (any, error) {
 	if len(data) > maxBytes {
 		return nil, &Error{Reason: ReasonSize, detail: fmt.Sprintf("%d bytes, over the limit of %d", len(data), maxBytes)}
 	}
 	if !utf8.Valid(data) {
 		return nil, &Error{Reason: ReasonUTF8}
 	}
-	d := &decoder{jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(true))}
+	d := &decoder{jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(true)), answer}
 	v, err := d.value(0)
 	if err != nil {
 		return nil, err
@@ -91,7 +101,10 @@ func Decode(data []byte, maxBytes int) (any, error) {
 	return v, nil
 }
 
-type decoder struct{ *jsontext.Decoder }
+type decoder struct {
+	*jsontext.Decoder
+	answer bool
+}
 
 func (d *decoder) fail(r Reason) error { return &Error{Reason: r, Offset: d.InputOffset()} }
 
@@ -110,7 +123,7 @@ func (d *decoder) value(depth int) (any, error) {
 	case '"':
 		return tok.String(), nil
 	case '0':
-		return d.integer(tok.String())
+		return d.number(tok.String())
 	case '{':
 		if depth++; depth > MaxDepth {
 			return nil, d.fail(ReasonDepth)
@@ -125,15 +138,19 @@ func (d *decoder) value(depth int) (any, error) {
 	return nil, d.fail(ReasonSyntax)
 }
 
-func (d *decoder) integer(text string) (any, error) {
-	if text == "-0" || strings.ContainsAny(text, ".eE") {
-		return nil, d.fail(ReasonNumber)
+func (d *decoder) number(text string) (any, error) {
+	if text != "-0" && !strings.ContainsAny(text, ".eE") {
+		if n, err := strconv.ParseInt(text, 10, 64); err == nil {
+			return n, nil
+		}
 	}
-	n, err := strconv.ParseInt(text, 10, 64)
-	if err != nil {
+	switch {
+	case !d.answer:
 		return nil, d.fail(ReasonNumber)
+	case !within(text):
+		return Overlong{text}, nil
 	}
-	return n, nil
+	return Number(text), nil
 }
 
 func (d *decoder) object(depth int) (any, error) {
@@ -193,16 +210,31 @@ func fold(s string) string {
 // hashes. It refuses anything Decode would not give back unchanged, so floats
 // and other Go types cannot slip into a hashed or approved value.
 func Canonical(v any) ([]byte, error) {
-	if err := check(v, 0); err != nil {
+	return write(v, false)
+}
+
+// CanonicalAnswer is Canonical for a result that is shown and never hashed: it
+// also writes a Number.
+func CanonicalAnswer(v any) ([]byte, error) {
+	return write(v, true)
+}
+
+func write(v any, answer bool) ([]byte, error) {
+	if err := check(v, 0, answer); err != nil {
 		return nil, err
 	}
 	return json.Marshal(v)
 }
 
-func check(v any, depth int) error {
+func check(v any, depth int, answer bool) error {
 	switch t := v.(type) {
 	case nil, bool, int64:
 		return nil
+	case Number:
+		if _, err := t.MarshalJSON(); answer && err == nil {
+			return nil
+		}
+		return &Error{Reason: ReasonNumber}
 	case string:
 		if !utf8.ValidString(t) {
 			return &Error{Reason: ReasonUTF8}
@@ -216,7 +248,7 @@ func check(v any, depth int) error {
 			return &Error{Reason: ReasonDepth}
 		}
 		for _, x := range t {
-			if err := check(x, depth); err != nil {
+			if err := check(x, depth, answer); err != nil {
 				return err
 			}
 		}
@@ -238,7 +270,7 @@ func check(v any, depth int) error {
 				return &Error{Reason: ReasonCaseVariantKey}
 			}
 			seen[folded] = true
-			if err := check(x, depth); err != nil {
+			if err := check(x, depth, answer); err != nil {
 				return err
 			}
 		}
