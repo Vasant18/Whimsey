@@ -44,12 +44,14 @@ var layers = map[string]place{
 	"internal/egress": {netOrState, "net"}, "internal/mint": {netOrState, "net"}, "internal/shield": {netOrState, "net"},
 	"internal/vault": {netOrState, "state"}, "internal/chain": {netOrState, "state"},
 	"internal/held": {netOrState, "state"}, "internal/statefs": {netOrState, "state"},
+	"internal/sys":       {netOrState, "state"},
 	"internal/connector": {level: core}, "internal/connector/github": {level: core},
 	"internal/connector/slack": {level: core}, "internal/connector/gmail": {level: core},
 	"internal/connector/gcalendar": {level: core}, "internal/connector/openapi": {level: core},
-	"internal/respond": {level: core}, "internal/scan": {level: core}, "internal/token": {level: core}, "internal/schema": {level: core},
+	"internal/decisions": {level: core}, "internal/respond": {level: core}, "internal/scan": {level: core}, "internal/token": {level: core}, "internal/schema": {level: core},
 	"internal/model": {level: base}, "internal/strictjson": {level: base},
 	"internal/safeout": {level: base}, "internal/clock": {level: base},
+	"policy": {level: base},
 }
 
 // baseImports lists the only module packages a base package may import.
@@ -60,7 +62,7 @@ var baseImports = map[string][]string{
 // pure is all of the standard library that base and core packages may import:
 // nothing that opens a file, a socket or a process.
 var pure = []string{
-	"bytes", "cmp", "crypto/ed25519", "crypto/hmac", "crypto/rand", "crypto/sha256", "crypto/sha512", "crypto/subtle",
+	"bytes", "cmp", "crypto/ed25519", "crypto/hmac", "crypto/rand", "crypto/sha256", "crypto/sha512", "crypto/subtle", "embed",
 	"encoding/base64", "encoding/binary", "encoding/hex", "encoding/json", "encoding/json/jsontext", "encoding/json/v2",
 	"errors", "fmt", "io", "iter", "maps", "math", "math/bits", "mime", "mime/quotedprintable", "net/netip", "net/url",
 	"reflect", "regexp", "slices", "sort", "strconv", "strings", "sync", "sync/atomic", "time",
@@ -83,6 +85,8 @@ var (
 	dialers          = append([]string{"internal/egress", "internal/shield", "internal/admin"}, helpers...)
 	listeners        = append([]string{"internal/server", "internal/admin"}, helpers...)
 	secretHolders    = []string{"internal/vault", "internal/mint", "internal/egress"}
+	// The one package that may use unsafe.
+	rawCalls = "internal/sys"
 )
 
 // Package names and types whose use means dialling, listening, starting a
@@ -303,7 +307,7 @@ func (c *checker) imports(rel string, p listed) {
 		if network(imp) && !mayImportNetwork(rel, imp) {
 			c.report("%s: may not import the network package %s", rel, imp)
 		}
-		if (imp == "os/exec" || imp == "plugin" || imp == "unsafe" || imp == "C") && !slices.Contains(helpers, rel) {
+		if (imp == "os/exec" || imp == "plugin" || imp == "unsafe" && rel != rawCalls || imp == "C") && !slices.Contains(helpers, rel) {
 			c.report("%s: may not import %s", rel, imp)
 		}
 	}

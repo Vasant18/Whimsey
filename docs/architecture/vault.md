@@ -11,6 +11,7 @@
 | `oauth-refresh` | client ID, client secret, refresh token | mint access tokens |
 | `oauth-client` | client ID, client secret | client-credential tokens |
 | `signing-key` | the chain's Ed25519 checkpoint key | sign checkpoints |
+| `held-key` | a random 256-bit key | wrap the data key of each held call |
 
 Minted tokens (App JWT, installation token, access token) live only in memory
 and are dropped at expiry, seal or exit.
@@ -166,7 +167,7 @@ was earlier. Verifying against a checkpoint saved outside the host shows that;
 anchoring checkpoints automatically comes later. Restore a backup into an empty
 directory, so that newer files are not mixed with older ones.
 
-The name `checkpoint-key` belongs to Whimsey. The signing key never leaves the
+The names `checkpoint-key` and `held-key` belong to Whimsey. The signing key never leaves the
 vault; the chain asks for signatures.
 
 When a provider replaces a refresh token the vault is given only the new token;

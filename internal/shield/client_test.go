@@ -73,7 +73,12 @@ func TestFailures(t *testing.T) {
 		}, model.CodeControlPlaneUnavailable},
 	} {
 		s := newStub(t, c.handle)
-		cl, err := New(Config{URL: s.URL, PlaneToken: planeToken, Timeout: 500 * time.Millisecond})
+		// Only a stall is about time. The rest must not fail on a busy machine.
+		timeout := 10 * time.Second
+		if c.name == "silence" || c.name == "a body that stalls" {
+			timeout = 500 * time.Millisecond
+		}
+		cl, err := New(Config{URL: s.URL, PlaneToken: planeToken, Timeout: timeout})
 		if err != nil {
 			t.Fatal(err)
 		}

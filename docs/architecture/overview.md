@@ -67,12 +67,14 @@ state     internal/vault     sealed entries, KEK sources, export
           internal/chain     hash chain, checkpoints, verify
           internal/held      sealed held calls
           internal/statefs   atomic writes, permissions, the lock
+          internal/sys       peer credentials and terminal echo; the only unsafe
 
 core      internal/connector the Tool and Connector types and the registry
           internal/connector/github, slack, gmail, gcalendar, openapi
           internal/respond   projection, redaction, markers, size caps
           internal/scan      fingerprints of held secrets and known token shapes
           internal/token     AgentShield token verification
+          internal/decisions AgentShield's decision export, read for log verify
           internal/schema    the argument schema subset
 
 base      internal/model     IDs, names, Effect, Request, error codes
@@ -84,6 +86,7 @@ base      internal/model     IDs, names, Effect, Request, error codes
           internal/testkit   helpers imported only by tests
           internal/fakegithub  a fake GitHub; only fakes, the attack suite and
                                tests import it
+policy/                  the shipped AgentShield policy, embedded
 contracttest/            sibling module: a real AgentShield control plane
 ```
 

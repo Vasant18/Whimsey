@@ -170,7 +170,7 @@ func parseHeader(data []byte) (*header, error) {
 
 func knownKind(k Kind) bool {
 	switch k {
-	case KindAPIKey, KindAppKey, KindOAuthRefresh, KindOAuthClient, KindSigningKey:
+	case KindAPIKey, KindAppKey, KindOAuthRefresh, KindOAuthClient, KindSigningKey, KindHeldKey:
 		return true
 	}
 	return false
@@ -191,7 +191,7 @@ func checkDestinations(kind Kind, origins, allowPrivate []string) error {
 			seen[s] = true
 		}
 	}
-	if kind == KindSigningKey {
+	if kind.ownKey() {
 		if len(origins)+len(allowPrivate) != 0 {
 			return errors.New("a signing key is sent nowhere")
 		}

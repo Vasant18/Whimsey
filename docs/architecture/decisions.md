@@ -598,6 +598,91 @@ images, link definitions and links with a title. A list of the Markdown that is
 allowed would need the parser this avoids, and telling a harmless title,
 definition or tag from a hiding one is where each gap would be.
 
+## Held calls are wrapped under a key of their own
+
+**Chosen:** the vault holds a 256-bit `held-key` entry beside the checkpoint
+key, and each held call's data key is wrapped under it. A rekey rewraps the
+entry with every other one, in the same new generation and header swap, so it is
+crash-safe without a step of its own: held calls still open afterwards, and the
+old key encryption key unwraps nothing that is current.
+
+**Alternatives:** wrap held data keys under the key encryption key and rewrap
+every held file during a rekey; cancel held calls on a rekey.
+
+**Why:** held calls live in another directory, so rewrapping them could not take
+effect in the one step that changes the header. A stop between the two would
+leave files that no key in use opens.
+
+**Limit:** a rekey does not change the `held-key` itself, as it changes no other
+secret. Someone who has the old key encryption key and a copy of the vault from
+before can read it, and with a later copy of the data directory the held calls
+of that time.
+
+## A held call runs only on its own approval
+
+**Chosen:** a resume runs the call only if AgentShield answers `allow`, step
+`approved`, and names the very approval the call was held on. That holds for a
+call with no floor too. An `allow` without it, or a request for another
+approval, ends the held call as `call_stale` or `floor_not_met`.
+
+**Alternatives:** follow the table of answers as for a new call, so that a policy
+that no longer asks lets the held call run.
+
+**Why:** one approval runs one call. A held file put back after it ran, or a
+policy that changed while a person was deciding, then needs a new call. A
+resume also reads the chain: a call it shows as run is never run again.
+
+## The chain is what a restart goes by
+
+**Chosen:** unresolved writes, lost refresh tokens and held calls that ran are
+read from the records at start: an intent with no result, a
+`cred.refresh.start` with no `cred.refresh.done` and no later change of that
+credential. A held call found `executing` takes the outcome of its recorded
+result, or becomes `outcome_unknown`.
+
+**Alternatives:** a state file for each.
+
+**Why:** the records are written and synced before the thing they speak of. A
+second place to look could only disagree with them.
+
+## Taint follows any successful answer of an untrusted tool
+
+**Chosen:** an answer with a 2xx status from a tool whose result is untrusted
+taints the agent before anything of it is returned, also when the answer is then
+refused. If the taint cannot be written the answer is withheld.
+
+**Why:** a refusal can carry a connector's reading of the answer. Refusals for
+other statuses hold only Whimsey's own words.
+
+## An export promise waits for the export
+
+**Chosen:** `archtest` asks for the test of an `export` promise once `go.mod`
+requires KRYPT, which the export file cannot be written without.
+
+## One package may use unsafe
+
+**Chosen:** `internal/sys` makes two raw system calls: the peer's user ID on the
+admin socket, and turning terminal echo off while a passphrase or a share is
+typed. `archtest` allows `unsafe` there and nowhere else.
+
+**Alternatives:** `golang.org/x/sys` and `golang.org/x/term`; a passphrase that
+shows as it is typed.
+
+**Why:** the standard library has no form of either call for macOS, and two
+short functions are less to trust than two modules in the process that holds
+the keys.
+
+## The command installs a connection file and the server reads it
+
+**Chosen:** `connector enable` and `disable` change files in `connections_dir`
+themselves and then call `reload`. No admin call takes a file or a path to
+write.
+
+**Alternatives:** send the file to the server to install.
+
+**Why:** the operator who may edit the directory can already change the files,
+and the server then has no way to be made to write outside it.
+
 ## What changed from DESIGN.md
 
 | Design said | Architecture says |

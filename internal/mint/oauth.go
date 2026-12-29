@@ -222,3 +222,33 @@ func (m *Minter) client(ctx context.Context, c Call) (token egress.Token, key st
 	})
 	return token, key, err
 }
+
+// Revoke asks the provider to revoke a stored refresh token. asked is false if
+// the credential has no such call.
+func (m *Minter) Revoke(ctx context.Context, credential string, ca []byte) (asked bool, err error) {
+	unlock, err := m.lock(ctx, credential)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	err = m.vault.Use(credential, func(cred vault.Credential) error {
+		if cred.Kind != vault.KindOAuthRefresh || cred.RevokeURL == "" {
+			return nil
+		}
+		asked = true
+		body := []byte(url.Values{"token": {string(cred.RefreshToken.Reveal())}}.Encode())
+		defer clear(body)
+		response, err := m.net.Exchange(ctx, egress.Exchange{
+			Conn: credential, URL: cred.RevokeURL, RootCAs: ca, Sealed: egress.SealedBy(cred),
+			Header: map[string]string{"Content-Type": formType, "Accept": "application/json"}, Body: body,
+		})
+		if err != nil {
+			return refuse(model.CodeUpstreamError, "the provider could not be asked to revoke the token")
+		}
+		if response.Status < 200 || response.Status > 299 {
+			return refuse(model.CodeUpstreamError, "the provider did not revoke the token")
+		}
+		return nil
+	})
+	return asked, err
+}

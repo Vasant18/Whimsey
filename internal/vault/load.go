@@ -79,7 +79,7 @@ func readGeneration(vaultDir *statefs.Dir, generation int64) (map[string][]*entr
 			return nil, damaged(name, "one id has two names")
 		}
 		owner[e.ID] = e.Name
-		if (e.Name == signingKeyName) != (e.Kind == KindSigningKey) {
+		if (e.Name == signingKeyName) != (e.Kind == KindSigningKey) || (e.Name == heldKeyName) != (e.Kind == KindHeldKey) {
 			return nil, damaged(name, "only the checkpoint key is a signing key")
 		}
 		groups[e.Name] = append(groups[e.Name], e)
@@ -151,6 +151,9 @@ func (v *Vault) load(h *header, kek []byte) (map[string]ref, []scan.Marks, error
 	}
 	if _, ok := index[signingKeyName]; !ok {
 		return nil, nil, damaged(generationName(h.Generation), "the checkpoint key is missing")
+	}
+	if _, ok := index[heldKeyName]; !ok {
+		return nil, nil, damaged(generationName(h.Generation), "the held-call key is missing")
 	}
 	return index, marks, nil
 }

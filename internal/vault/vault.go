@@ -22,6 +22,7 @@ import (
 const (
 	vaultDirName   = "vault"
 	signingKeyName = "checkpoint-key"
+	heldKeyName    = "held-key"
 )
 
 // Vault is one tenant's sealed credentials. It starts sealed.
@@ -173,6 +174,14 @@ func Init(dataDir string, lock *statefs.Lock, clk clock.Clock, opts KeyOptions, 
 	if err != nil {
 		return nil, err
 	}
+	// Its own seed, under which held calls are sealed.
+	heldDocument, _ := newSigningDocument()
+	defer clear(heldDocument)
+	heldKey, err := newEntry(entry{ID: model.NewHexID(), Name: heldKeyName, Kind: KindHeldKey, Version: 1,
+		State: stateCurrent, CreatedMs: head.CreatedMs}, kek, head.VaultID, heldDocument)
+	if err != nil {
+		return nil, err
+	}
 	defer func() {
 		// Without a header there is no vault, so take back what was written. A
 		// header that may be there keeps its entries.
@@ -181,6 +190,9 @@ func Init(dataDir string, lock *statefs.Lock, clk clock.Clock, opts KeyOptions, 
 		}
 	}()
 	if err := writeFile(gen, entryName(signing.ID, 1), signing.encode()); err != nil {
+		return nil, err
+	}
+	if err := writeFile(gen, entryName(heldKey.ID, 1), heldKey.encode()); err != nil {
 		return nil, err
 	}
 	if len(shares) != 0 {

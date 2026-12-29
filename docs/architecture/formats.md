@@ -30,7 +30,7 @@ says what a schema cannot.
 | checkpoint | `whimsey.checkpoint/1` | [checkpoint](formats/checkpoint.schema.json) | chain |
 | public checkpoint keys `chain/keys.json` | `whimsey.keys/1` | [keys](formats/keys.schema.json) | chain |
 | held call | `whimsey.held/1` | [held](formats/held.schema.json) | broker |
-| taint and counters | `whimsey.taint/1`, `whimsey.limits/1` | [state](formats/state.schema.json) | broker |
+| taint, counters, last use | `whimsey.taint/1`, `whimsey.limits/1`, `whimsey.entries/1` | [state](formats/state.schema.json) | broker |
 | call tree sent to AgentShield | `tool_version` in the effect | [tree](formats/tree.schema.json) | broker |
 | HTTP API bodies | path prefix `/v1` | [api](formats/api.schema.json) | server |
 | export file | `whimsey.export/1` | [export](formats/export.schema.json) | vault |
@@ -140,8 +140,8 @@ follows a clean shutdown, where the server leaves nothing behind it.
 
 | Kind | Body |
 |---|---|
-| `call.intent` | call_id, agent, jti, connection, tool, args_sha256, effect_sha256, step, rule, approval, approver_count, tainted, floor, connection_version, effect (redacted) |
-| `call.result` | call_id, status, host, method, path_template, bytes_in, bytes_out, response_sha256, redactions, duration_ms, undo |
+| `call.intent` | call_id, agent, jti, connection, tool, args_sha256, effect_sha256, step, rule, approval, tainted, floor, connection_version, effect (redacted) |
+| `call.result` | call_id, outcome (`done`, `failed`, `outcome_unknown`), code, status, host, method, path_template, bytes_in, bytes_out, response_sha256, redactions, duration_ms |
 | `call.refused` | call_id, agent, jti, connection, tool, code, step, rule, effect_sha256 |
 | `call.held` | call_id, agent, connection, tool, effect_sha256, approval, expires_ms |
 | `call.cancelled` | call_id, reason |
@@ -163,10 +163,15 @@ entry's ID; `cred.add`, `cred.rotate`, `cred.confirm` and `cred.revoke` also
 `to_version`. One without them is refused. The entry and version they add up to
 for each name are compared with the vault's after unsealing.
 
+A held call keeps no hash of the arguments it came from, so `args_sha256` is
+empty in the intent of a resume. AgentShield's answer does not say how many
+approvers there were; its own log does. No connector records an `undo` yet.
+
 The redacted effect in `call.intent` replaces `body`, `text` and other fields a
 tool marks as content with `{"sha256": …, "bytes": …}`. A connection with
-`record_content = true` also keeps the whole tree, sealed, under
-`chain/content/<effect hash>`.
+`record_content = true`, which would also keep the whole tree sealed, is not
+built yet and is refused when the connection is loaded. An effect too large for
+a record is recorded as the hash and length of its tree.
 
 Requests with no valid token are counted in memory and summarised in
 `refused.summary`, so they cannot fill the disk.
@@ -190,8 +195,10 @@ directory and a generation hold nothing else.
 
 ## Held call
 
-Sealed like a vault entry: its own data key, wrapped by the key encryption key.
-The additional data of both seals is the canonical JSON of:
+Sealed like a vault entry: its own data key, wrapped by the vault's `held-key`,
+which is itself an entry wrapped by the key encryption key. A rekey rewraps that
+entry with all the others, so held calls outlive it. The additional data of
+both seals of a held call is the canonical JSON of:
 
 ```json
 ["whimsey-held-v1", "<vault id>", "<call id>", "<agent>", "<connection>",

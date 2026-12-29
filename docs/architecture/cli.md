@@ -47,8 +47,8 @@ the others work on files.
 | `calls [--pending\|--unresolved]` | server | held calls, never their content | 4 |
 | `calls resolve ID --sent\|--not-sent` | server | closes an unknown outcome after checking at the provider | 1 |
 | `taint list`, `taint clear AGENT` | server | session taint | 4 |
-| `log verify [--key FILE] [--decisions FILE]` | | hashes, links, checkpoint signatures; matches calls to AgentShield decisions | 3 |
-| `log show [--since T] [--call ID]`, `log export` | | records | 2 |
+| `log verify [--key FILE] [--decisions FILE] [--accept-unproven FROM-TO:HASH]` | | hashes, links, checkpoint signatures; matches calls to AgentShield decisions | 3 broken, unmatched or unproven |
+| `log show [--since T] [--call ID]`, `log export` | | records; unproven ones are marked and warned about | 2, 3 |
 | `log rotate-key` | server | new checkpoint key | 4 |
 | `vault export --agent-token-file F -out FILE [--resume ID]` | server | sealed export after approval | 6 held, 5 denied |
 | `vault import FILE -key KEYFILE` | | into a new, empty, initialised vault | 1 wrong key |
@@ -62,6 +62,50 @@ reads a secret back.
 
 `log verify` without `--key` checks signatures against the keys in the data
 directory and says that this proves nothing against someone who can write there.
+
+Records that were written while the vault was sealed and never signed by the
+same server are unproven: someone else may have written them. `log verify`
+exits 3 while there are any. A range that is understood, such as one a crash
+left, is accepted with `--accept-unproven FROM-TO:HASH`, copied from the line
+that reports it. `HASH` is that of the last record in the range, which covers
+the ones before it, so the flag accepts those records only: a range that has
+grown or moved, or a record replaced by another of the same number, fails
+again. An accepted range stays listed.
+
+`--decisions FILE` holds the answers of AgentShield's `GET /v1/decisions`, one
+after another. A record that appears twice counts once. Two different records
+of one number, a missing record, or a hash or link that does not match exit 3.
+Each recorded call needs an `allow` of its own for the same agent, token,
+connection, tool, effect hash and step. The export's signatures are checked by
+`veilctl decisions verify`, not here.
+
+## What is read as a secret
+
+A secret comes from `--file` or from standard input, never from an argument. A
+terminal does not show what is typed.
+
+| `--kind` | What is read |
+|---|---|
+| `api-key` | the key itself |
+| `app-key` | the GitHub App's private key in PEM |
+| `oauth-client` | a JSON object with `client_id`, `client_secret`, `token_url` and `scopes` |
+| `oauth-refresh` | not built yet: its sign-in comes with the Google connectors |
+
+The newline at the end is not part of the secret. A passphrase or a share is one
+line.
+
+## Connection files
+
+`connector enable` and `connector disable` change the file in `connections_dir`
+and then have the server read the directory again; what the server refuses is
+put back as it was. So does `reload` after an edit by hand: all or none. The
+server records `connector.enable` or `connector.disable` for what changed.
+
+## Not built yet
+
+`vault export`, `vault import` and `selftest` answer that they are not built and
+exit 2. An `[export]` table in the configuration and `record_content = true` in
+a connection are refused for the same reason.
 
 ## Configuration example
 

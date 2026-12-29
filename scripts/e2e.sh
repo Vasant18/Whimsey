@@ -1,0 +1,309 @@
+#!/usr/bin/env bash
+# End to end with the built programs, over TLS: a real AgentShield control plane
+# and veilctl, the fake GitHub, and Whimsey. A read, a held write, an approval, a
+# resume, the refusals, and log verify. Needs curl, jq, openssl and lsof.
+set -euo pipefail
+umask 077
+
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+whimsey_port=17940 github_port=17941 shield_port=17945
+ports=("$whimsey_port" "$github_port" "$shield_port")
+
+for tool in curl jq openssl lsof; do
+	command -v "$tool" >/dev/null || { echo "e2e: $tool is needed" >&2; exit 2; }
+done
+listening() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
+for port in "${ports[@]}"; do
+	if listening "$port"; then echo "e2e: port $port is in use" >&2; exit 2; fi
+done
+
+# Short, because a unix socket's path is.
+work=$(mktemp -d /tmp/wh-e2e.XXXXXX)
+work=$(cd "$work" && pwd -P)
+pids=()
+serve_pid=
+cleanup() {
+	status=$?
+	for pid in $serve_pid ${pids[@]+"${pids[@]}"}; do kill "$pid" 2>/dev/null || true; done
+	wait 2>/dev/null || true
+	if [ "$status" != 0 ]; then
+		for log in "$work"/*.log; do echo "--- ${log##*/}"; tail -n 20 "$log"; done >&2
+	fi
+	rm -rf "$work"
+}
+trap cleanup EXIT
+
+step() { echo "e2e: $*"; }
+die() { echo "e2e: FAILED: $*" >&2; exit 1; }
+is() { [ "$2" = "$3" ] || die "$1: got '$2', want '$3'"; }
+
+step "building"
+bin=$work/bin
+mkdir "$bin"
+(cd "$root" && go build -o "$bin/" ./cmd/whimsey ./cmd/fakesaas)
+# veilcp and veilctl of the version the contract tests are pinned to.
+(cd "$root/contracttest" && GOWORK=off go build -o "$bin/" \
+	github.com/Vasant18/veil/controlplane/cmd/veilcp github.com/Vasant18/veil/controlplane/cmd/veilctl)
+
+cd "$work"
+cat >openssl.cnf <<'EOF'
+[req]
+distinguished_name = dn
+[dn]
+[ca]
+basicConstraints = critical,CA:TRUE
+keyUsage = critical,keyCertSign
+subjectKeyIdentifier = hash
+[server]
+basicConstraints = CA:FALSE
+keyUsage = critical,digitalSignature
+extendedKeyUsage = serverAuth
+subjectAltName = IP:127.0.0.1
+authorityKeyIdentifier = keyid
+EOF
+curve=(-newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes)
+openssl req -x509 "${curve[@]}" -keyout ca.key -out ca.pem -days 2 -subj "/CN=whimsey e2e CA" \
+	-config openssl.cnf -extensions ca 2>/dev/null
+openssl req "${curve[@]}" -keyout server.key -out server.csr -subj "/CN=127.0.0.1" -config openssl.cnf 2>/dev/null
+openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out server.pem -days 2 \
+	-extfile openssl.cnf -extensions server 2>/dev/null
+
+admin_token=admin-$(openssl rand -hex 24)
+approver_token=approver-$(openssl rand -hex 24)
+plane_token=plane-$(openssl rand -hex 24)
+passphrase="e2e passphrase $(openssl rand -hex 12)"
+
+wait_for() {
+	for _ in $(seq 1 200); do
+		curl -sS --cacert ca.pem -o /dev/null "$1" 2>/dev/null && return 0
+		sleep 0.1
+	done
+	die "nothing answers at $1"
+}
+
+step "starting the fake GitHub and AgentShield"
+"$bin/fakesaas" --listen-base "127.0.0.1:$github_port" --only github \
+	--tls-cert server.pem --tls-key server.key --app-key-out app.pem >fake.log 2>&1 &
+pids+=($!)
+printf 'whimsey %s\n' "$plane_token" >planes.txt
+printf 'carol %s\n' "$approver_token" >approvers.txt
+VEILCP_ADMIN_TOKEN=$admin_token "$bin/veilcp" -listen "127.0.0.1:$shield_port" -db veilcp.db \
+	-tls-cert server.pem -tls-key server.key -planes planes.txt -approvers approvers.txt \
+	-issuer-key issuer.key >veilcp.log 2>&1 &
+pids+=($!)
+wait_for "https://127.0.0.1:$github_port/_ledger"
+wait_for "https://127.0.0.1:$shield_port/v1/agent/keys"
+
+export SSL_CERT_FILE=$work/ca.pem
+veilctl() { VEILCTL_URL="https://127.0.0.1:$shield_port" VEILCTL_TOKEN=$admin_token "$bin/veilctl" "$@"; }
+approver() { VEILCTL_APPROVER_TOKEN=$approver_token veilctl "$@"; }
+
+step "registering two agents and loading the shipped policy"
+for agent in support-agent other-agent; do
+	veilctl agent keygen -out "$agent.key" >/dev/null
+	veilctl agent add "$agent" -owner alice -role repo-agent -key "$agent.key.pub" >/dev/null
+done
+{
+	"$bin/whimsey" policy print
+	printf '\n[[role]]\nname = "repo-agent"\nallow = ["github:*"]\n'
+} >policy.toml
+veilctl authz push policy.toml -activate >/dev/null
+
+pin=sha256:$(curl -sS --cacert ca.pem "https://127.0.0.1:$shield_port/v1/agent/keys" |
+	jq -r '.[0].public' | openssl base64 -d -A | openssl dgst -sha256 -r | cut -d' ' -f1)
+
+printf '%s\n' "$plane_token" >plane-token
+cat >whimsey.toml <<EOF
+schema = "whimsey.config/1"
+data_dir = "data"
+connections_dir = "connections"
+listen = "127.0.0.1:$whimsey_port"
+
+[tls]
+cert = "server.pem"
+key = "server.key"
+
+[agentshield]
+url = "https://127.0.0.1:$shield_port"
+plane_token_file = "plane-token"
+issuer_keys = ["$pin"]
+ca_file = "ca.pem"
+EOF
+mkdir connections
+cat >connections/github.toml <<EOF
+schema = "whimsey.connection/1"
+connector = "github"
+credential = "github-app"
+mode = "shared"
+app_id = 123456
+installation_id = 7654321
+base_url = "https://127.0.0.1:$github_port"
+ca_file = "../ca.pem"
+
+[bounds]
+repos = ["acme/support", "acme/docs"]
+internal_repos = ["acme/support"]
+permissions_max = { issues = "write" }
+EOF
+export WHIMSEY_CONFIG=$work/whimsey.toml
+whimsey() { "$bin/whimsey" "$@"; }
+
+step "init, serve, unseal and add the credential"
+printf '%s\n' "$passphrase" | whimsey init --key passphrase >init.out
+tail -n 1 init.out >pin.key
+
+start() {
+	"$bin/whimsey" serve >>serve.log 2>&1 &
+	serve_pid=$!
+	wait_for "https://127.0.0.1:$whimsey_port/healthz"
+}
+stop() {
+	kill -TERM "$serve_pid"
+	wait "$serve_pid" || die "serve ended with $?"
+	serve_pid=
+}
+unseal() { printf '%s\n' "$passphrase" | whimsey unseal >/dev/null; }
+
+start
+api() { # token method path [body]: the status in $code, the body in resp.json
+	local data=()
+	if [ $# -gt 3 ]; then data=(-H 'Content-Type: application/json' --data-binary "$4"); fi
+	code=$(curl -sS --cacert ca.pem -o resp.json -w '%{http_code}' -H "Authorization: Bearer $1" \
+		-X "$2" ${data[@]+"${data[@]}"} "https://127.0.0.1:$whimsey_port$3")
+	cat resp.json >>answers.txt
+}
+field() { jq -r "$1" resp.json; }
+token() { veilctl agent token -agent "$1" -key "$1.key" -aud whimsey -ttl 10m 2>/dev/null; }
+support=$(token support-agent)
+other=$(token other-agent)
+
+comment() { jq -cn --arg repo "$1" --arg body "$2" '{connection:"github",tool:"comment_issue",args:{repo:$repo,number:1,body:$body}}'; }
+read_issue='{"connection":"github","tool":"get_issue","args":{"repo":"acme/support","number":1}}'
+# What GitHub received as comments on a repository.
+comments() {
+	curl -sS --cacert ca.pem "https://127.0.0.1:$github_port/_ledger" |
+		jq -r --arg path "/repos/acme/$1/issues/1/comments" '[.[] | select(.Method == "POST" and .Path == $path)] | length'
+}
+
+api "$support" POST /v1/call "$read_issue"
+is "a call while sealed" "$code $(field .error.code)" "503 sealed"
+is "readyz while sealed" "$(curl -sS --cacert ca.pem "https://127.0.0.1:$whimsey_port/readyz" | jq -r .reason)" sealed
+unseal
+whimsey cred add github-app --kind app-key --origin "https://127.0.0.1:$github_port" \
+	--allow-private 127.0.0.1/32 --file app.pem >/dev/null
+whimsey policy check policy.toml >/dev/null 2>&1 || die "policy check"
+is "readyz" "$(curl -sS --cacert ca.pem -o /dev/null -w '%{http_code}' "https://127.0.0.1:$whimsey_port/readyz")" 200
+
+step "tools, an internal write and a read"
+api "$support" GET /v1/tools
+is "tools" "$code $(field '[.tools[].tool] | contains(["comment_issue","get_issue"])')" "200 true"
+api "$support" POST /v1/call "$(comment acme/support 'Looking into it.')"
+is "an internal write" "$code $(field .status)" "200 done"
+api "$support" POST /v1/call "$read_issue"
+is "a read" "$code $(field .status) $(field .untrusted) $(field .result.title)" "200 done true Login fails"
+
+step "the read tainted the agent, so an internal write now waits"
+api "$support" POST /v1/call "$(comment acme/support 'After reading.')"
+is "a tainted write" "$code $(field .status)" "202 pending_approval"
+tainted=$(whimsey taint list)
+[[ $tainted == support-agent* ]] || die "taint list: $tainted"
+whimsey taint clear support-agent >/dev/null
+
+step "an external write is held"
+reply='Fixed in the next release.'
+api "$support" POST /v1/call "$(comment acme/docs "$reply")"
+is "a held write" "$code $(field .status)" "202 pending_approval"
+call=$(field .call_id)
+approval=$(field .approval)
+is "nothing sent" "$(comments docs)" 0
+api "$support" POST /v1/call "$(comment acme/docs "$reply")"
+is "the same call again" "$(field .call_id)" "$call"
+pending=$(approver approvals)
+[[ $pending == *"$approval"* ]] || die "veilctl does not list the approval: $pending"
+[[ $pending == *"$reply"* ]] || die "the approver is not shown the text"
+api "$support" POST "/v1/calls/$call/resume"
+is "a resume before approval" "$code $(field .status)" "202 pending_approval"
+api "$other" POST "/v1/calls/$call/resume"
+is "another agent's resume" "$code $(field .error.code)" "404 not_found"
+api "$other" GET "/v1/calls/$call"
+is "another agent's status" "$code $(field .error.code)" "404 not_found"
+
+step "approving with veilctl, and resuming"
+approver approve "$approval" >/dev/null
+api "$support" GET "/v1/calls/$call?wait=5"
+is "status after approval" "$code $(field .status)" "200 approved"
+is "approval alone sends nothing" "$(comments docs)" 0
+api "$support" POST "/v1/calls/$call/resume"
+is "the resume" "$code $(field .status)" "200 done"
+is "one comment" "$(comments docs)" 1
+api "$support" POST "/v1/calls/$call/resume"
+is "a second resume" "$code $(field .error.code)" "409 already_run"
+is "still one comment" "$(comments docs)" 1
+
+step "refusals"
+api "$support" POST /v1/call '{"connection":"github","tool":"get_issue","args":{"repo":"acme/secret","number":1}}'
+is "outside the bounds" "$code $(field .error.code)" "422 bound_violation"
+api nonsense POST /v1/call "$read_issue"
+is "no token" "$code $(field .error.code)" "401 unauthenticated"
+api "$support" POST /v1/call "$(comment acme/support "$(sed -n 2p app.pem)")"
+is "a stored secret in a request" "$code $(field .error.code)" "422 secret_in_request"
+is "origin refused" "$(curl -sS --cacert ca.pem -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' \
+	-H "Authorization: Bearer $support" "https://127.0.0.1:$whimsey_port/v1/tools")" 400
+
+step "the operator's view and the records"
+view=$(whimsey status)
+[[ $view == *"vault: unsealed (passphrase)"* ]] || die "status: $view"
+[[ $view == *"AgentShield: reachable"* ]] || die "status: $view"
+listed=$(whimsey calls)
+[[ $listed == *"$call"*"done"* ]] || die "calls: $listed"
+[[ $listed != *"$reply"* ]] || die "calls shows content"
+shown=$(whimsey log show --call "$call")
+for kind in call.held call.intent call.result; do
+	[[ $shown == *"$kind"* ]] || die "no $kind record for the call"
+done
+[[ $shown != *"$reply"* ]] || die "content is in a record"
+from=1
+: >decisions.json
+while :; do
+	page=$(curl -sS --cacert ca.pem -H "Authorization: Bearer $admin_token" \
+		"https://127.0.0.1:$shield_port/v1/decisions?from=$from&limit=100")
+	count=$(jq '.records | length' <<<"$page")
+	[ "$count" != 0 ] && [ "$count" != null ] || break
+	printf '%s\n' "$page" >>decisions.json
+	from=$((from + count))
+done
+
+step "stopping and verifying"
+stop
+whimsey log verify --key pin.key --decisions decisions.json >verify.out || die "log verify"
+[[ $(<verify.out) == *"3 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
+[[ $(<verify.out) != *UNPROVEN* ]] || die "unproven records: $(<verify.out)"
+cp -R data tampered
+sed -i.bak '3s/"time_ms":[0-9]/&1/' tampered/chain/000001.jsonl && rm tampered/chain/000001.jsonl.bak
+sed 's/^data_dir = .*/data_dir = "tampered"/' whimsey.toml >tampered.toml
+status=0
+whimsey --config "$work/tampered.toml" log verify >/dev/null 2>&1 || status=$?
+is "log verify of an edited chain" "$status" 3
+
+step "after a restart the call is still spent"
+start
+unseal
+api "$support" POST "/v1/calls/$call/resume"
+is "a resume after a restart" "$code $(field .error.code)" "409 already_run"
+is "still one comment" "$(comments docs)" 1
+stop
+
+step "no secret in a log, an answer, a record or the data directory"
+for secret in "$(sed -n 2p app.pem)" "$passphrase" "$plane_token" "$support" ghs_; do
+	if grep -rqF -- "$secret" serve.log answers.txt decisions.json verify.out data; then
+		die "a secret was found: ${secret:0:12}..."
+	fi
+done
+
+for pid in "${pids[@]}"; do kill "$pid"; done
+wait "${pids[@]}" 2>/dev/null || true
+pids=()
+for port in "${ports[@]}"; do
+	if listening "$port"; then die "port $port is still listening"; fi
+done
+step "passed"

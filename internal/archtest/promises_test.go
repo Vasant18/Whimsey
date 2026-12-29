@@ -23,11 +23,16 @@ var (
 var owners = map[string]string{
 	"archtest": "internal/archtest", "broker": "internal/broker", "chain": "internal/chain",
 	"connector": "internal/connector", "contracttest": "contracttest", "egress": "internal/egress",
+	"export": "internal/broker",
 	"github": "internal/connector/github", "gmail": "internal/connector/gmail", "mint": "internal/mint",
 	"respond": "internal/respond", "scan": "internal/scan", "safeout": "internal/safeout", "schema": "internal/schema",
 	"server": "internal/server", "shield": "internal/shield", "statefs": "internal/statefs",
 	"token": "internal/token", "vault": "internal/vault",
 }
+
+// notYet names a module for a part that comes later than the folder its tests
+// go in. Its promises are due once go.mod requires the module.
+var notYet = map[string]string{"export": "github.com/Vasant18/krypt"}
 
 // testsIn lists the test functions of a folder, or nil if there is no folder.
 func testsIn(dir string) (map[string]bool, error) {
@@ -122,6 +127,15 @@ func checkPromises(root string) (found []string, rows int, err error) {
 		if !ok {
 			report("%s: nothing is called %s", test[1], where[1])
 			continue
+		}
+		if module := notYet[where[1]]; module != "" {
+			mod, err := os.ReadFile(filepath.Join(root, "go.mod"))
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return nil, 0, err
+			}
+			if !strings.Contains(string(mod), module+" ") {
+				continue
+			}
 		}
 		if strings.Contains(cells[1], "contracttest/") {
 			dir = owners["contracttest"]
