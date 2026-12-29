@@ -20,6 +20,7 @@ everything it started.
 |---|---|
 | 17940 | Whimsey |
 | 17941 | fake GitHub |
+| 17942 | fake Slack |
 | 17945 | AgentShield |
 
 The other ports of 17940 to 17949 are kept for later tests, and 18100 to 18109

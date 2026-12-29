@@ -132,5 +132,5 @@ external_writes_per_day = 20
 
 | Command | Does | Exit |
 |---|---|---|
-| `fakesaas --listen-base ADDR [--only github]` | fake providers with a request ledger | 0, 2 |
+| `fakesaas --listen-base ADDR [--only github\|slack]` | one fake provider with a request ledger | 0, 2 |
 | `whimsey-attack [--scenario NAME] [--json]` | the attack suite | 0 all refused, 3 any got through, 2 could not run |

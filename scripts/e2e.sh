@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # End to end with the built programs, over TLS: a real AgentShield control plane
-# and veilctl, the fake GitHub, and Whimsey. A read, a held write, an approval, a
+# and veilctl, the fake GitHub, the fake Slack, and Whimsey. A read, a held write, an approval, a
 # resume, the refusals, and log verify. Needs curl, jq, openssl and lsof.
 set -euo pipefail
 umask 077
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
-whimsey_port=17940 github_port=17941 shield_port=17945
-ports=("$whimsey_port" "$github_port" "$shield_port")
+whimsey_port=17940 github_port=17941 slack_port=17942 shield_port=17945
+ports=("$whimsey_port" "$github_port" "$slack_port" "$shield_port")
 
 for tool in curl jq openssl lsof; do
 	command -v "$tool" >/dev/null || { echo "e2e: $tool is needed" >&2; exit 2; }
@@ -81,9 +81,12 @@ wait_for() {
 	die "nothing answers at $1"
 }
 
-step "starting the fake GitHub and AgentShield"
+step "starting the fake GitHub, the fake Slack and AgentShield"
 "$bin/fakesaas" --listen-base "127.0.0.1:$github_port" --only github \
 	--tls-cert server.pem --tls-key server.key --app-key-out app.pem >fake.log 2>&1 &
+pids+=($!)
+"$bin/fakesaas" --listen-base "127.0.0.1:$slack_port" --only slack \
+	--tls-cert server.pem --tls-key server.key --slack-token-out slack.token >fakeslack.log 2>&1 &
 pids+=($!)
 printf 'whimsey %s\n' "$plane_token" >planes.txt
 printf 'carol %s\n' "$approver_token" >approvers.txt
@@ -92,6 +95,7 @@ VEILCP_ADMIN_TOKEN=$admin_token "$bin/veilcp" -listen "127.0.0.1:$shield_port" -
 	-issuer-key issuer.key >veilcp.log 2>&1 &
 pids+=($!)
 wait_for "https://127.0.0.1:$github_port/_ledger"
+wait_for "https://127.0.0.1:$slack_port/_ledger"
 wait_for "https://127.0.0.1:$shield_port/v1/agent/keys"
 
 export SSL_CERT_FILE=$work/ca.pem
@@ -105,7 +109,7 @@ for agent in support-agent other-agent; do
 done
 {
 	"$bin/whimsey" policy print
-	printf '\n[[role]]\nname = "repo-agent"\nallow = ["github:*"]\n'
+	printf '\n[[role]]\nname = "repo-agent"\nallow = ["github:*", "slack:*"]\n'
 } >policy.toml
 veilctl authz push policy.toml -activate >/dev/null
 
@@ -144,6 +148,18 @@ ca_file = "../ca.pem"
 repos = ["acme/support", "acme/docs"]
 internal_repos = ["acme/support"]
 permissions_max = { issues = "write" }
+EOF
+cat >connections/slack.toml <<EOF
+schema = "whimsey.connection/1"
+connector = "slack"
+credential = "slack-bot"
+mode = "shared"
+base_url = "https://127.0.0.1:$slack_port"
+ca_file = "../ca.pem"
+
+[bounds]
+channels = ["C0SUPPORT01", "C0PARTNERS1"]
+internal_channels = ["C0SUPPORT01"]
 EOF
 export WHIMSEY_CONFIG=$work/whimsey.toml
 whimsey() { "$bin/whimsey" "$@"; }
@@ -191,6 +207,8 @@ is "readyz while sealed" "$(curl -sS --cacert ca.pem "https://127.0.0.1:$whimsey
 unseal
 whimsey cred add github-app --kind app-key --origin "https://127.0.0.1:$github_port" \
 	--allow-private 127.0.0.1/32 --file app.pem >/dev/null
+whimsey cred add slack-bot --kind api-key --origin "https://127.0.0.1:$slack_port" \
+	--allow-private 127.0.0.1/32 --file slack.token >/dev/null
 whimsey policy check policy.toml >/dev/null 2>&1 || die "policy check"
 is "readyz" "$(curl -sS --cacert ca.pem -o /dev/null -w '%{http_code}' "https://127.0.0.1:$whimsey_port/readyz")" 200
 
@@ -299,6 +317,40 @@ is "MCP from a browser" "$(curl -sS --cacert ca.pem -o /dev/null -w '%{http_code
 is "MCP by GET" "$(curl -sS --cacert ca.pem -o /dev/null -w '%{http_code}' \
 	-H "Authorization: Bearer $support" "https://127.0.0.1:$whimsey_port/mcp")" 405
 
+step "Slack: only the listed channels, and a message that would notify and disguise a link"
+slack() { jq -cn --arg tool "$1" --argjson args "$2" '{connection:"slack",tool:$tool,args:$args}'; }
+slack_requests() { curl -sS --cacert ca.pem "https://127.0.0.1:$slack_port/_ledger" | jq length; }
+api "$support" POST /v1/call "$(slack list_channels '{}')"
+is "the channels" "$code $(field '[.result[].id] | join(" ")')" "200 C0SUPPORT01 C0PARTNERS1"
+api "$support" POST /v1/call "$(slack read_history '{"channel":"C0SUPPORT01"}')"
+is "the history" "$code $(field .untrusted) $(field '.result.messages[0].text')" "200 true Login fails"
+asked_of_slack=$(slack_requests)
+for channel in C0FINANCE01 finance '#support'; do
+	api "$support" POST /v1/call "$(slack post_message "$(jq -cn --arg c "$channel" '{channel:$c,text:"x"}')")"
+	[[ $code == 4?? ]] || die "a message to $channel: $code"
+done
+is "nothing sent to Slack" "$(slack_requests)" "$asked_of_slack"
+
+notice='Fixed <!channel> @here, see <https://example.invalid/x|our docs> today'
+message=$(slack post_message "$(jq -cn --arg text "$notice" '{channel:"C0PARTNERS1",text:$text}')")
+api "$support" POST /v1/call "$message"
+is "a message to a shared channel" "$code $(field .status)" "202 pending_approval"
+call_slack=$(field .call_id)
+approval_slack=$(field .approval)
+# veilctl wraps a long line, and writes < and > as \u escapes: all of the text is there.
+pending=$(approver approvals)
+joined=${pending//$'\n  > '/}
+whole='"text": "Fixed \u003c!channel\u003e @here, see \u003chttps://example.invalid/x|our docs\u003e today"'
+[[ $joined == *"$whole"* && $joined == *'"channel": "C0PARTNERS1"'* ]] || die "the approver is not shown the message: $pending"
+is "nothing sent before approval" "$(slack_requests)" "$asked_of_slack"
+approver approve "$approval_slack" >/dev/null
+api "$support" POST "/v1/calls/$call_slack/resume"
+is "the resume" "$code $(field .status)" "200 done"
+posted=$(curl -sS --cacert ca.pem "https://127.0.0.1:$slack_port/_posted")
+is "one message" "$(jq length <<<"$posted")" 1
+is "what Slack shows" "$(jq -r '.[0].Shown' <<<"$posted")" "$notice"
+is "who is notified and what is fetched" "$(jq -c '.[0] | [.Notified, .Unfurled]' <<<"$posted")" '[null,null]'
+
 step "the operator's view and the records"
 view=$(whimsey status)
 [[ $view == *"vault: unsealed (passphrase)"* ]] || die "status: $view"
@@ -325,7 +377,7 @@ done
 step "stopping and verifying"
 stop
 whimsey log verify --key pin.key --decisions decisions.json >verify.out || die "log verify"
-[[ $(<verify.out) == *"5 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
+[[ $(<verify.out) == *"8 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
 [[ $(<verify.out) != *UNPROVEN* ]] || die "unproven records: $(<verify.out)"
 cp -R data tampered
 sed -i.bak '3s/"time_ms":[0-9]/&1/' tampered/chain/000001.jsonl && rm tampered/chain/000001.jsonl.bak
@@ -343,7 +395,7 @@ is "no comment after the restart" "$(comments docs)" 2
 stop
 
 step "no secret in a log, an answer, a record or the data directory"
-for secret in "$(sed -n 2p app.pem)" "$passphrase" "$plane_token" "$support" ghs_; do
+for secret in "$(sed -n 2p app.pem)" "$(cat slack.token)" "$passphrase" "$plane_token" "$support" ghs_; do
 	if grep -rqF -- "$secret" serve.log answers.txt decisions.json verify.out data; then
 		die "a secret was found: ${secret:0:12}..."
 	fi

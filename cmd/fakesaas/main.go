@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -24,6 +25,7 @@ import (
 
 	"github.com/Vasant18/whimsey/internal/clock"
 	"github.com/Vasant18/whimsey/internal/fakegithub"
+	"github.com/Vasant18/whimsey/internal/fakeslack"
 )
 
 // The app and installation the fake knows.
@@ -43,22 +45,29 @@ func run(ctx context.Context, args []string, out io.Writer) int {
 	fs := flag.NewFlagSet("fakesaas", flag.ContinueOnError)
 	fs.SetOutput(out)
 	address := fs.String("listen-base", "", "address of the first fake, such as 127.0.0.1:18101")
-	only := fs.String("only", "github", "the fake to serve")
+	only := fs.String("only", "github", "the fake to serve: github or slack")
 	cert := fs.String("tls-cert", "", "TLS certificate file")
 	key := fs.String("tls-key", "", "TLS key file")
 	appKeyOut := fs.String("app-key-out", "", "where to write the fake GitHub App's private key")
+	tokenOut := fs.String("slack-token-out", "", "where to write the fake Slack bot token")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	fakes := map[string]struct {
+		secretOut *string
+		flag      string
+		make      func(string) (http.Handler, error)
+	}{"github": {appKeyOut, "--app-key-out", github}, "slack": {tokenOut, "--slack-token-out", slack}}
+	chosen, known := fakes[*only]
 	switch {
-	case *only != "github":
-		fmt.Fprintln(out, "fakesaas: github is the only fake built")
+	case !known:
+		fmt.Fprintln(out, "fakesaas: github and slack are the fakes built")
 		return 2
-	case *address == "" || *cert == "" || *key == "" || *appKeyOut == "" || fs.NArg() != 0:
-		fmt.Fprintln(out, "fakesaas: --listen-base, --tls-cert, --tls-key and --app-key-out are needed")
+	case *address == "" || *cert == "" || *key == "" || *chosen.secretOut == "" || fs.NArg() != 0:
+		fmt.Fprintf(out, "fakesaas: --listen-base, --tls-cert, --tls-key and %s are needed\n", chosen.flag)
 		return 2
 	}
-	handler, err := github(*appKeyOut)
+	handler, err := chosen.make(*chosen.secretOut)
 	if err != nil {
 		fmt.Fprintln(out, "fakesaas:", err)
 		return 2
@@ -75,7 +84,7 @@ func run(ctx context.Context, args []string, out io.Writer) int {
 		defer cancel()
 		_ = server.Shutdown(wait)
 	}()
-	fmt.Fprintf(out, "fakesaas: github on %s; its ledger is at /_ledger\n", listener.Addr())
+	fmt.Fprintf(out, "fakesaas: %s on %s; its ledger is at /_ledger\n", *only, listener.Addr())
 	if err := server.ServeTLS(listener, *cert, *key); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintln(out, "fakesaas:", err)
 		return 2
@@ -90,12 +99,7 @@ func github(appKeyOut string) (http.Handler, error) {
 		return nil, err
 	}
 	encoded := pem.EncodeToMemory(&pem.Block{Type: "RSA " + "PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(private)})
-	f, err := os.OpenFile(appKeyOut, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return nil, err
-	}
-	_, err = f.Write(encoded)
-	if err = errors.Join(err, f.Close()); err != nil {
+	if err := writeSecret(appKeyOut, encoded); err != nil {
 		return nil, err
 	}
 	fake := fakegithub.New(fakegithub.App{
@@ -110,11 +114,55 @@ func github(appKeyOut string) (http.Handler, error) {
 			{Number: 1, Title: "Login fails", Body: "The page says no.", State: "open", Author: "pat"},
 		}})
 	}
+	return withLedger(fake, func() any { return fake.Ledger() }), nil
+}
+
+// slack is a fake with a bot in an internal channel and a shared one, and a
+// channel no connection of the demo lists.
+func slack(tokenOut string) (http.Handler, error) {
+	random := make([]byte, 24)
+	rand.Read(random)
+	token := "xox" + "b-" + hex.EncodeToString(random)
+	if err := writeSecret(tokenOut, []byte(token)); err != nil {
+		return nil, err
+	}
+	fake := fakeslack.New(fakeslack.App{Token: token, Scopes: []string{
+		"channels:read", "groups:read", "channels:history", "groups:history", "chat:write",
+	}}, clock.System{})
+	for _, c := range []fakeslack.Channel{
+		{ID: "C0SUPPORT01", Name: "support", Member: true, Messages: []fakeslack.Message{
+			{User: "U0CUSTOMER1", Text: "Login fails", TS: "1700000000.000100"},
+		}},
+		{ID: "C0PARTNERS1", Name: "partners", Member: true, Shared: true},
+		{ID: "C0FINANCE01", Name: "finance", Member: true},
+	} {
+		fake.Add(c)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /_posted", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(fake.Posted())
+	})
+	mux.Handle("/", withLedger(fake, func() any { return fake.Ledger() }))
+	return mux, nil
+}
+
+func withLedger(fake http.Handler, ledger func() any) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /_ledger", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(fake.Ledger())
+		_ = json.NewEncoder(w).Encode(ledger())
 	})
 	mux.Handle("/", fake)
-	return mux, nil
+	return mux
+}
+
+// writeSecret makes a new file that only its owner reads.
+func writeSecret(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	return errors.Join(err, f.Close())
 }
