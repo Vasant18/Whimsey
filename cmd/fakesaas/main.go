@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/Vasant18/whimsey/internal/clock"
+	"github.com/Vasant18/whimsey/internal/fakeapi"
 	"github.com/Vasant18/whimsey/internal/fakegithub"
 	"github.com/Vasant18/whimsey/internal/fakeslack"
 )
@@ -45,11 +46,12 @@ func run(ctx context.Context, args []string, out io.Writer) int {
 	fs := flag.NewFlagSet("fakesaas", flag.ContinueOnError)
 	fs.SetOutput(out)
 	address := fs.String("listen-base", "", "address of the first fake, such as 127.0.0.1:18101")
-	only := fs.String("only", "github", "the fake to serve: github or slack")
+	only := fs.String("only", "github", "the fake to serve: github, slack or openapi")
 	cert := fs.String("tls-cert", "", "TLS certificate file")
 	key := fs.String("tls-key", "", "TLS key file")
 	appKeyOut := fs.String("app-key-out", "", "where to write the fake GitHub App's private key")
 	tokenOut := fs.String("slack-token-out", "", "where to write the fake Slack bot token")
+	apiKeyOut := fs.String("api-key-out", "", "where to write the fake billing API's key")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -57,11 +59,15 @@ func run(ctx context.Context, args []string, out io.Writer) int {
 		secretOut *string
 		flag      string
 		make      func(string) (http.Handler, error)
-	}{"github": {appKeyOut, "--app-key-out", github}, "slack": {tokenOut, "--slack-token-out", slack}}
+	}{
+		"github":  {appKeyOut, "--app-key-out", github},
+		"slack":   {tokenOut, "--slack-token-out", slack},
+		"openapi": {apiKeyOut, "--api-key-out", billing},
+	}
 	chosen, known := fakes[*only]
 	switch {
 	case !known:
-		fmt.Fprintln(out, "fakesaas: github and slack are the fakes built")
+		fmt.Fprintln(out, "fakesaas: github, slack and openapi are the fakes built")
 		return 2
 	case *address == "" || *cert == "" || *key == "" || *chosen.secretOut == "" || fs.NArg() != 0:
 		fmt.Fprintf(out, "fakesaas: --listen-base, --tls-cert, --tls-key and %s are needed\n", chosen.flag)
@@ -145,6 +151,23 @@ func slack(tokenOut string) (http.Handler, error) {
 	})
 	mux.Handle("/", withLedger(fake, func() any { return fake.Ledger() }))
 	return mux, nil
+}
+
+// billing is a fake of the generic connector's kind, with a draft and an open
+// invoice.
+func billing(keyOut string) (http.Handler, error) {
+	random := make([]byte, 24)
+	rand.Read(random)
+	key := "bk-" + hex.EncodeToString(random)
+	if err := writeSecret(keyOut, []byte(key)); err != nil {
+		return nil, err
+	}
+	fake := fakeapi.New(fakeapi.Keys{Key: key},
+		fakeapi.Invoice{ID: "in_1", Amount: 9000, Status: "open", InternalNote: "not for agents",
+			Customer: fakeapi.Customer{Name: "Pat", Email: "pat@acme.example"}},
+		fakeapi.Invoice{ID: "in_2", Amount: 100, Status: "draft", Customer: fakeapi.Customer{Name: "Sam"}},
+	)
+	return withLedger(fake, func() any { return fake.Ledger() }), nil
 }
 
 func withLedger(fake http.Handler, ledger func() any) http.Handler {

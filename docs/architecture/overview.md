@@ -84,7 +84,7 @@ base      internal/model     IDs, names, Effect, Request, error codes
 
           internal/archtest  the import-rule tests
           internal/testkit   helpers imported only by tests
-          internal/fakegithub, fakeslack
+          internal/fakeapi, fakegithub, fakeslack
                                fake providers; only fakes, the attack suite
                                and tests import them
 policy/                  the shipped AgentShield policy, embedded

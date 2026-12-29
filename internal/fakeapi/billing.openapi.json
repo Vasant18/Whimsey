@@ -1,0 +1,53 @@
+{
+  "openapi": "3.0.3",
+  "info": { "title": "Fake billing", "version": "1" },
+  "servers": [{ "url": "https://api.billing.example" }],
+  "paths": {
+    "/v1/invoices": {
+      "get": {
+        "operationId": "listInvoices",
+        "summary": "List invoices",
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["draft", "open", "paid"] } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100 } }
+        ],
+        "responses": { "200": { "content": { "application/json": {} } } }
+      }
+    },
+    "/v1/invoices/export": {
+      "get": { "operationId": "exportInvoices", "summary": "Every invoice with every field" }
+    },
+    "/v1/invoices/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/InvoiceId" }],
+      "get": { "operationId": "getInvoice", "summary": "Get one invoice" },
+      "delete": { "operationId": "deleteInvoice", "summary": "Delete a draft invoice" }
+    },
+    "/v1/invoices/{id}/refunds": {
+      "parameters": [{ "$ref": "#/components/parameters/InvoiceId" }],
+      "post": {
+        "operationId": "createRefund",
+        "summary": "Pay money back for an invoice",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refund" } } }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "InvoiceId": { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "maxLength": 64 } }
+    },
+    "schemas": {
+      "Refund": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["amount_cents"],
+        "properties": {
+          "amount_cents": { "type": "integer", "format": "int64", "minimum": 1 },
+          "reason": { "type": "string", "maxLength": 200 }
+        }
+      }
+    }
+  }
+}
