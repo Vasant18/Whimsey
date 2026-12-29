@@ -3,6 +3,7 @@ package shield
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/pem"
 	"io"
@@ -55,6 +56,13 @@ func TestFailures(t *testing.T) {
 		{"a broken connection", func(w http.ResponseWriter, _ *http.Request) {
 			panic(http.ErrAbortHandler)
 		}, model.CodeControlPlaneUnavailable},
+		{"an endless answer", func(w http.ResponseWriter, r *http.Request) {
+			for r.Context().Err() == nil {
+				if _, err := io.WriteString(w, strings.Repeat(" ", 1<<10)); err != nil {
+					return
+				}
+			}
+		}, model.CodeControlPlaneRefused},
 		{"a compressed answer", func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Encoding", "gzip")
 			io.WriteString(w, allowed)
@@ -271,6 +279,18 @@ func TestTLSIsChecked(t *testing.T) {
 		if d, err := c.Authorize(background(), a, tree(t, model.FloorNone)); d.Action != Refuse || codeOf(err) != model.CodeControlPlaneUnavailable {
 			t.Errorf("%s: %d %v", name, d.Action, err)
 		}
+	}
+	old := httptest.NewUnstartedServer(says(200, allowed))
+	old.Config.ErrorLog = log.New(io.Discard, "", 0)
+	old.TLS = &tls.Config{MinVersion: tls.VersionTLS10, MaxVersion: tls.VersionTLS11}
+	old.StartTLS()
+	defer old.Close()
+	before, err := New(Config{URL: old.URL, PlaneToken: planeToken, CA: pemOf(old)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err := before.Authorize(background(), a, tree(t, model.FloorNone)); d.Action != Refuse || codeOf(err) != model.CodeControlPlaneUnavailable {
+		t.Errorf("TLS 1.1: %d %v", d.Action, err)
 	}
 	c, err := New(Config{URL: s.URL, PlaneToken: planeToken, CA: pemOf(s)})
 	if err != nil {

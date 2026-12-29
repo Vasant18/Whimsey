@@ -113,7 +113,8 @@ func internal(what string) *model.Error {
 	return &model.Error{Code: model.CodeInternal, Message: what}
 }
 
-// do makes one request and returns the whole body of a 200. It never retries.
+// do makes one request and returns the body of a 200. It never retries. It reads
+// one byte more than most, so that the decoder refuses a longer body.
 func (c *Client) do(ctx context.Context, timeout time.Duration, method, path, bearer string, body []byte, most int) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -146,8 +147,6 @@ func (c *Client) do(ctx context.Context, timeout time.Duration, method, path, be
 		return nil, unavailable("AgentShield did not finish its answer in time")
 	case err != nil:
 		return nil, unusable("AgentShield's answer was cut short")
-	case len(out) > most:
-		return nil, unusable("AgentShield's answer is over the size limit")
 	}
 	return out, nil
 }

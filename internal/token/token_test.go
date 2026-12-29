@@ -403,6 +403,7 @@ func TestScopesNarrow(t *testing.T) {
 		want                    bool
 	}{
 		{"github:get_issue", "github", "get_issue", true}, {"github:get_issue", "github", "get_issues", false},
+		{"github:get_issues", "github", "get_issue", false}, {"github:get_issue*x", "github", "get_issue", false},
 		{"github:get_issue", "github-2", "get_issue", false}, {"github:*", "github", "get_issue", true},
 		{"*:*", "github", "get_issue", true}, {"git*:get_*", "github", "get_issue", true},
 		{"github:get_*", "github", "comment_issue", false}, {"*:get_issue", "slack", "get_issue", true},
