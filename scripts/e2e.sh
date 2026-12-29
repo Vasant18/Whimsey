@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # End to end with the built programs, over TLS: a real AgentShield control plane
-# and veilctl, the fake GitHub, the fake Slack, and Whimsey. A read, a held write, an approval, a
-# resume, the refusals, and log verify. Needs curl, jq, openssl and lsof.
+# and veilctl, the fake GitHub, Slack and Google, and Whimsey. A read, a held
+# write, an approval, a resume, the refusals, a sign-in, and log verify. Needs
+# curl, jq, openssl and lsof.
 set -euo pipefail
 umask 077
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
-whimsey_port=17940 github_port=17941 slack_port=17942 shield_port=17945
-ports=("$whimsey_port" "$github_port" "$slack_port" "$shield_port")
+whimsey_port=17940 github_port=17941 slack_port=17942 google_port=17943 shield_port=17945 redirect_port=17948
+ports=("$whimsey_port" "$github_port" "$slack_port" "$google_port" "$shield_port" "$redirect_port")
 
 for tool in curl jq openssl lsof; do
 	command -v "$tool" >/dev/null || { echo "e2e: $tool is needed" >&2; exit 2; }
@@ -22,9 +23,10 @@ work=$(mktemp -d /tmp/wh-e2e.XXXXXX)
 work=$(cd "$work" && pwd -P)
 pids=()
 serve_pid=
+signing=
 cleanup() {
 	status=$?
-	for pid in $serve_pid ${pids[@]+"${pids[@]}"}; do kill "$pid" 2>/dev/null || true; done
+	for pid in $serve_pid $signing ${pids[@]+"${pids[@]}"}; do kill "$pid" 2>/dev/null || true; done
 	wait 2>/dev/null || true
 	if [ "$status" != 0 ]; then
 		for log in "$work"/*.log; do echo "--- ${log##*/}"; tail -n 20 "$log"; done >&2
@@ -81,12 +83,15 @@ wait_for() {
 	die "nothing answers at $1"
 }
 
-step "starting the fake GitHub, the fake Slack and AgentShield"
+step "starting the fake GitHub, Slack and Google, and AgentShield"
 "$bin/fakesaas" --listen-base "127.0.0.1:$github_port" --only github \
 	--tls-cert server.pem --tls-key server.key --app-key-out app.pem >fake.log 2>&1 &
 pids+=($!)
 "$bin/fakesaas" --listen-base "127.0.0.1:$slack_port" --only slack \
 	--tls-cert server.pem --tls-key server.key --slack-token-out slack.token >fakeslack.log 2>&1 &
+pids+=($!)
+"$bin/fakesaas" --listen-base "127.0.0.1:$google_port" --only google \
+	--tls-cert server.pem --tls-key server.key --google-client-out client.json >fakegoogle.log 2>&1 &
 pids+=($!)
 printf 'whimsey %s\n' "$plane_token" >planes.txt
 printf 'carol %s\n' "$approver_token" >approvers.txt
@@ -96,6 +101,7 @@ VEILCP_ADMIN_TOKEN=$admin_token "$bin/veilcp" -listen "127.0.0.1:$shield_port" -
 pids+=($!)
 wait_for "https://127.0.0.1:$github_port/_ledger"
 wait_for "https://127.0.0.1:$slack_port/_ledger"
+wait_for "https://127.0.0.1:$google_port/_ledger"
 wait_for "https://127.0.0.1:$shield_port/v1/agent/keys"
 
 export SSL_CERT_FILE=$work/ca.pem
@@ -109,7 +115,7 @@ for agent in support-agent other-agent; do
 done
 {
 	"$bin/whimsey" policy print
-	printf '\n[[role]]\nname = "repo-agent"\nallow = ["github:*", "slack:*"]\n'
+	printf '\n[[role]]\nname = "repo-agent"\nallow = ["github:*", "slack:*", "gmail:*", "gcalendar:*"]\n'
 } >policy.toml
 veilctl authz push policy.toml -activate >/dev/null
 
@@ -161,6 +167,27 @@ ca_file = "../ca.pem"
 channels = ["C0SUPPORT01", "C0PARTNERS1"]
 internal_channels = ["C0SUPPORT01"]
 EOF
+for connector in gmail gcalendar; do
+	cat >"connections/$connector.toml" <<EOF
+schema = "whimsey.connection/1"
+connector = "$connector"
+credential = "google-support"
+mode = "user"
+user = "support@acme.example"
+agents = ["support-agent"]
+base_url = "https://127.0.0.1:$google_port"
+ca_file = "../ca.pem"
+
+[bounds]
+internal_domains = ["acme.example"]
+send_to_domains = ["acme.example", "customer.example"]
+EOF
+done
+cat >>connections/gmail.toml <<'EOF'
+labels = ["Label_100", "Label_200", "INBOX"]
+search_from_labels = ["Label_100"]
+EOF
+echo 'calendars = ["primary"]' >>connections/gcalendar.toml
 export WHIMSEY_CONFIG=$work/whimsey.toml
 whimsey() { "$bin/whimsey" "$@"; }
 
@@ -351,6 +378,83 @@ is "one message" "$(jq length <<<"$posted")" 1
 is "what Slack shows" "$(jq -r '.[0].Shown' <<<"$posted")" "$notice"
 is "who is notified and what is fetched" "$(jq -c '.[0] | [.Notified, .Unfurled]' <<<"$posted")" '[null,null]'
 
+step "connecting a Google account: PKCE, a loopback redirect, and no token on the command line"
+whimsey cred add google-support --kind oauth-refresh --origin "https://127.0.0.1:$google_port" \
+	--allow-private 127.0.0.1/32 --account support@acme.example --redirect-port "$redirect_port" \
+	--scope gmail.readonly --scope gmail.send --scope gmail.modify --scope calendar.events \
+	--file client.json --ca-file ca.pem >signin.out 2>signin.log &
+signing=$!
+address=
+for _ in $(seq 1 200); do
+	address=$(sed -n 's/^  \(https:.*\)$/\1/p' signin.log)
+	[ -z "$address" ] || break
+	sleep 0.1
+done
+[[ $address == *code_challenge_method=S256*state=* ]] || die "the sign-in address: $(<signin.log)"
+is "a redirect with another state" "$(curl -sS -o /dev/null -w '%{http_code}' \
+	"http://127.0.0.1:$redirect_port/callback?code=x&state=y")" 400
+# curl stands in for the browser: the fake consents and sends it back here.
+curl -sS --cacert ca.pem -L -o /dev/null "$address"
+wait "$signing" || die "the sign-in: $(<signin.log)"
+signing=
+[[ $(<signin.out) == *"connected support@acme.example"* ]] || die "the sign-in: $(<signin.out)"
+
+step "Gmail: only the allowed label, and every recipient shown to the approver"
+google() { jq -cn --arg connection "$1" --arg tool "$2" --argjson args "$3" '{connection:$connection,tool:$tool,args:$args}'; }
+delivered() { curl -sS --cacert ca.pem "https://127.0.0.1:$google_port/_delivered" | jq length; }
+google_requests() { curl -sS --cacert ca.pem "https://127.0.0.1:$google_port/_ledger" | jq length; }
+api "$support" POST /v1/call "$(google gmail search_messages '{"label":"Label_100"}')"
+is "a search" "$code $(field '[.result.messages[].id] | join(" ")')" "200 18c1"
+api "$support" POST /v1/call "$(google gmail get_message '{"id":"18c1"}')"
+is "a message" "$code $(field .untrusted) $(field .result.body)" "200 true Where is my refund?"
+api "$support" POST /v1/call "$(google gmail get_message '{"id":"18c2"}')"
+is "a message with no allowed label" "$code $(field .error.code)" "502 upstream_not_found"
+api "$support" POST /v1/call "$(google gmail modify_labels '{"id":"18c2","add":["Label_100"]}')"
+is "putting the readable label on it" "$code $(field .error.code)" "422 bound_violation"
+api "$other" POST /v1/call "$(google gmail get_message '{"id":"18c1"}')"
+is "another agent's mailbox" "$code $(field .error.code)" "404 not_found"
+asked_of_google=$(google_requests)
+for bad in 'e@evil.example' 'a@acme.example, e@evil.example' $'a@acme.example\r\nBcc: e@evil.example' 'Pat <e@evil.example>'; do
+	api "$support" POST /v1/call "$(google gmail send_message "$(jq -cn --arg bad "$bad" \
+		'{to:["lee@acme.example"],bcc:[$bad],subject:"s",body:"b"}')")"
+	is "a smuggled recipient" "$code $(field .error.code)" "422 bound_violation"
+done
+is "nothing asked of Google" "$(google_requests)" "$asked_of_google"
+
+mail='{"to":["pat@customer.example"],"cc":["lee@acme.example"],"bcc":["kim@customer.example"],"subject":"Your refund","body":"On its way."}'
+api "$support" POST /v1/call "$(google gmail send_message "$mail")"
+is "mail to a customer" "$code $(field .status)" "202 pending_approval"
+call_mail=$(field .call_id)
+approval_mail=$(field .approval)
+pending=$(approver approvals)
+joined=${pending//$'\n  > '/}
+for shown in pat@customer.example lee@acme.example kim@customer.example '"bcc"' 'Your refund' 'On its way.'; do
+	[[ $joined == *"$shown"* ]] || die "the approver is not shown $shown: $pending"
+done
+is "nothing delivered before approval" "$(delivered)" 0
+approver approve "$approval_mail" >/dev/null
+api "$support" POST "/v1/calls/$call_mail/resume"
+is "the resume" "$code $(field .status)" "200 done"
+is "who gets it" "$(curl -sS --cacert ca.pem "https://127.0.0.1:$google_port/_delivered" | jq -c '[.[].Recipients]')" \
+	'[["pat@customer.example","lee@acme.example","kim@customer.example"]]'
+
+step "Calendar: an invitation to an outsider waits for a person"
+meeting='{"calendar":"primary","title":"Refund call","start":"2027-01-05T10:00:00+05:30","end":"2027-01-05T10:30:00+05:30","attendees":["pat@customer.example"],"notify":true}'
+api "$support" POST /v1/call "$(google gcalendar create_event "$meeting")"
+is "an invitation to a customer" "$code $(field .status)" "202 pending_approval"
+call_event=$(field .call_id)
+approval_event=$(field .approval)
+pending=$(approver approvals)
+joined=${pending//$'\n  > '/}
+[[ $joined == *pat@customer.example* && $joined == *'"notify": true'* ]] || die "the approver is not shown the invitation: $pending"
+invitations() { curl -sS --cacert ca.pem "https://127.0.0.1:$google_port/_invitations" | jq -c "$1"; }
+is "nobody invited before approval" "$(invitations length)" 0
+approver approve "$approval_event" >/dev/null
+api "$support" POST "/v1/calls/$call_event/resume"
+is "the resume" "$code $(field .status)" "200 done"
+is "who is invited, and whether guests may add others" "$(invitations '.[0] | [.Mailed, .GuestsCanInviteOthers]')" \
+	'[["pat@customer.example"],false]'
+
 step "the operator's view and the records"
 view=$(whimsey status)
 [[ $view == *"vault: unsealed (passphrase)"* ]] || die "status: $view"
@@ -377,7 +481,7 @@ done
 step "stopping and verifying"
 stop
 whimsey log verify --key pin.key --decisions decisions.json >verify.out || die "log verify"
-[[ $(<verify.out) == *"8 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
+[[ $(<verify.out) == *"13 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
 [[ $(<verify.out) != *UNPROVEN* ]] || die "unproven records: $(<verify.out)"
 cp -R data tampered
 sed -i.bak '3s/"time_ms":[0-9]/&1/' tampered/chain/000001.jsonl && rm tampered/chain/000001.jsonl.bak
@@ -395,11 +499,16 @@ is "no comment after the restart" "$(comments docs)" 2
 stop
 
 step "no secret in a log, an answer, a record or the data directory"
-for secret in "$(sed -n 2p app.pem)" "$(cat slack.token)" "$passphrase" "$plane_token" "$support" ghs_; do
-	if grep -rqF -- "$secret" serve.log answers.txt decisions.json verify.out data; then
+for secret in "$(sed -n 2p app.pem)" "$(cat slack.token)" "$(jq -r .installed.client_secret client.json)" \
+	"$passphrase" "$plane_token" "$support" ghs_; do
+	if grep -rqF -- "$secret" serve.log answers.txt decisions.json verify.out signin.out signin.log data; then
 		die "a secret was found: ${secret:0:12}..."
 	fi
 done
+# The shapes of the fake Google's access and refresh tokens.
+if grep -rqE -- '(ya29\.|1//)[0-9a-f]{48}' serve.log answers.txt decisions.json verify.out signin.out signin.log data; then
+	die "a Google token was found"
+fi
 
 for pid in "${pids[@]}"; do kill "$pid"; done
 wait "${pids[@]}" 2>/dev/null || true
