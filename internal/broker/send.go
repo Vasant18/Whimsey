@@ -160,7 +160,8 @@ func (b *Broker) undone(err error, write bool) (held.State, respond.Result, erro
 			return held.Failed, respond.Result{}, refuse(failed.Code, failed.Error()), status
 		case status >= 200 && status <= 299:
 			return held.Done, respond.Result{Notes: []string{noteUnread}}, nil, status
-		case status == 0 || status >= 500:
+		// Of the redirects only 307 and 308 say that nothing was done.
+		case status == 0 || status >= 500 || status >= 300 && status <= 399 && status != 307 && status != 308:
 			return held.OutcomeUnknown, respond.Result{}, refuse(model.CodeOutcomeUnknown, unknownText), status
 		}
 		return held.Failed, respond.Result{}, refuse(model.CodeUpstreamError, "the provider failed the call"), status
