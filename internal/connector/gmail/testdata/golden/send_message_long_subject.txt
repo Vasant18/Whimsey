@@ -1,0 +1,25 @@
+args    {"to":["pat@customer.example"],"subject":"a long ascii subject a long ascii subject a long ascii subject a long ascii subject a long ascii subject a long ascii subject a long ascii subject end","body":"b"}
+tree    {"ctx":{"connection":"gmail-support","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"bcc":[],"body":"b","cc":[],"external":true,"external_recipients":1,"from":"support@acme.example","risk":"write","subject":"a long ascii subject a long ascii subject a long ascii subject a long ascii subject a long ascii subject a long ascii subject a long ascii subject end","to":["pat@customer.example"],"tool":"send_message","tool_version":1}}
+
+POST /gmail/v1/users/me/messages/send
+Accept: application/json
+Content-Type: application/json; charset=utf-8
+read only: false
+
+{"raw":"RnJvbTogc3VwcG9ydEBhY21lLmV4YW1wbGUNClRvOiBwYXRAY3VzdG9tZXIuZXhhbXBsZQ0KU3ViamVjdDogPT91dGYtOD9iP1lTQnNiMjVuSUdGelkybHBJSE4xWW1wbFkzUWdZU0JzYjI1bklHRnpZMmxwSUhOMVltcGw_PQ0KID0_dXRmLTg_Yj9ZM1FnWVNCc2IyNW5JR0Z6WTJscElITjFZbXBsWTNRZ1lTQnNiMjVuSUdGelkybHBJSE4xPz0NCiA9P3V0Zi04P2I_WW1wbFkzUWdZU0JzYjI1bklHRnpZMmxwSUhOMVltcGxZM1FnWVNCc2IyNW5JR0Z6WTJscD89DQogPT91dGYtOD9iP0lITjFZbXBsWTNRZ1lTQnNiMjVuSUdGelkybHBJSE4xWW1wbFkzUWdaVzVrPz0NCk1JTUUtVmVyc2lvbjogMS4wDQpDb250ZW50LVR5cGU6IHRleHQvcGxhaW47IGNoYXJzZXQ9dXRmLTgNCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IGJhc2U2NA0KDQpZZz09DQo="}
+
+message:
+From: support@acme.example\r\n
+To: pat@customer.example\r\n
+Subject: =?utf-8?b?YSBsb25nIGFzY2lpIHN1YmplY3QgYSBsb25nIGFzY2lpIHN1Ympl?=\r\n
+ =?utf-8?b?Y3QgYSBsb25nIGFzY2lpIHN1YmplY3QgYSBsb25nIGFzY2lpIHN1?=\r\n
+ =?utf-8?b?YmplY3QgYSBsb25nIGFzY2lpIHN1YmplY3QgYSBsb25nIGFzY2lp?=\r\n
+ =?utf-8?b?IHN1YmplY3QgYSBsb25nIGFzY2lpIHN1YmplY3QgZW5k?=\r\n
+MIME-Version: 1.0\r\n
+Content-Type: text/plain; charset=utf-8\r\n
+Content-Transfer-Encoding: base64\r\n
+\r\n
+Yg==\r\n
+
+text:
+b
