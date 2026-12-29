@@ -163,8 +163,10 @@ if sent. An `Mcp-Session-Id` header is ignored.
 
 The same bearer token. Whimsey is the resource server, AgentShield the issuer;
 no token is passed on to a provider. A client that cannot renew a short-lived
-token cannot use this endpoint for long. See the open questions in
-[build-plan.md](build-plan.md).
+token cannot use this endpoint for long. Release 0.2 adds a helper that logs in
+for such a client and sends each request with a fresh token; Whimsey does not
+know it is there. It is written in [login-helper.md](login-helper.md) and is not
+built yet.
 
 ## Admin API
 

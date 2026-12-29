@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "whimsey.login.journal/1",
+  "description": "One line of the helper's journal, state_dir/journal.jsonl. The journal says what the helper did; it is not evidence, because it is not chained or signed and the user who runs the helper can change it. It holds no token, no key, no pairing secret and no text of a request or an answer.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["seq", "time_ms", "kind", "body"],
+  "properties": {
+    "seq": { "type": "integer", "minimum": 1 },
+    "time_ms": { "type": "integer", "minimum": 0 },
+    "kind": {
+      "enum": [
+        "helper.start",
+        "helper.stop",
+        "login.ok",
+        "login.failed",
+        "token.refused",
+        "request.refused.summary",
+        "request.forwarded.summary",
+        "key.refused"
+      ]
+    },
+    "body": { "type": "object" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "helper.start" } } },
+      "then": {
+        "properties": {
+          "body": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["mode", "agent", "key_id", "scopes", "all_scopes", "ttl_s", "plane", "listen"],
+            "properties": {
+              "mode": { "enum": ["serve", "stdio", "check"] },
+              "agent": { "type": "string" },
+              "key_id": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+              "scopes": { "type": "array", "items": { "type": "string" } },
+              "all_scopes": { "type": "boolean" },
+              "ttl_s": { "type": "integer" },
+              "plane": { "type": "string" },
+              "listen": { "type": "string", "description": "empty in stdio and check mode" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "helper.stop" } } },
+      "then": {
+        "properties": {
+          "body": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["reason"],
+            "properties": { "reason": { "enum": ["signal", "stdin_closed", "error"] } }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "login.ok" } } },
+      "then": {
+        "properties": {
+          "body": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["jti", "iat", "exp", "key_id"],
+            "properties": {
+              "jti": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,64}$" },
+              "iat": { "type": "integer" },
+              "exp": { "type": "integer" },
+              "key_id": { "type": "string", "pattern": "^[0-9a-f]{16}$" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "login.failed" } } },
+      "then": {
+        "properties": {
+          "body": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["reason", "consecutive"],
+            "properties": {
+              "reason": { "enum": ["unreachable", "refused", "clock", "rate", "unreadable_answer"] },
+              "consecutive": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "token.refused" } } },
+      "then": {
+        "properties": {
+          "body": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["reason"],
+            "properties": {
+              "reason": { "enum": ["unpinned_issuer", "bad_signature", "other_agent", "other_key", "other_plane", "too_long", "expired", "broader_than_asked", "unreadable"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "request.refused.summary" } } },
+      "then": {
+        "properties": {
+          "body": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["reason", "count", "since_ms"],
+            "properties": {
+              "reason": { "enum": ["no_secret", "wrong_secret", "origin", "host", "method", "path", "too_large", "not_json", "busy", "header", "own_authorization", "login_unavailable"] },
+              "count": { "type": "integer", "minimum": 1 },
+              "since_ms": { "type": "integer" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "request.forwarded.summary" } } },
+      "then": {
+        "properties": {
+          "body": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["count", "since_ms", "bytes_in", "bytes_out", "retried_after_401"],
+            "properties": {
+              "count": { "type": "integer", "minimum": 1 },
+              "since_ms": { "type": "integer" },
+              "bytes_in": { "type": "integer" },
+              "bytes_out": { "type": "integer" },
+              "retried_after_401": { "type": "integer" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "key.refused" } } },
+      "then": {
+        "properties": {
+          "body": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["reason"],
+            "properties": { "reason": { "enum": ["not_regular", "link", "others_can_read", "wrong_size", "wrong_encoding", "unreadable"] } }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "whimsey.login/1",
+  "description": "The configuration file of the login helper, whimsey-login.json. Strict JSON: unknown keys, repeated keys and keys that differ only in case are refused. Files named in it are read as the helper reads every file: a link, or a file others can read, is refused where it holds a secret.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "agent", "key_file", "state_dir", "agentshield", "whimsey"],
+  "properties": {
+    "schema": { "const": "whimsey.login/1" },
+    "agent": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,64}$",
+      "description": "The AgentShield agent this helper logs in as. One helper, one agent."
+    },
+    "key_file": {
+      "type": "string",
+      "description": "The agent's private key, as `veilctl agent keygen` writes it. Mode 0600, a regular file, not a link."
+    },
+    "state_dir": {
+      "type": "string",
+      "description": "Holds the journal and, for `serve`, nothing else. Mode 0700."
+    },
+    "agentshield": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "issuer_keys"],
+      "properties": {
+        "url": { "type": "string", "pattern": "^https://[^/?#]+$|^http://(127\\.0\\.0\\.1|localhost)(:[0-9]{1,5})?$" },
+        "issuer_keys": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+          "description": "The whole SHA-256 of each issuer public key a token may be signed with."
+        },
+        "ca_file": { "type": "string" }
+      }
+    },
+    "whimsey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "plane"],
+      "properties": {
+        "url": { "type": "string", "pattern": "^https://[^/?#]+$|^http://(127\\.0\\.0\\.1|localhost)(:[0-9]{1,5})?$" },
+        "plane": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$", "description": "The name in `aud`; Whimsey's `[agentshield] plane`." },
+        "ca_file": { "type": "string" }
+      }
+    },
+    "scopes": {
+      "type": "array",
+      "maxItems": 32,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}:[a-z][a-z0-9_]{0,63}$" },
+      "description": "What every token asks for, as `connection:tool`. Needed unless all_scopes is true."
+    },
+    "all_scopes": {
+      "type": "boolean",
+      "default": false,
+      "description": "Ask for a token that is not narrowed below the agent's roles. Refused together with a non-empty scopes."
+    },
+    "ttl_s": { "type": "integer", "minimum": 60, "maximum": 900, "default": 300 },
+    "listen": {
+      "type": "string",
+      "pattern": "^127\\.0\\.0\\.1:[0-9]{1,5}$",
+      "default": "127.0.0.1:18109",
+      "description": "For `serve`. A loopback IPv4 address only."
+    },
+    "client_secret_file": {
+      "type": "string",
+      "description": "For `serve`: the pairing secret the client sends as its bearer token. Mode 0600."
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "all_scopes": { "const": true } }, "required": ["all_scopes"] },
+      "then": { "not": { "required": ["scopes"] } },
+      "else": { "required": ["scopes"], "properties": { "scopes": { "minItems": 1 } } }
+    }
+  ],
+  "$defs": {
+    "pairing_secret_file": {
+      "description": "What `whimsey-login pair` writes: 43 characters of unpadded base64url (32 random bytes) and one newline. It is also what the client is told to send. Fixed in length so that a short value is never accepted.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}\\n$"
+    }
+  }
+}
