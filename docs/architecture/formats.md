@@ -190,8 +190,10 @@ directory and a generation hold nothing else.
 
 ## Held call
 
-Sealed like a vault entry: its own data key, wrapped by the key encryption key.
-The additional data of both seals is the canonical JSON of:
+Sealed like a vault entry: its own data key, wrapped by the vault's `held-key`,
+which is itself an entry wrapped by the key encryption key. A rekey rewraps that
+entry with all the others, so held calls outlive it. The additional data of
+both seals of a held call is the canonical JSON of:
 
 ```json
 ["whimsey-held-v1", "<vault id>", "<call id>", "<agent>", "<connection>",

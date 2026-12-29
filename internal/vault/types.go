@@ -14,6 +14,7 @@ const (
 	KindOAuthRefresh Kind = "oauth-refresh"
 	KindOAuthClient  Kind = "oauth-client"
 	KindSigningKey   Kind = "signing-key"
+	KindHeldKey      Kind = "held-key"
 )
 
 // Source is where the key encryption key comes from.

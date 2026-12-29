@@ -433,7 +433,7 @@ func TestErasedVersionPutBack(t *testing.T) {
 
 func TestLimits(t *testing.T) {
 	e := newEnv(t, SourceKeyFile)
-	for i := range maxEntries - 1 {
+	for i := range maxEntries - 2 {
 		writeRaw(t, filepath.Join(e.generation(), entryName(hex32[:28]+fmt.Sprintf("%04x", i), 1)), []byte("x"))
 	}
 	writeRaw(t, filepath.Join(e.generation(), entryName(hex32[:28]+"ffff", 1)), []byte("x"))

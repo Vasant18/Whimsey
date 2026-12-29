@@ -160,10 +160,16 @@ func room(groups map[string][]*entry) error {
 	return nil
 }
 
-// userName refuses the name Whimsey keeps for its own signing key.
+// ownName is a key Whimsey keeps for itself, which is never listed or used
+// as a credential.
+func ownName(name string) bool { return name == signingKeyName || name == heldKeyName }
+
+func (k Kind) ownKey() bool { return k == KindSigningKey || k == KindHeldKey }
+
+// userName refuses the names Whimsey keeps for its own keys.
 func userName(name string) error {
-	if !model.ValidCredentialName(name) || name == signingKeyName {
-		return fmt.Errorf("vault: a name is a lower-case letter then letters, digits or \"-\", at most 64, and not %q", signingKeyName)
+	if !model.ValidCredentialName(name) || ownName(name) {
+		return fmt.Errorf("vault: a name is a lower-case letter then letters, digits or \"-\", at most 64, and not %q or %q", signingKeyName, heldKeyName)
 	}
 	return nil
 }
@@ -173,7 +179,7 @@ func (v *Vault) Add(name string, kind Kind, origins, allowPrivate []string, secr
 	if err := userName(name); err != nil {
 		return Info{}, err
 	}
-	if kind == KindSigningKey || !knownKind(kind) {
+	if kind.ownKey() || !knownKind(kind) {
 		return Info{}, errors.New("vault: a credential is an api-key, app-key, oauth-refresh or oauth-client")
 	}
 	if err := checkDestinations(kind, origins, allowPrivate); err != nil {
@@ -220,7 +226,7 @@ func (v *Vault) Held() ([]Held, error) {
 	}
 	held := []Held{}
 	for name, r := range v.index {
-		if name != signingKeyName {
+		if !ownName(name) {
 			held = append(held, Held{name, r.id, r.version})
 		}
 	}
@@ -276,7 +282,7 @@ func listFiles(dir *statefs.Dir) ([]Info, error) {
 	}
 	list := []Info{}
 	for name, versions := range groups {
-		if name != signingKeyName {
+		if !ownName(name) {
 			list = append(list, versions[len(versions)-1].info())
 		}
 	}
@@ -320,7 +326,7 @@ func (v *Vault) decrypt(name string, version int64) (*entry, *document, error) {
 // Use opens the live version of a credential, gives it to use, and overwrites
 // its secrets when use returns.
 func (v *Vault) Use(name string, use func(Credential) error) error {
-	if name == signingKeyName {
+	if ownName(name) {
 		return ErrNotFound
 	}
 	e, d, err := v.decrypt(name, 0)

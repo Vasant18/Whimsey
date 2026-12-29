@@ -26,36 +26,58 @@ func payloadData(vaultID string, bound []any) ([]byte, error) {
 	return data, nil
 }
 
+// heldKey is the key held calls are wrapped under. It is an entry of the vault,
+// so a rekey moves it with every other one, in the same step. The caller
+// overwrites it.
+func (v *Vault) heldKey() (key []byte, vaultID string, err error) {
+	_, d, err := v.decrypt(heldKeyName, 0)
+	if err != nil {
+		return nil, "", err
+	}
+	defer d.wipe()
+	key = make([]byte, keySize)
+	if !decodes(key, d.seed) {
+		return nil, "", ErrDamaged
+	}
+	v.mu.RLock()
+	defer v.mu.RUnlock()
+	if v.head == nil {
+		clear(key)
+		return nil, "", ErrSealed
+	}
+	return key, v.head.VaultID, nil
+}
+
 // SealPayload seals plain under a new data key, bound to this vault and to the
 // values given, which opening it needs again.
 func (v *Vault) SealPayload(bound []any, plain []byte) (key, payload Box, err error) {
-	v.mu.RLock()
-	defer v.mu.RUnlock()
-	if v.key == nil {
-		return Box{}, Box{}, ErrSealed
+	wrapping, vaultID, err := v.heldKey()
+	if err != nil {
+		return Box{}, Box{}, err
 	}
-	aad, err := payloadData(v.head.VaultID, bound)
+	defer clear(wrapping)
+	aad, err := payloadData(vaultID, bound)
 	if err != nil {
 		return Box{}, Box{}, err
 	}
 	dek := make([]byte, keySize)
 	defer clear(dek)
 	rand.Read(dek) // never fails: crypto/rand panics instead
-	return Box(gcmSeal(v.key.bytes(), dek, aad)), Box(gcmSeal(dek, plain, aad)), nil
+	return Box(gcmSeal(wrapping, dek, aad)), Box(gcmSeal(dek, plain, aad)), nil
 }
 
 // OpenPayload opens what SealPayload made, only with the same values.
 func (v *Vault) OpenPayload(bound []any, key, payload Box) ([]byte, error) {
-	v.mu.RLock()
-	defer v.mu.RUnlock()
-	if v.key == nil {
-		return nil, ErrSealed
-	}
-	aad, err := payloadData(v.head.VaultID, bound)
+	wrapping, vaultID, err := v.heldKey()
 	if err != nil {
 		return nil, err
 	}
-	dek, err := gcmOpen(v.key.bytes(), sealed(key), aad)
+	defer clear(wrapping)
+	aad, err := payloadData(vaultID, bound)
+	if err != nil {
+		return nil, err
+	}
+	dek, err := gcmOpen(wrapping, sealed(key), aad)
 	if err != nil {
 		return nil, err
 	}

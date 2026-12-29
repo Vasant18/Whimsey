@@ -598,6 +598,26 @@ images, link definitions and links with a title. A list of the Markdown that is
 allowed would need the parser this avoids, and telling a harmless title,
 definition or tag from a hiding one is where each gap would be.
 
+## Held calls are wrapped under a key of their own
+
+**Chosen:** the vault holds a 256-bit `held-key` entry beside the checkpoint
+key, and each held call's data key is wrapped under it. A rekey rewraps the
+entry with every other one, in the same new generation and header swap, so it is
+crash-safe without a step of its own: held calls still open afterwards, and the
+old key encryption key unwraps nothing that is current.
+
+**Alternatives:** wrap held data keys under the key encryption key and rewrap
+every held file during a rekey; cancel held calls on a rekey.
+
+**Why:** held calls live in another directory, so rewrapping them could not take
+effect in the one step that changes the header. A stop between the two would
+leave files that no key in use opens.
+
+**Limit:** a rekey does not change the `held-key` itself, as it changes no other
+secret. Someone who has the old key encryption key and a copy of the vault from
+before can read it, and with a later copy of the data directory the held calls
+of that time.
+
 ## What changed from DESIGN.md
 
 | Design said | Architecture says |

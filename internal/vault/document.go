@@ -108,7 +108,7 @@ func (d *document) primary() []byte {
 		return d.refreshToken
 	case KindOAuthClient:
 		return d.clientSecret
-	case KindSigningKey:
+	case KindSigningKey, KindHeldKey:
 		return d.seed
 	}
 	return nil
@@ -128,7 +128,7 @@ func (d *document) field(name string) *[]byte {
 		return &d.value
 	case d.kind == KindAppKey && name == "pem":
 		return &d.privateKey
-	case d.kind == KindSigningKey && name == "seed":
+	case d.kind.ownKey() && name == "seed":
 		return &d.seed
 	case oauth && name == "client_id":
 		return &d.clientID
@@ -148,6 +148,7 @@ var requiredFields = map[Kind][]string{
 	KindAPIKey:       {"value"},
 	KindAppKey:       {"pem"},
 	KindSigningKey:   {"seed"},
+	KindHeldKey:      {"seed"},
 	KindOAuthClient:  {"client_id", "client_secret", "token_url"},
 	KindOAuthRefresh: {"client_id", "client_secret", "refresh_token", "token_url", "scopes"},
 }
@@ -266,7 +267,7 @@ func (d *document) check(seen map[string]bool) error {
 		if len(d.privateKey) > 16384 || !rsaKey(d.privateKey) {
 			return d.fail(fmt.Sprintf("pem must be one unencrypted RSA private key of %d bits or more", minRSABits))
 		}
-	case KindSigningKey:
+	case KindSigningKey, KindHeldKey:
 		seed := make([]byte, ed25519.SeedSize)
 		defer clear(seed)
 		if len(d.seed) != strictURL.EncodedLen(ed25519.SeedSize) || !decodes(seed, d.seed) {
