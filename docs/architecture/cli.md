@@ -69,6 +69,13 @@ exits 3 while there are any. A range that is understood, such as one a crash
 left, is named in full with `--accept-unproven FROM-TO`; it stays listed, and a
 range that has grown or moved is not covered.
 
+`--decisions FILE` holds the answers of AgentShield's `GET /v1/decisions`, one
+after another. A record that appears twice counts once. Two different records
+of one number, a missing record, or a hash or link that does not match exit 3.
+Each recorded call needs an `allow` of its own for the same agent, token,
+connection, tool, effect hash and step. The export's signatures are checked by
+`veilctl decisions verify`, not here.
+
 ## Configuration example
 
 ```toml

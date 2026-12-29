@@ -3,12 +3,10 @@
 package main
 
 import (
-	"bytes"
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +14,7 @@ import (
 
 	"github.com/Vasant18/whimsey/internal/chain"
 	"github.com/Vasant18/whimsey/internal/config"
+	"github.com/Vasant18/whimsey/internal/decisions"
 	"github.com/Vasant18/whimsey/internal/safeout"
 	"github.com/Vasant18/whimsey/internal/strictjson"
 )
@@ -23,53 +22,6 @@ import (
 const maxDecisions = 64 << 20
 
 func formatKey(k ed25519.PublicKey) string { return chain.FormatPublicKey(k) }
-
-// decisionKey is what joins a recorded call to AgentShield's decision.
-type decisionKey struct{ agent, jti, connection, tool, args, step string }
-
-// decisions reads AgentShield's export, the answers of GET /v1/decisions one
-// after another, and counts each allow made for this plane.
-func decisions(data []byte, plane string) (map[decisionKey]int, error) {
-	bad := errors.New("not a decision export: the JSON answers of GET /v1/decisions")
-	allows := map[decisionKey]int{}
-	d := json.NewDecoder(bytes.NewReader(data))
-	for {
-		var page struct {
-			Records []struct {
-				Kind string `json:"kind"`
-				Body string `json:"body"`
-			} `json:"records"`
-		}
-		err := d.Decode(&page)
-		if errors.Is(err, io.EOF) {
-			return allows, nil
-		}
-		if err != nil {
-			return nil, bad
-		}
-		for _, r := range page.Records {
-			if r.Kind != "decision" {
-				continue
-			}
-			var b struct {
-				Plane    string `json:"plane"`
-				Agent    string `json:"agent"`
-				Server   string `json:"server"`
-				Tool     string `json:"tool"`
-				Args     string `json:"args_sha256"`
-				Decision string `json:"decision"`
-				Step     string `json:"step"`
-				JTI      string `json:"jti"`
-			}
-			if json.Unmarshal([]byte(r.Body), &b) != nil {
-				return nil, bad
-			}
-			if b.Plane == plane && b.Decision == "allow" {
-				allows[decisionKey{b.Agent, b.JTI, b.Server, b.Tool, b.Args, b.Step}]++
-			}
-		}
-	}
-}
 
 func (c *cli) logVerify(args []string) error {
 	fs := set("log verify")
@@ -94,13 +46,15 @@ func (c *cli) logVerify(args []string) error {
 			return fail(exitUsage, "log verify: the key file", err)
 		}
 	}
-	var allows map[decisionKey]int
+	var allows map[decisions.Key]int
 	if *decisionFile != "" {
 		data, err := config.ReadFile(*decisionFile, maxDecisions)
 		if err != nil {
 			return fail(exitUsage, "log verify", err)
 		}
-		if allows, err = decisions(data, cfg.Plane); err != nil {
+		if allows, err = decisions.Allows(data, cfg.Plane); errors.Is(err, decisions.ErrBroken) {
+			return fail(exitVerify, "log verify", err)
+		} else if err != nil {
 			return fail(exitUsage, "log verify", err)
 		}
 	}
@@ -116,7 +70,8 @@ func (c *cli) logVerify(args []string) error {
 				return fmt.Errorf("record %d cannot be read", r.Seq)
 			}
 			text := func(key string) string { s, _ := body[key].(string); return s }
-			key := decisionKey{text("agent"), text("jti"), text("connection"), text("tool"), text("effect_sha256"), text("step")}
+			key := decisions.Key{Agent: text("agent"), JTI: text("jti"), Connection: text("connection"), Tool: text("tool"),
+				ArgsSHA256: text("effect_sha256"), Step: text("step")}
 			if allows[key] == 0 {
 				unmatched = append(unmatched, text("call_id"))
 				return nil

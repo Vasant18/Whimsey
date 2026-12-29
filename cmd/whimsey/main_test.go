@@ -14,7 +14,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -355,28 +354,6 @@ func TestAPassphraseFromAPipe(t *testing.T) {
 	}
 	e.exit(1, "not the passphrase at all\n", "unseal")
 	e.ok(passphrase+"\n", "unseal")
-}
-
-func TestDecisionsMatchOneForOne(t *testing.T) {
-	record := func(plane, decision, step string) string {
-		body, _ := json.Marshal(map[string]string{"plane": plane, "agent": "a", "jti": "j", "server": "github", "tool": "get_issue",
-			"args_sha256": "h", "decision": decision, "step": step})
-		return `{"kind":"decision","body":` + strconv.Quote(string(body)) + `}`
-	}
-	page := `{"records":[` + record("whimsey", "allow", "role") + "," + record("whimsey", "deny", "role") + "," +
-		record("laptop", "allow", "role") + "," + `{"kind":"policy","body":"x"}` + `],"head":{}}`
-	got, err := decisions([]byte(page+"\n"+page), "whimsey")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 1 || got[decisionKey{"a", "j", "github", "get_issue", "h", "role"}] != 2 {
-		t.Errorf("%v", got)
-	}
-	for _, bad := range []string{"x", `{"records":[{"kind":"decision","body":"x"}]}`, `{"records":1}`} {
-		if _, err := decisions([]byte(bad), "whimsey"); err == nil {
-			t.Errorf("%s: read", bad)
-		}
-	}
 }
 
 func TestOutputIsMadeSafe(t *testing.T) {

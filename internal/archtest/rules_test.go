@@ -48,7 +48,7 @@ var layers = map[string]place{
 	"internal/connector": {level: core}, "internal/connector/github": {level: core},
 	"internal/connector/slack": {level: core}, "internal/connector/gmail": {level: core},
 	"internal/connector/gcalendar": {level: core}, "internal/connector/openapi": {level: core},
-	"internal/respond": {level: core}, "internal/scan": {level: core}, "internal/token": {level: core}, "internal/schema": {level: core},
+	"internal/decisions": {level: core}, "internal/respond": {level: core}, "internal/scan": {level: core}, "internal/token": {level: core}, "internal/schema": {level: core},
 	"internal/model": {level: base}, "internal/strictjson": {level: base},
 	"internal/safeout": {level: base}, "internal/clock": {level: base},
 	"policy": {level: base},

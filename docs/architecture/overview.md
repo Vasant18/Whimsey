@@ -74,6 +74,7 @@ core      internal/connector the Tool and Connector types and the registry
           internal/respond   projection, redaction, markers, size caps
           internal/scan      fingerprints of held secrets and known token shapes
           internal/token     AgentShield token verification
+          internal/decisions AgentShield's decision export, read for log verify
           internal/schema    the argument schema subset
 
 base      internal/model     IDs, names, Effect, Request, error codes
