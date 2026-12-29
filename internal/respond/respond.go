@@ -70,6 +70,7 @@ type run struct {
 
 	leaks      []Leak
 	redactions int
+	values     []value // as the provider gave them, noted while redacting
 }
 
 // Process filters one answer. An error is a *model.Error. A write the provider
@@ -213,8 +214,12 @@ func (r *run) read(tool connector.Tool, a Answer) (Result, error) {
 	data := p.apply(got.Data, r.info.ResultFields)
 	t := &tidy{}
 	data = t.apply(data)
-	if data, err = r.redact(data); err != nil {
+	if data, err = r.redact(data, ""); err != nil {
 		return Result{}, err
+	}
+	// Before the cut, which would take away half of the evidence.
+	if slices.ContainsFunc(groups(r.values), spills) {
+		return Result{}, errSplit
 	}
 	if !r.info.TrustedResult {
 		data = breakMarkers(data)

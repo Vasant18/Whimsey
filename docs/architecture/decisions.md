@@ -485,8 +485,10 @@ operator's OpenAPI file.
 ## What an answer that cannot be shown becomes
 
 **Chosen:** a held secret inside one value replaces the value; a token shape
-replaces the matched text; a secret cut over several values refuses the whole
-answer. For a read the refusal is an error. For a write the provider accepted,
+replaces the matched text; a secret or a token shape cut over several values
+refuses the whole answer. Shapes are matched on the values as the provider gave
+them, joined in the order of the result and field by field, so a token at the
+end of one value followed by one that could continue it is refused too. For a read the refusal is an error. For a write the provider accepted,
 the call is done with no data and a note. A provider's error body is never
 passed on.
 

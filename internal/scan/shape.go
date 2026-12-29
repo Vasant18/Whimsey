@@ -111,22 +111,31 @@ func seen(text []byte, from *[]int) []byte {
 	return out
 }
 
-// Redact replaces text shaped like a known token and counts what it replaced.
-// Every shape is matched against the whole text before anything is taken out, so
-// no replacement can spoil the evidence of another. Whatever was hidden inside a
-// token goes with it.
-func Redact(text string) (string, int) {
+// Shapes are the ranges of the text shaped like a known token, in order and
+// apart. Whatever was hidden inside a token belongs to its range.
+func Shapes(text string) [][2]int {
 	var from []int
 	view := seen([]byte(text), &from)
 	found := spans(view)
+	for i, r := range found {
+		found[i] = [2]int{from[r[0]], from[r[1]-1] + 1}
+	}
+	return found
+}
+
+// Redact replaces text shaped like a known token and counts what it replaced.
+// Every shape is matched against the whole text before anything is taken out, so
+// no replacement can spoil the evidence of another.
+func Redact(text string) (string, int) {
+	found := Shapes(text)
 	if len(found) == 0 {
 		return text, 0
 	}
 	var out []byte
 	done := 0
 	for _, r := range found {
-		out = append(append(out, text[done:from[r[0]]]...), Marker...)
-		done = from[r[1]-1] + 1
+		out = append(append(out, text[done:r[0]]...), Marker...)
+		done = r[1]
 	}
 	return string(append(out, text[done:]...)), len(found)
 }

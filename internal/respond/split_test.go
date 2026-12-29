@@ -1,0 +1,88 @@
+package respond
+
+import (
+	"encoding/base64"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/Vasant18/whimsey/internal/model"
+)
+
+// refused fails unless a read of this answer is refused with nothing of the token
+// shown.
+func refused(t *testing.T, name string, with tool, a Answer, token string) {
+	t.Helper()
+	r, err := Process(with, a, known(t))
+	out := shown(t, r, err)
+	if code(err) != model.CodeUpstreamError || r.Data != nil {
+		t.Errorf("%s: %v %s", name, err, out)
+	}
+	for i := 0; i+12 <= len(token); i++ {
+		if strings.Contains(out, token[i:i+12]) {
+			t.Errorf("%s: %q is shown", name, token[i:i+12])
+			return
+		}
+	}
+}
+
+// A token nobody holds is known only by its shape, which no one part may have.
+func TestATokenShapeCutIntoPartsIsRefused(t *testing.T) {
+	token := "ghp_" + random("another")[:36]
+	lines := []any{"-----BEGIN " + "PRIVATE KEY-----", random("line 1"), random("line 2"), "-----END " + "PRIVATE KEY-----"}
+	key := random("line 1") + random("line 2")
+	with := reads("a", "b", "list", "deep.er.v", "deep.er.w")
+
+	refused(t, "a key in lines", with, body(map[string]any{"list": lines}), key)
+	refused(t, "a key with no end", with, body(map[string]any{"list": lines[:3]}), key)
+	refused(t, "a key in lines of records", with, body(map[string]any{"deep": map[string]any{"er": records(lines)}}), key)
+	for _, at := range []int{2, 4, 10, 20, 30, 38} {
+		first, rest := token[:at], token[at:]
+		name := fmt.Sprint("a token cut at ", at)
+		refused(t, name+", two items", with, body(map[string]any{"list": []any{first, rest}}), token[4:])
+		refused(t, name+", two records", with, body(map[string]any{"deep": map[string]any{"er": records([]any{first, rest})}}), token[4:])
+		refused(t, name+", a name and its value", with, body(map[string]any{"a": first, "b": rest}), token[4:])
+		refused(t, name+", unseen at the cut", with, body(map[string]any{"list": []any{first + "​", "\x00" + rest}}), token[4:])
+	}
+	encoded := base64.StdEncoding.EncodeToString([]byte("token " + token))
+	refused(t, "encoded and cut", with, body(map[string]any{"list": []any{encoded[:20], encoded[20:]}}), encoded)
+
+	// Names the provider chose are not shown at all, so no part of one is.
+	for name, v := range map[string]any{
+		"two names":          map[string]any{token[:20]: 1, token[20:]: 2},
+		"two names in a map": map[string]any{"a": map[string]any{token[:20]: "", token[20:]: ""}},
+		"a name and value":   map[string]any{token[:20]: token[20:]},
+		"deeper":             map[string]any{"deep": map[string]any{"er": map[string]any{token[:20]: token[20:]}}},
+	} {
+		out := shown(t, process(t, with, body(v)), nil)
+		if strings.Contains(out, token[4:16]) || strings.Contains(out, token[20:32]) {
+			t.Errorf("%s: %s", name, out)
+		}
+	}
+
+	// A write is done all the same, with nothing shown.
+	r := process(t, writes("list"), body(map[string]any{"list": lines}))
+	if r.Data != nil || !noted(r, "accepted the call") {
+		t.Errorf("%+v", r)
+	}
+}
+
+// Whole tokens are replaced where no neighbour could be the rest of one.
+func TestWholeTokensInNeighbouringValuesAreReplaced(t *testing.T) {
+	one, two := "ghp_"+random("one")[:36], "ghp_"+random("two")[:36]
+	r := process(t, reads("list"), body(map[string]any{"list": []any{one, two, " see " + one, " (" + two + ") revoked"}}))
+	want := `{"list":["[secret]","[secret]"," see [secret]"," ([secret]) revoked"]}`
+	if got := canonical(t, r.Data); got != want {
+		t.Errorf("%s", got)
+	}
+	// A neighbour that could be the rest of a token cannot be told from one.
+	refused(t, "a word after a token", reads("list"), body(map[string]any{"list": []any{one, "open"}}), one[4:])
+}
+
+func TestAShapeTheCutBringsTogetherIsRefused(t *testing.T) {
+	token := "ghp_" + random("brought")[:36]
+	with := reads("a", "b", "c")
+	with.info.MaxResult = 150
+	a := body(map[string]any{"a": token[:10], "b": strings.Repeat("x ", 200), "c": token[10:]})
+	refused(t, "parts either side of a field left out", with, a, token[4:])
+}
