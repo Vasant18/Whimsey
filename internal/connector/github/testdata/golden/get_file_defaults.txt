@@ -1,0 +1,9 @@
+args    {"repo":"ACME/Docs","path":".github/a#b?c.md"}
+tree    {"ctx":{"connection":"github","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"path":".github/a#b?c.md","ref":"","repo":"acme/docs","risk":"read","tool":"get_file","tool_version":1}}
+
+GET /repos/{acme}/{docs}/contents/{.github}/{a%23b%3Fc.md}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2022-11-28
+read only: true
+
+

@@ -92,11 +92,58 @@ footer = true                          # "Sent by agent <name> through Whimsey"
 | `get_pull_request` | read | pull_requests:read | repo, number | title, body, state, head, base, author |
 | `create_pull_request` | write | pull_requests:write, contents:read | repo, title, body, head, base | number |
 
-There is no delete, merge, force-push, settings or workflow tool. Bodies refuse
-HTML tags, HTML comments and Markdown images.
+There is no delete, merge, force-push, settings or workflow tool. A connection
+gets only the tools that `permissions_max` leaves room for. All repositories of
+a connection have one owner, because an installation belongs to one account.
+`max_title` is 256 and `max_body` 16000 when not set.
 
-`get_file` takes a repository path: its segments are checked and encoded one by
-one.
+The effect holds everything that is sent: the repository in the connection's
+spelling, every default (`state` is `open`, `page` is 1, an empty `ref` is the
+default branch) and the body with its footer. `Check` turns the effect back into
+arguments, renders them on the connection as it is at that moment and accepts
+only the same effect.
+
+**Arguments.** `get_file` takes a repository path: its segments are checked and
+encoded one by one, and `.`, `..`, `\`, `%` and empty segments are refused.
+`ref`, `head` and `base` are git branch names in ASCII, so that no name can pass
+for another that looks the same. `head` cannot be `owner:branch`: a pull request
+stays inside one repository. A title is one line with no space at either end,
+because GitHub trims it.
+
+**Bodies** are Markdown, and a body is refused if a reader on GitHub could see
+less of it than the approver did:
+
+- `<` before a letter, `!`, `/` or `?` (HTML, comments, `<link>`);
+- images, and links with no text;
+- link definitions and footnotes (`[label]:` at the start of a block);
+- character references other than `&amp; &lt; &gt; &quot; &apos;`;
+- `\` or `%` between two `$` in a paragraph (math can hide text and comments);
+- a code fence followed by more than one word, or by a language GitHub draws
+  (`math`, `mermaid`, `geojson`, `topojson`, `stl`);
+- a table row with more cells than the table, which GitHub drops.
+
+The rules hold inside code too, so that no difference between how Whimsey and
+GitHub read code can hide anything. The cost: `vector<int>` must be written
+`vector< int >`, and some shell and math snippets are refused.
+
+**Answers.** `list_issues` leaves pull requests out and says how many;
+`get_issue` refuses the number of a pull request, so that `issues:read` alone
+does not show one. `comments` is how many there are, not their text. `head` of
+a pull request is `owner:branch`, so a fork shows as one. `get_file` refuses
+directories, symlinks that leave the repository, submodules, files over
+GitHub's content limit and anything that is not UTF-8 text. A write returns
+only a number, and its result is not marked as untrusted.
+
+**What this does not do.**
+
+- A token narrowed to one repository still reads any public repository. Only
+  the connection's `repos` list keeps a call from one.
+- `comment_issue` also comments on a pull request: to GitHub it is an issue,
+  and `issues:write` is enough.
+- The approval of `create_pull_request` names the branches, not their commits.
+  A push to `head` after the approval is part of the pull request.
+- A link shows its text on GitHub; the approver reads its address too.
+- A comment can start whatever bots and workflows of the repository react to.
 
 ## Slack (`slack`)
 

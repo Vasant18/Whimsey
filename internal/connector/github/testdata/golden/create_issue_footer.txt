@@ -1,0 +1,10 @@
+args    {"repo":"acme/support","title":"Login fails"}
+tree    {"ctx":{"connection":"github","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"body":"Sent by agent triage-bot through Whimsey","external":false,"repo":"acme/support","risk":"write","title":"Login fails","tool":"create_issue","tool_version":1}}
+
+POST /repos/{acme}/{support}/issues
+Accept: application/vnd.github+json
+Content-Type: application/json
+X-GitHub-Api-Version: 2022-11-28
+read only: false
+
+{"body":"Sent by agent triage-bot through Whimsey","title":"Login fails"}

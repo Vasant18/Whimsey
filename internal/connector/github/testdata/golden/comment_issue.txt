@@ -1,0 +1,10 @@
+args    {"repo":"acme/docs","number":7,"body":"Looking into it."}
+tree    {"ctx":{"connection":"github","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"body":"Looking into it.","external":true,"number":7,"repo":"acme/docs","risk":"write","tool":"comment_issue","tool_version":1}}
+
+POST /repos/{acme}/{docs}/issues/{7}/comments
+Accept: application/vnd.github+json
+Content-Type: application/json
+X-GitHub-Api-Version: 2022-11-28
+read only: false
+
+{"body":"Looking into it."}

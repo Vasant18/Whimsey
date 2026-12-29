@@ -580,6 +580,19 @@ third argument.
 with the rest of the text. A field on the connection leaves the `Tool` interface
 as it is for the connectors that have no footer.
 
+## A GitHub body is refused, never rewritten
+
+**Chosen:** the rules of [connectors.md](connectors.md#github-github) refuse a
+body that could show less on GitHub than it says. They are matched on the text,
+inside code too, without parsing Markdown.
+
+**Alternatives:** strip the hidden parts; parse Markdown and apply the rules
+outside code only.
+
+**Why:** a rewritten body is not the one the agent asked for. Every difference
+between a second parser and GitHub's would be a place to hide text, and a
+refusal costs the agent only a second try.
+
 ## What changed from DESIGN.md
 
 | Design said | Architecture says |

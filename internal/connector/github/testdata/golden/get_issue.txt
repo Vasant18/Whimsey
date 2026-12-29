@@ -1,0 +1,9 @@
+args    {"repo":"acme/support","number":7}
+tree    {"ctx":{"connection":"github","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"number":7,"repo":"acme/support","risk":"read","tool":"get_issue","tool_version":1}}
+
+GET /repos/{acme}/{support}/issues/{7}
+Accept: application/vnd.github+json
+X-GitHub-Api-Version: 2022-11-28
+read only: true
+
+
