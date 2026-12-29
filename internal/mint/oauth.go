@@ -42,8 +42,9 @@ func (m *Minter) refreshed(ctx context.Context, c Call) (token egress.Token, key
 		defer clear(grant.access)
 		key = digest([]byte(next), c.CA)
 		token = egress.NewToken(grant.access, egress.SealedBy(cred))
+		marks := m.know(cred.Name, grant.access)
 		if grant.lifetime > 0 {
-			m.keep(generation, key, token, m.clock.Now().Add(grant.lifetime))
+			m.keep(generation, key, token, marks, m.clock.Now().Add(grant.lifetime))
 		}
 		return nil
 	})
@@ -127,6 +128,13 @@ func (m *Minter) exchangeRefresh(ctx context.Context, c Call, cred vault.Credent
 	if present && (!ok || len(next) == 0) {
 		return fail(m.spent(current))
 	}
+	m.know(name, next)
+	// Known even if it is never used: it is live at the provider.
+	access, _, ok := answer.text("access_token")
+	if ok {
+		m.know(name, access)
+	}
+	clear(access)
 	// The new token is stored before anything else in the answer is looked at.
 	stored, to := current, from
 	if present && !bytes.Equal(next, cred.RefreshToken.Reveal()) {
@@ -196,8 +204,9 @@ func (m *Minter) client(ctx context.Context, c Call) (token egress.Token, key st
 		}
 		defer clear(g.access)
 		token = egress.NewToken(g.access, egress.SealedBy(cred))
+		marks := m.know(cred.Name, g.access)
 		if g.lifetime > 0 {
-			m.keep(generation, key, token, m.clock.Now().Add(g.lifetime))
+			m.keep(generation, key, token, marks, m.clock.Now().Add(g.lifetime))
 		}
 		return nil
 	})
