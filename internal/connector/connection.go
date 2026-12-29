@@ -17,11 +17,16 @@ const (
 	ModeUser   Mode = "user"
 )
 
+// MaxDocument bounds an API document.
+const MaxDocument = 16 << 20
+
 // Connection is one configured use of a connector, as written in its file.
 type Connection struct {
 	Name    string `toml:"-"` // the file name
 	Version string `toml:"-"` // hash of the file's content and the connector's version
 	Agent   string `toml:"-"` // who this call is for; set by the broker, for a footer
+	// DocumentData is what the file named by Document holds.
+	DocumentData []byte `toml:"-"`
 
 	Schema         string      `toml:"schema"`
 	Connector      string      `toml:"connector"`
@@ -101,11 +106,11 @@ type Operation struct {
 
 // Limit tightens one parameter of an operation.
 type Limit struct {
-	Maximum   *int64 `toml:"maximum"`
-	Minimum   *int64 `toml:"minimum"`
-	MaxLength *int   `toml:"maxLength"`
-	Pattern   string `toml:"pattern"`
-	Enum      []any  `toml:"enum"`
+	Maximum   *int64  `toml:"maximum"`
+	Minimum   *int64  `toml:"minimum"`
+	MaxLength *int    `toml:"maxLength"`
+	Pattern   *string `toml:"pattern"`
+	Enum      []any   `toml:"enum"`
 }
 
 // Check refuses a connection that does not say enough to be enforced.

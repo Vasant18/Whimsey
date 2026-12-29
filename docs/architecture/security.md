@@ -56,6 +56,10 @@ listed test does not exist in the repository once the part that owns it is in.
 | A Slack message is sent so that no mention, disguised link or date in it is read as one | `TestNothingIsAControlSequence` | `slack` |
 | What Slack shows of a posted message is what was approved; it notifies nobody and fetches no address | `TestSlackShowsWhatWasApproved` | `fakeslack` |
 | A write that the provider may have done is kept as unresolved, not as failed | `TestAnAnswerThatDoesNotSayWhatBecameOfAWrite` | `broker` |
+| A listed operation that cannot be held to a closed schema stops its connection, and is named with the reason | `TestRefusalsAreListed` | `openapi` |
+| A path value cannot reach another path of an API document | `TestPathValuesReachNoOtherOperation` | `openapi` |
+| Nothing in an API document chooses a host or a header | `TestDocumentChoosesNoHost` | `openapi` |
+| A limit of a connection can only tighten what the API document says | `TestLimitsOnlyTighten` | `openapi` |
 
 ## The MCP endpoint
 

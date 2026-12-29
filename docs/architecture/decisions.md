@@ -755,3 +755,29 @@ again.
 | attachments by hash | no attachments in v0.1 |
 | checkpoints anchored in the VEIL control plane | anchoring comes after v0.1 |
 | plain HTTP to loopback in the test configuration | no plain HTTP; tests make a certificate authority |
+
+## The API document is part of the connection
+
+**Chosen:** the configuration loader reads the document a connection names and
+gives its bytes to the connector. The connection version covers their SHA-256,
+and a tool accepts an effect only on the document and settings it was made from.
+
+**Alternatives:** the connector opens the file; the version covers the
+connection file alone.
+
+**Why:** connectors stay pure, and a changed document changes what a call does.
+A held call or an approval must not outlive that.
+
+## An imported schema is closed, or the operation is refused
+
+**Chosen:** the importer takes a short list of keywords and refuses the
+operation at any other. Path values come from a narrow set of characters and may
+not spell another path of the document. A GET that reads as a change needs its
+risk set.
+
+**Alternatives:** ignore what is not understood; percent-encode any path value;
+trust the method.
+
+**Why:** an ignored keyword can be the one that narrows. Encoding does not stop
+`/users/export` from answering to `/users/{id}`. Both the document and the agent
+are untrusted, and a read runs without a person.

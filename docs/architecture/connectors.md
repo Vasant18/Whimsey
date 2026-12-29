@@ -321,18 +321,93 @@ fields = ["id", "status"]
 limits = { "body.amount_cents" = { maximum = 5000 } }
 ```
 
-- Only listed operations become tools. A listed ID that is missing is a startup
-  error.
+The document is OpenAPI 3.0 or 3.1 in JSON, at most 16 MiB, at a path taken
+from the connection file's directory. `base_url` is needed. `auth` is
+`{ kind = "bearer" }`, `{ kind = "header", name = "…" }`,
+`{ kind = "basic", username = "…" }` or `{ kind = "client-credentials" }`. A
+connection takes no bound, and lists at most 128 operations.
+
+**Operations**
+
+- Only listed operations become tools. `fields` is needed; an empty list shows
+  the agent nothing of the answer.
 - Risk is `read` for GET and HEAD, `write` for POST, PUT and PATCH,
   `irreversible` for DELETE. `risk` in the file may raise it, never lower it.
-- `external` defaults to true for writes.
-- The importer refuses an operation that uses `$ref` outside the document,
-  `oneOf`, `anyOf`, free-form objects (`additionalProperties`), multipart or
-  non-JSON bodies, header or cookie parameters, a parameter typed as a URL, a
-  number that is not an integer, or a name that matches the secret-name pattern.
-  It says which and why.
-- `limits` can only tighten a schema.
-- `servers` in the document is ignored: the operator's `base_url` is used.
+- A GET or HEAD that reads as a change does not start until the connection sets
+  its `risk`: an operation ID that begins with a verb such as `delete`, `create`
+  or `send`, or a path segment such as `cancel` or `revoke`.
+- `external` defaults to true for writes, and says nothing about a read.
+- A listed operation that is missing or refused stops the connection. The error
+  names every such operation and why (the first 20, then how many more).
+
+**What is refused**
+
+The argument schema is closed. A keyword the importer does not know refuses the
+operation, so that nothing is left out unseen.
+
+| Refused | Because |
+|---|---|
+| `$ref` outside the document, to nothing, back to itself, or with a constraint beside it | it cannot be read one way |
+| `oneOf`, `anyOf`, `allOf`, `not`, `discriminator`, `const`, exclusive bounds, `multipleOf` and any other unknown keyword | the subset cannot hold it |
+| `additionalProperties` other than `false`, an object with no properties, a list with no items, a schema with no type | it would accept anything |
+| a number that is not an integer | no floating point numbers |
+| `multipart`, form and other bodies without `application/json`; binary strings; a body on GET or HEAD | only JSON is sent |
+| header and cookie parameters; `style` other than the default | no argument is a header |
+| text whose format or name is a URL, host, header or path | the provider may follow it |
+| a name that reads as a secret's | AgentShield hides it from the approver |
+| `_method`, `X-HTTP-Method-Override` and the like | they turn a read into a write |
+| a name outside `[A-Za-z_][A-Za-z0-9_-]*`, two that differ only in case, or `external`, `risk`, `tool`, `tool_version` | the effect could not be shown |
+| a path with anything but plain segments and whole `{name}` ones | a value could change its shape |
+| a summary or description holding a character that cannot be seen | the model would read what a person cannot |
+
+Sizes: 2000 parts for one operation with every `$ref` followed, 1000 entries in
+one object, arguments 12 levels deep, 500 values in an enum, patterns of 256
+bytes and 200 of them in a connection, 300 characters of a description.
+
+**Arguments and the effect**
+
+Arguments are `{"path": {…}, "query": {…}, "body": …}`, each present only if the
+operation has it. The effect holds `operation` (the ID), `endpoint` (method and
+path template) and what was given of `path`, `query` and `body`. Records keep
+`query` and `body` as a hash and a length.
+
+- A path value is 1 to 256 characters of `[A-Za-z0-9._~@+=-]` and does not end
+  in a dot. It may not be what another path of the document says at that place,
+  listed or not, in any case and with or without a suffix: with `/users/export`
+  in the document, `get_user` cannot be given `export`.
+- A query value is one line and not empty, and a query list is not empty: a
+  provider may read either as no filter. A list sent as one value
+  (`explode: false`) takes no value with a comma.
+- Text in a body holds no control character but newline and tab, and nothing
+  unseen.
+
+`limits` name an argument as `path.id`, `query.status` or
+`body.lines.amount_cents`; a list on the way means each item. `maximum`,
+`minimum`, `maxLength`, `pattern` and `enum` can only tighten: where the
+document is stricter, it holds. A limit that names no argument, sets nothing,
+leaves no value or adds a second pattern stops the connection. A pattern must
+match the whole value.
+
+**Answers.** `application/json`, and the `+json` types the document lists for a
+success. Every answer is marked untrusted, that of a write too.
+
+**What this does not do.**
+
+- `servers`, `security`, `callbacks` and defaults in the document are ignored. A
+  parameter that is not given is not sent, and the provider applies its own
+  default, which the approver does not see.
+- A GET that changes something under a plain name is taken as a read. Raise its
+  `risk`.
+- Only paths the document has are kept apart. A value the provider treats
+  specially without saying, such as `me`, is sent; a `pattern` limit can hold
+  values to a form.
+- A description is shown to the model as the document words it. Read the tools
+  of a connection with `whimsey connector tools NAME` before serving them.
+- A number with a fraction anywhere in an answer makes it unreadable, as for
+  every provider.
+- The provider is not asked to narrow anything: a stolen credential is not held
+  to the listed operations.
+- Nothing here has run against a real service: the connector is `early`.
 
 ## Later connectors
 
