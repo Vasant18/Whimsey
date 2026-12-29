@@ -145,7 +145,7 @@ type World struct {
 
 // New sets up a world. Writes to acme/docs are external and wait for a person;
 // writes to acme/support are not.
-func New(t testing.TB) *World {
+func New(t testing.TB, change ...func(*broker.Options)) *World {
 	t.Helper()
 	root := t.TempDir()
 	w := &World{DataDir: filepath.Join(root, "data"), KeyFile: filepath.Join(root, "kek"), Issuer: NewIssuer(t),
@@ -172,6 +172,9 @@ func New(t testing.TB) *World {
 	registry, err := connector.NewRegistry(github.New())
 	must(t, err)
 	w.Options = broker.Options{DataDir: w.DataDir, Clock: clk, Shield: w.Plane, Registry: registry}
+	for _, f := range change {
+		f(&w.Options)
+	}
 	_, err = broker.Init(w.Options, vault.KeyOptions{Source: vault.SourceKeyFile, KeyFile: w.KeyFile}, nil)
 	must(t, err)
 	w.Links = []broker.Link{{Connection: connector.Connection{

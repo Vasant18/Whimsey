@@ -63,7 +63,8 @@ func (c *cli) logVerify(args []string) error {
 	hashes := map[int64]string{}
 	options.Each = func(r chain.Record) error {
 		hashes[r.Seq] = r.Hash
-		if allows == nil || r.Kind != chain.KindCallIntent {
+		// An export is let through by a decision, as a call is.
+		if allows == nil || r.Kind != chain.KindCallIntent && r.Kind != chain.KindVaultExport {
 			return nil
 		}
 		tree, err := strictjson.Decode([]byte(r.Body), len(r.Body))

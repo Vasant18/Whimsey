@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,6 +27,7 @@ import (
 	"github.com/Vasant18/whimsey/internal/model"
 	"github.com/Vasant18/whimsey/internal/safeout"
 	"github.com/Vasant18/whimsey/internal/strictjson"
+	"github.com/Vasant18/whimsey/internal/vault"
 )
 
 const (
@@ -61,6 +63,10 @@ type Config struct {
 	KeyFile     string
 	TaintWindow time.Duration
 	Limits      broker.Limits
+
+	// ExportFile and ExportFingerprint name who an export is sealed to; both
+	// are empty where none is configured.
+	ExportFile, ExportFingerprint string
 }
 
 type file struct {
@@ -110,6 +116,8 @@ type export struct {
 	RecipientFile string `toml:"recipient_file"`
 	Fingerprint   string `toml:"fingerprint"`
 }
+
+var keyID = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // ReadFile reads a regular file of at most max bytes.
 func ReadFile(path string, max int) ([]byte, error) {
@@ -238,14 +246,17 @@ func (f file) check(dir string) (*Config, error) {
 		return nil, fmt.Errorf("schema must be %q", configSchema)
 	case f.DataDir == "" || f.ConnectionsDir == "":
 		return nil, errors.New("data_dir and connections_dir are needed")
-	case f.Export != nil:
-		return nil, errors.New("[export] is not built yet; remove it")
+	case f.Export != nil && (f.Export.RecipientFile == "" || !keyID.MatchString(f.Export.Fingerprint)):
+		return nil, errors.New("[export] needs recipient_file and fingerprint, the 32 hex characters of the key's ID")
 	}
 	c := &Config{
 		DataDir: at(f.DataDir), ConnectionsDir: at(f.ConnectionsDir), Listen: f.Listen, PublicURL: f.PublicURL,
 		ShieldURL: f.AgentShield.URL, Plane: f.AgentShield.Plane, PlaneTokenFile: at(f.AgentShield.PlaneTokenFile),
 		IssuerKeys: f.AgentShield.IssuerKeys, ShieldCAFile: at(f.AgentShield.CAFile), KeyFile: at(f.Key.File),
 		ShieldTimeout: 5 * time.Second, TaintWindow: time.Hour, Limits: broker.DefaultLimits,
+	}
+	if f.Export != nil {
+		c.ExportFile, c.ExportFingerprint = at(f.Export.RecipientFile), f.Export.Fingerprint
 	}
 	listen, err := netip.ParseAddrPort(f.Listen)
 	if err != nil {
@@ -330,6 +341,19 @@ func (c *Config) PlaneToken() (string, error) {
 		return "", fmt.Errorf("plane token: %w", err)
 	}
 	return strings.TrimRight(string(data), "\r\n"), nil
+}
+
+// Recipient reads the recipient file of [export], or gives nil where there is
+// none.
+func (c *Config) Recipient() (*vault.Recipient, error) {
+	if c.ExportFile == "" {
+		return nil, nil
+	}
+	data, err := ReadFile(c.ExportFile, vault.MaxKeyFile)
+	if err != nil {
+		return nil, fmt.Errorf("[export] recipient_file: %w", err)
+	}
+	return vault.ParseRecipient(data, c.ExportFingerprint)
 }
 
 // Connections reads every connection file, or none. A file that is not named

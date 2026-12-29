@@ -79,6 +79,16 @@ func CheckPolicy(data []byte, links []broker.Link, registry *connector.Registry)
 					continue
 				}
 				servers, known := 0, 0
+				// Whimsey's own tool is there whatever is connected.
+				if match(server, model.ReservedConnection) && match(tool, model.ExportTool) {
+					servers, known = 1, 1
+					if outright {
+						find("role %s: %q allows %s:%s, which cannot be undone, without a person",
+							role.Name, permission, model.ReservedConnection, model.ExportTool)
+					}
+				} else if server == model.ReservedConnection {
+					servers = 1
+				}
 				for name, all := range tools {
 					if !match(server, name) {
 						continue

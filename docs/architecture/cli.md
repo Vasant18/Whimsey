@@ -50,8 +50,8 @@ the others work on files.
 | `log verify [--key FILE] [--decisions FILE] [--accept-unproven FROM-TO:HASH]` | | hashes, links, checkpoint signatures; matches calls to AgentShield decisions | 3 broken, unmatched or unproven |
 | `log show [--since T] [--call ID]`, `log export` | | records; unproven ones are marked and warned about | 2, 3 |
 | `log rotate-key` | server | new checkpoint key | 4 |
-| `vault export --agent-token-file F -out FILE [--resume ID]` | server | sealed export after approval | 6 held, 5 denied |
-| `vault import FILE -key KEYFILE` | | into a new, empty, initialised vault | 1 wrong key |
+| `vault export --agent-token-file F -out FILE [--resume ID]` | server | sealed export after approval | 1 cancelled or already given, 2 the file exists, 5 denied, 6 held |
+| `vault import FILE -key KEYFILE --from CHECKPOINTKEY` | | into a new, empty, initialised vault | 1 wrong key, another vault's file or a vault that is not empty |
 | `vault rekey --key passphrase\|shamir\|keyfile` | server | new KEK | 1, 4 |
 | `selftest` | | runs against built-in fakes, no account needed | 3 |
 | `selftest --live --connection NAME [--write]` | server | read tools; with `--write`, one write and its undo | 3, 6 |
@@ -131,11 +131,27 @@ and then have the server read the directory again; what the server refuses is
 put back as it was. So does `reload` after an edit by hand: all or none. The
 server records `connector.enable` or `connector.disable` for what changed.
 
+## Export and import
+
+`vault export` writes FILE itself, mode 0600. It makes the file before it asks
+the server, so that no approval is spent on a path that cannot be written, never
+writes over one that exists, and removes it unless the export arrived whole. The
+first run prints the call ID and exits 6; after approval the same command with
+`--resume ID` writes the file and prints the checkpoint key that an import
+needs.
+
+`vault import` runs with the server of the new data directory stopped. `--from`
+is a file with the public checkpoint key of the source vault, in the form that
+`init` printed it. It asks for the passphrase of the recovery key, then for what
+unseals the new vault: its passphrase, or shares until the threshold; a key file
+vault uses `[key] file`. From a pipe each is one line, in that order.
+
+See [vault.md](vault.md#break-glass-export) for what the file holds.
+
 ## Not built yet
 
-`vault export`, `vault import` and `selftest` answer that they are not built and
-exit 2. An `[export]` table in the configuration and `record_content = true` in
-a connection are refused for the same reason.
+`selftest` answers that it is not built and exits 2. `record_content = true` in a
+connection is refused for the same reason.
 
 ## Configuration example
 
@@ -150,6 +166,11 @@ url = "https://shield.acme.example:8790"
 plane = "whimsey"
 plane_token_file = "/run/credentials/whimsey.service/plane-token"
 issuer_keys = ["sha256:…"]
+
+# Who `vault export` seals to: a KRYPT public key and its key ID.
+[export]
+recipient_file = "break-glass.key.pub"
+fingerprint = "…32 hex characters…"
 
 [taint]
 window = "1h"

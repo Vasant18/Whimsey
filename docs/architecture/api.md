@@ -183,9 +183,11 @@ admin in v0.1.
 | `GET /admin/calls`, `POST /admin/calls/{id}/resolve` | `calls` |
 | `GET /admin/taint`, `DELETE /admin/taint/{agent}` | `taint` |
 | `POST /admin/vault/rekey` | `vault rekey` |
-| `POST /admin/vault/export` | `vault export`; not built yet |
+| `POST /admin/vault/export` | `vault export`: a body of `{"token": …, "resume": …}`; answers that the export is held, or gives the sealed file in base64 |
 | `POST /admin/log/rotate-key` | `log rotate-key` |
 
-No admin endpoint returns a stored secret, and none approves a call. The one
-answer that holds key material is a rekey to Shamir shares: the new shares are
-sent once, before the rekey takes effect.
+No admin endpoint returns a stored secret in a readable form, and none approves
+a call. An export is the stored secrets sealed to the configured recipient, and
+needs both the socket and the token of an agent whose export a person approves. A
+rekey to Shamir shares also answers with key material: the new shares are sent
+once, before the rekey takes effect.

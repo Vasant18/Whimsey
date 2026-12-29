@@ -13,6 +13,7 @@ import (
 	"github.com/Vasant18/whimsey/internal/connector/github"
 	"github.com/Vasant18/whimsey/internal/model"
 	"github.com/Vasant18/whimsey/internal/schema"
+	"github.com/Vasant18/whimsey/internal/testkit/recovery"
 	"github.com/Vasant18/whimsey/policy"
 )
 
@@ -78,7 +79,10 @@ func TestRefusals(t *testing.T) {
 		"less than no writes":      good + "[limits]\nexternal_writes_per_day = -1\n",
 		"no issuer key":            line(`issuer_keys = ["sha256:0000000000000000000000000000000000000000000000000000000000000000"]`, "issuer_keys = []"),
 		"half of tls":              line("[agentshield]", "[tls]\ncert = \"c\"\n\n[agentshield]"),
-		"export":                   good + "[export]\nrecipient_file = \"x\"\nfingerprint = \"y\"\n",
+		"an empty export table":    good + "[export]\n",
+		"no recipient file":        good + "[export]\nfingerprint = \"" + strings.Repeat("a", 32) + "\"\n",
+		"no fingerprint":           good + "[export]\nrecipient_file = \"x\"\n",
+		"a short fingerprint":      good + "[export]\nrecipient_file = \"x\"\nfingerprint = \"abcd\"\n",
 		"http public url":          "public_url = \"http://x\"\n" + good,
 		"too large":                good + "#" + strings.Repeat("x", maxConfig),
 	} {
@@ -242,7 +246,10 @@ func TestPolicyCheck(t *testing.T) {
 		"a floor rule that allows":      {"anonymous = \"deny\"\n" + strings.Replace(floor, `effect = "ask"`, `effect = "allow"`, 1), 1},
 		"unknown tool":                  {role(`"github:delete_repo"`), 1},
 		"irreversible allowed":          {role(`"ops:purge"`), 1},
-		"irreversible allowed by glob":  {role(`"*:*"`), 1},
+		"irreversible allowed by glob":  {role(`"*:*"`), 2},
+		"the export allowed":            {role(`"whimsey:vault_export"`), 1},
+		"the export asked":              {strings.Replace(role(""), "allow = []", `ask = ["whimsey:vault_export"]`, 1), 0},
+		"a tool Whimsey does not have":  {role(`"whimsey:vault_import"`), 1},
 		"irreversible asked is not one": {strings.Replace(role(""), "allow = []", `ask = ["ops:purge"]`, 1), 0},
 		"not a permission":              {role(`"github"`), 1},
 	} {
@@ -255,5 +262,36 @@ func TestPolicyCheck(t *testing.T) {
 	}
 	if _, _, err := CheckPolicy([]byte("x = ["), links, r); err == nil {
 		t.Error("not TOML")
+	}
+}
+
+func TestTheExportRecipient(t *testing.T) {
+	dir := t.TempDir()
+	key, other := recovery.New(t), recovery.Other(t)
+	write(t, dir, "glass.pub", string(key.Public), 0o600)
+	load := func(file, fingerprint string) *Config {
+		t.Helper()
+		c, err := Load(write(t, dir, "whimsey.toml",
+			good+"[export]\nrecipient_file = \""+file+"\"\nfingerprint = \""+fingerprint+"\"\n", 0o600))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	r, err := load("glass.pub", key.Fingerprint).Recipient()
+	if err != nil || r.Fingerprint() != key.Fingerprint {
+		t.Fatal(r, err)
+	}
+	for _, c := range []*Config{load("glass.pub", other.Fingerprint), load("missing.pub", key.Fingerprint)} {
+		if r, err := c.Recipient(); err == nil || r != nil {
+			t.Fatal("taken")
+		}
+	}
+	c, err := Load(write(t, dir, "whimsey.toml", good, 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := c.Recipient(); r != nil || err != nil {
+		t.Fatal(r, err)
 	}
 }
