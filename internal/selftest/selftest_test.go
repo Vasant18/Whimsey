@@ -15,7 +15,7 @@ func TestThisBuildHoldsItsOwnChecks(t *testing.T) {
 			t.Errorf("%s: %v", check, err)
 		}
 	})
-	if err != nil || failed != 0 || checks < 13 {
+	if err != nil || failed != 0 || checks < 14 {
 		t.Fatal(checks, failed, err)
 	}
 }

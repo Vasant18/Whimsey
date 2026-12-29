@@ -46,6 +46,7 @@ type plane struct {
 	mu       sync.Mutex
 	clock    clock.Clock
 	down     bool
+	loose    bool              // allows what has a floor, with no person
 	approved map[string]bool   // by approval
 	ids      map[string]string // by agent and tree
 }
@@ -69,7 +70,7 @@ func (p *plane) Authorize(_ context.Context, claims token.Claims, tree []byte) (
 		delete(p.ids, key)
 		return shield.Decision{Action: shield.Run, Step: "approved", Approval: id}, nil
 	}
-	if call.Floor != model.FloorAsk {
+	if call.Floor != model.FloorAsk || p.loose {
 		return shield.Decision{Action: shield.Run, Step: "allowed"}, nil
 	}
 	id := model.NewHexID()
@@ -183,6 +184,7 @@ func Run(ctx context.Context, report func(check string, err error)) (failed int,
 		{"a redirect is not followed", r.redirect},
 		{"a private address that is not allowed is not dialled", r.private},
 		{"a control plane that does not answer means refusal", r.down},
+		{"a write outside does not run on an allow that no person gave", r.unasked},
 		{"the records verify, and an edited one is found", r.records},
 	} {
 		err := ctx.Err()
@@ -590,6 +592,26 @@ func (r *run) down() error {
 	}
 	if len(r.hub.Ledger()) != before {
 		return errors.New("the provider was asked")
+	}
+	return nil
+}
+
+func (r *run) unasked() error {
+	before := r.hub.writes()
+	r.plane.mu.Lock()
+	r.plane.loose = true
+	r.plane.mu.Unlock()
+	defer func() {
+		r.plane.mu.Lock()
+		r.plane.loose = false
+		r.plane.mu.Unlock()
+	}()
+	_, err := r.comment("acme/docs", "nobody was asked")
+	if err := refusedAs(err, model.CodeFloorNotMet); err != nil {
+		return err
+	}
+	if r.hub.writes() != before {
+		return errors.New("it was sent")
 	}
 	return nil
 }
