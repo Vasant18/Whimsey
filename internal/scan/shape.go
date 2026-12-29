@@ -3,6 +3,7 @@ package scan
 import (
 	"bytes"
 	"regexp"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/Vasant18/whimsey/internal/safeout"
@@ -19,23 +20,68 @@ var prefixes = []string{
 	"sk_live_", "sk_test_", "rk_live_", "rk_test_", "whsec_",
 }
 
-// shapes are the tokens known by their form. The second field lists text of
-// which one must be present, so most input is never run through the pattern.
+// shapes are the tokens known by their form. with lists text of which one must be
+// present, so most input is never run through the pattern. resume says where the
+// next search begins after a match, so that a token that starts inside another
+// is still found; nil means at the next byte.
 var shapes = []struct {
 	pattern *regexp.Regexp
 	with    []string
+	resume  func(match []byte) int
 }{
-	{regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----|\z)`), []string{"PRIVATE KEY"}},
-	{regexp.MustCompile(`gh[pousr]_[A-Za-z0-9._-]{16,}`), []string{"ghp_", "gho_", "ghu_", "ghs_", "ghr_"}},
-	{regexp.MustCompile(`github_pat_[A-Za-z0-9_]{20,}`), []string{"github_pat_"}},
-	{regexp.MustCompile(`(?:xox[abeoprs]|xapp)-[A-Za-z0-9-]{16,}`), []string{"xox", "xapp-"}},
-	{regexp.MustCompile(`ya29\.[A-Za-z0-9._-]{16,}`), []string{"ya29."}},
-	{regexp.MustCompile(`1//0[A-Za-z0-9_-]{20,}`), []string{"1//0"}},
-	{regexp.MustCompile(`GOCSPX-[A-Za-z0-9_-]{16,}`), []string{"GOCSPX-"}},
-	{regexp.MustCompile(`(?:AKIA|ASIA)[A-Z0-9]{16}`), []string{"AKIA", "ASIA"}},
-	{regexp.MustCompile(`(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}`), []string{"_live_", "_test_"}},
-	{regexp.MustCompile(`whsec_[A-Za-z0-9]{16,}`), []string{"whsec_"}},
-	{regexp.MustCompile(`eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*`), []string{"eyJ"}},
+	{regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----|\z)`), []string{"PRIVATE KEY"}, nearEnd},
+	{regexp.MustCompile(`gh[pousr]_[A-Za-z0-9._-]{16,}`), []string{"ghp_", "gho_", "ghu_", "ghs_", "ghr_"}, nearEnd},
+	{regexp.MustCompile(`github_pat_[A-Za-z0-9_]{20,}`), []string{"github_pat_"}, nearEnd},
+	{regexp.MustCompile(`(?:xox[abeoprs]|xapp)-[A-Za-z0-9-]{16,}`), []string{"xox", "xapp-"}, nearEnd},
+	{regexp.MustCompile(`ya29\.[A-Za-z0-9._-]{16,}`), []string{"ya29."}, nearEnd},
+	{regexp.MustCompile(`1//0[A-Za-z0-9_-]{20,}`), []string{"1//0"}, nearEnd},
+	{regexp.MustCompile(`GOCSPX-[A-Za-z0-9_-]{16,}`), []string{"GOCSPX-"}, nearEnd},
+	{regexp.MustCompile(`(?:AKIA|ASIA)[A-Z0-9]{16}`), []string{"AKIA", "ASIA"}, nil},
+	{regexp.MustCompile(`(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}`), []string{"_live_", "_test_"}, nearEnd},
+	{regexp.MustCompile(`whsec_[A-Za-z0-9]{16,}`), []string{"whsec_"}, nearEnd},
+	// A start inside the first part ends where this one did.
+	{regexp.MustCompile(`eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*`), []string{"eyJ"},
+		func(match []byte) int { return bytes.IndexByte(match, '.') }},
+}
+
+// nearEnd is for a pattern that runs on to the first byte it cannot take: a
+// start well inside a match ends where it did, so only its last bytes, where a
+// prefix could begin and run past the end, are searched again.
+func nearEnd(match []byte) int {
+	longest := len("github_pat_")
+	return len(match) - longest
+}
+
+// spans are the ranges of the view that any shape covers, overlaps merged.
+func spans(view []byte) [][2]int {
+	var all [][2]int
+	for _, s := range shapes {
+		if !present(view, s.with) {
+			continue
+		}
+		for at := 0; at < len(view); {
+			m := s.pattern.FindIndex(view[at:])
+			if m == nil {
+				break
+			}
+			start, end := at+m[0], at+m[1]
+			all = append(all, [2]int{start, end})
+			at = start + 1
+			if s.resume != nil {
+				at = max(at, start+s.resume(view[start:end]))
+			}
+		}
+	}
+	slices.SortFunc(all, func(a, b [2]int) int { return a[0] - b[0] })
+	var merged [][2]int
+	for _, r := range all {
+		if last := len(merged) - 1; last >= 0 && r[0] <= merged[last][1] {
+			merged[last][1] = max(merged[last][1], r[1])
+		} else {
+			merged = append(merged, r)
+		}
+	}
+	return merged
 }
 
 func present(text []byte, any []string) bool {
@@ -65,28 +111,22 @@ func seen(text []byte) (out []byte, from []int) {
 }
 
 // Redact replaces text shaped like a known token and counts what it replaced.
-// Whatever was hidden inside a token goes with it.
+// Every shape is matched against the whole text before anything is taken out, so
+// no replacement can spoil the evidence of another. Whatever was hidden inside a
+// token goes with it.
 func Redact(text string) (string, int) {
-	out, n := []byte(text), 0
-	view, from := seen(out)
-	for _, s := range shapes {
-		if !present(view, s.with) {
-			continue
-		}
-		matches := s.pattern.FindAllIndex(view, -1)
-		if matches == nil {
-			continue
-		}
-		next, done := []byte(nil), 0
-		for _, m := range matches {
-			next = append(append(next, out[done:from[m[0]]]...), Marker...)
-			done = from[m[1]-1] + 1
-			n++
-		}
-		out = append(next, out[done:]...)
-		view, from = seen(out)
+	view, from := seen([]byte(text))
+	found := spans(view)
+	if len(found) == 0 {
+		return text, 0
 	}
-	return string(out), n
+	var out []byte
+	done := 0
+	for _, r := range found {
+		out = append(append(out, text[done:from[r[0]]]...), Marker...)
+		done = from[r[1]-1] + 1
+	}
+	return string(append(out, text[done:]...)), len(found)
 }
 
 // Hidden reports a token shape in the text or in any decoding of it. After Redact

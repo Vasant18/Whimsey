@@ -92,3 +92,51 @@ func TestAnUnseenCharacterDoesNotHideAShape(t *testing.T) {
 		}
 	}
 }
+
+// bodyOf is the part of a shaped token that is the secret.
+func bodyOf(token string) string {
+	if lines := strings.Split(token, "\n"); len(lines) > 1 {
+		return lines[1]
+	}
+	for _, p := range append([]string{"eyJ"}, prefixes...) {
+		if rest, ok := strings.CutPrefix(token, p); ok {
+			return rest
+		}
+	}
+	return token
+}
+
+// survivor is a stretch of a token's body that is still in the text, ignoring
+// what a reader would not see.
+func survivor(text, token string) string {
+	const long = 12
+	text = string(compact([]byte(text)))
+	body := string(compact([]byte(bodyOf(token))))
+	for i := 0; i+long <= len(body); i++ {
+		if strings.Contains(text, body[i:i+long]) {
+			return body[i : i+long]
+		}
+	}
+	return ""
+}
+
+// One token beside another must not spoil the evidence of either.
+func TestNeighbouringTokensAreBothReplaced(t *testing.T) {
+	for first, a := range shaped() {
+		for second, b := range shaped() {
+			for name, sep := range map[string]string{
+				"newline": "\n", "CRLF": "\r\n", "tab": "\t", "zero width space": "\u200b", "nothing": "",
+			} {
+				got, n := Redact("before " + a + sep + b + " after")
+				if n < 1 {
+					t.Errorf("%s, %s, %s: nothing replaced", first, name, second)
+				}
+				for _, token := range []string{a, b} {
+					if left := survivor(got, token); left != "" {
+						t.Errorf("%s, %s, %s: %q survives in %q", first, name, second, left, got)
+					}
+				}
+			}
+		}
+	}
+}
