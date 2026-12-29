@@ -15,12 +15,13 @@ var (
 	// Raw HTML, comments, declarations and autolinks all start this way.
 	tag = regexp.MustCompile(`<[A-Za-z!/?]`)
 	// "&#8203;" is read as letters and shown as nothing.
-	entity = regexp.MustCompile(`&(#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);`)
-	// The text of this link shows as nothing, so only its address is left. A
-	// quote marker on a following line is not part of the text.
+	entity   = regexp.MustCompile(`&(#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);`)
 	footnote = regexp.MustCompile(`^\[\^[^\]\s\x00]+\]:`)
 	// Math of braces, ~ ^ or _ alone draws nothing.
-	emptyLink = regexp.MustCompile(`\[(\s|\p{Zs}|>|\\\n|\$[\s\p{Zs}>{}~^_\x60$]*\$)*\][(\[]`)
+	blankMath = regexp.MustCompile(`\$[\s\p{Zs}>{}~^_\x60$]*\$`)
+	// Link text that shows as this shows nothing: blank space, quote markers and
+	// the marks of emphasis and strikethrough around it.
+	unseen = regexp.MustCompile(`^([\s\p{Zs}>*_~]|\\\n)*$`)
 
 	// An address that runs from "](" straight to ")" leaves no room for a title,
 	// which a reader sees only by pointing at the link.
@@ -44,7 +45,7 @@ func checkMarkup(s string) error {
 		return errors.New("a body holds no HTML, comment or <link>; write a space after a < that is not one")
 	case images(s):
 		return errors.New("a body holds no image")
-	case emptyLink.MatchString(s):
+	case emptyLinks(s):
 		return errors.New("a body holds no link without text")
 	case !bare(s):
 		return errors.New("after ]( comes an address with no space, ( ) < > or \\ in it, then ): a link has no title")
@@ -60,6 +61,24 @@ func checkMarkup(s string) error {
 func images(s string) bool {
 	_, after, found := strings.Cut(s, "![")
 	return found && strings.Contains(after, "](")
+}
+
+// emptyLinks reports a link whose text shows as nothing, so that only its
+// address is left. Text that holds another bracket shows it.
+func emptyLinks(s string) bool {
+	open := -1
+	for i := range len(s) {
+		switch {
+		case s[i] == '[':
+			open = i
+		case s[i] == ']' && open >= 0:
+			if i+1 < len(s) && (s[i+1] == '(' || s[i+1] == '[') && unseen.MatchString(blankMath.ReplaceAllString(s[open+1:i], "")) {
+				return true
+			}
+			open = -1
+		}
+	}
+	return false
 }
 
 // bare reports whether every link is its text and its address alone.
