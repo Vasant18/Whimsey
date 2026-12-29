@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -40,6 +42,11 @@ func Init(o Options, key vault.KeyOptions, deliver func(shares []string) error) 
 		return nil, ErrNotEmpty
 	}
 	var shares []string
+	defer func() {
+		// A refused init leaves no empty folder to refuse the next one; this
+		// removes nothing that holds a file.
+		_ = os.Remove(filepath.Join(o.DataDir, "vault"))
+	}()
 	public, err := vault.Init(o.DataDir, lock, o.Clock, key, func(s vault.Shares) error {
 		shares = s.Reveal()
 		return deliver(shares)

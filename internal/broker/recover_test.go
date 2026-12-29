@@ -217,3 +217,15 @@ func TestSharesUnsealAndInitRefusesAUsedDirectory(t *testing.T) {
 		t.Error("made a vault over another")
 	}
 }
+
+func TestARefusedInitCanBeTriedAgain(t *testing.T) {
+	w := start(t)
+	o := w.options
+	o.DataDir = w.data + "-new"
+	bad := vault.KeyOptions{Source: vault.SourcePassphrase, Passphrase: vault.Hide([]byte("short"))}
+	if _, err := Init(o, bad, nil); err == nil {
+		t.Fatal("a short passphrase was taken")
+	}
+	_, err := Init(o, vault.KeyOptions{Source: vault.SourceKeyFile, KeyFile: w.keyFile + "-new"}, nil)
+	must(t, err)
+}
