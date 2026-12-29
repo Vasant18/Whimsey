@@ -104,8 +104,17 @@ func present(text []byte, any []string) bool {
 func seen(text []byte, from *[]int) []byte {
 	out := make([]byte, 0, len(text))
 	for i := 0; i < len(text); {
+		// Most text is ASCII, which needs no look-up.
+		if c := text[i]; c >= ' ' && c < 0x7f {
+			out = append(out, c)
+			if from != nil {
+				*from = append(*from, i)
+			}
+			i++
+			continue
+		}
 		r, size := utf8.DecodeRune(text[i:])
-		if r == ' ' || !safeout.Invisible(r) || size == 1 && r == utf8.RuneError {
+		if !safeout.Invisible(r) || size == 1 && r == utf8.RuneError {
 			out = append(out, text[i:i+size]...)
 			for k := 0; from != nil && k < size; k++ {
 				*from = append(*from, i+k)
