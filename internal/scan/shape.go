@@ -94,20 +94,21 @@ func present(text []byte, any []string) bool {
 }
 
 // seen is the text without controls and unseen characters, so that none of them
-// can break a token's shape, and where each of its bytes came from. Spaces stay:
-// they are what ends a token in prose.
-func seen(text []byte) (out []byte, from []int) {
-	out, from = make([]byte, 0, len(text)), make([]int, 0, len(text))
+// can break a token's shape. Spaces stay: they are what ends a token in prose.
+// from, if given, takes where each byte that is kept came from.
+func seen(text []byte, from *[]int) []byte {
+	out := make([]byte, 0, len(text))
 	for i := 0; i < len(text); {
 		r, size := utf8.DecodeRune(text[i:])
 		if r == ' ' || !safeout.Invisible(r) || size == 1 && r == utf8.RuneError {
-			for k := range size {
-				out, from = append(out, text[i+k]), append(from, i+k)
+			out = append(out, text[i:i+size]...)
+			for k := 0; from != nil && k < size; k++ {
+				*from = append(*from, i+k)
 			}
 		}
 		i += size
 	}
-	return out, from
+	return out
 }
 
 // Redact replaces text shaped like a known token and counts what it replaced.
@@ -115,7 +116,8 @@ func seen(text []byte) (out []byte, from []int) {
 // no replacement can spoil the evidence of another. Whatever was hidden inside a
 // token goes with it.
 func Redact(text string) (string, int) {
-	view, from := seen([]byte(text))
+	var from []int
+	view := seen([]byte(text), &from)
 	found := spans(view)
 	if len(found) == 0 {
 		return text, 0
@@ -134,7 +136,7 @@ func Redact(text string) (string, int) {
 func Hidden(text string) (bool, error) {
 	found := false
 	err := newWork(len(text)).walk([]byte(text), "plain", 0, func(view []byte, _ string) {
-		view, _ = seen(view)
+		view = seen(view, nil)
 		for _, s := range shapes {
 			if !found && present(view, s.with) {
 				found = s.pattern.Match(view)

@@ -72,7 +72,7 @@ func (w *work) walk(text []byte, encoding string, level int, visit func([]byte, 
 		return nil
 	}
 	// An unseen character inside an escape must not stop it being read.
-	clean, _ := seen(text)
+	clean := seen(text, nil)
 	if bytes.IndexByte(clean, '%') >= 0 {
 		if err := next(clean, percent(clean), "url"); err != nil {
 			return err
