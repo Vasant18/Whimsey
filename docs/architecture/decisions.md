@@ -98,6 +98,8 @@ field, so tenants need separate processes.
 A test-only sibling module, `contracttest/`, imports
 `github.com/Vasant18/veil/controlplane` at a tagged version and runs a real
 control plane, so the two cannot drift unseen. The main module never imports it.
+It has no `replace` line: `make contract` joins it to the tree with a workspace
+made for the run.
 
 ## Canonical form matches AgentShield
 

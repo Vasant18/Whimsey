@@ -19,15 +19,17 @@ Whimsey per customer.
 ## Status
 
 Early. The core packages exist and are tested; there is no program to run yet,
-and nothing has been run against a real service. `make check` runs the tests (Go 1.27,
-Linux or macOS).
+and nothing has been run against a real service. `make check` runs the tests and
+`make contract` runs the AgentShield client against a real control plane (Go 1.27,
+Linux or macOS). A starting AgentShield policy is in
+[policy/whimsey.toml](policy/whimsey.toml).
 
 | Part | Status |
 |---|---|
 | Research | done |
 | Design | done |
 | Architecture | done |
-| Build | started: core types, strict decoding, argument schemas, state files, connector interfaces, the sealed vault, the signed record chain, provider calls and token minting (against stubs only) |
+| Build | started: core types, strict decoding, argument schemas, state files, connector interfaces, the sealed vault, the signed record chain, provider calls and token minting (against stubs only), token verification and the AgentShield client |
 
 Planned first connectors: GitHub, Slack, Google (Gmail and Calendar), and any
 service described by an OpenAPI file.

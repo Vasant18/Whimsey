@@ -10,8 +10,7 @@ change and its reason into [decisions.md](decisions.md) in the same commit.
 
 Whimsey's contract test runs a real AgentShield control plane, so it needs the
 first VEIL tag with `require_approval` and paged approvals (VEIL 0.1.2 and its
-`controlplane/` module tag). Until that tag exists, local work uses a
-git-ignored `go.work` that points at a VEIL checkout.
+`controlplane/` module tag). `contracttest/` requires that tag.
 
 ## Order
 
@@ -45,7 +44,7 @@ packaging, demo, documentation
 | vault | sealing, the three key sources, unseal, rekey, the `Secret` type | the vault invariants pass; an interrupted rekey recovers | base | 1 | built |
 | chain | records, checkpoints, verify, key rotation | the record invariants pass; a torn line recovers; 10,000 records verify | base | 1 | built |
 | egress and mint | the dialer, request building, credential attachment, App JWT, installation, refresh and client-credential tokens | the network invariants pass; mint works against a stub | base, the vault interface | 1 to 2 | built |
-| token and shield | token verification, the client, `contracttest/`, the shipped policy | the hash test passes against a real control plane; every answer in [policy.md](policy.md) is covered | base | 1 | not started |
+| token and shield | token verification, the client, `contracttest/`, the shipped policy | the hash test passes against a real control plane; every answer in [policy.md](policy.md) is covered | base | 1 | built |
 | respond | projection, secret scan, markers, size caps, truncation | output invariants pass; the scanner is fuzzed | base | 1 | not started |
 | GitHub | the connector and the fake GitHub | every tool has golden effects and requests; the fake enforces narrowing | egress and mint, respond | 1 | not started |
 | broker, server, admin, CLI | the pipeline, held calls, taint, limits, configuration, the commands | the end-to-end script runs a read, a held write, an approval with `veilctl`, a resume and `log verify`; decision invariants pass | all above | 2 | not started |

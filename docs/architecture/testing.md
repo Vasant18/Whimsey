@@ -37,8 +37,8 @@ token and drop the answer.
 
 ## Ports
 
-Unit and integration tests listen on port 0. The end-to-end and contract scripts
-use fixed ports and check them first.
+Unit, integration and contract tests listen on port 0. The end-to-end script
+uses fixed ports and checks them first.
 
 | Port | Test | Port | Demo |
 |---|---|---|---|
