@@ -124,7 +124,9 @@ func FuzzAnswers(f *testing.F) {
 			f.Add(uint8(which), i%2 == 0, []byte(body))
 		}
 	}
+	// a sealed set refuses every answer, and then nothing below runs
 	set := scan.New()
+	set.Open()
 	f.Fuzz(func(t *testing.T, which uint8, _ bool, body []byte) {
 		tool := tools(t, conn())[names[int(which)%len(names)]]
 		info := tool.Info()
