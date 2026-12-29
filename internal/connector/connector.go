@@ -185,6 +185,15 @@ func NewRegistry(connectors ...Connector) (*Registry, error) {
 	return r, nil
 }
 
+// Version is a connector's, which is part of a connection's own version.
+func (r *Registry) Version(name string) (int, bool) {
+	c := r.byName[name]
+	if c == nil {
+		return 0, false
+	}
+	return c.Version(), true
+}
+
 // Tools returns a connection's tools by name, each one checked.
 func (r *Registry) Tools(c Connection) (map[string]Tool, error) {
 	if err := c.Check(); err != nil {

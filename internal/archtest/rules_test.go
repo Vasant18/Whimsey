@@ -50,6 +50,7 @@ var layers = map[string]place{
 	"internal/respond": {level: core}, "internal/scan": {level: core}, "internal/token": {level: core}, "internal/schema": {level: core},
 	"internal/model": {level: base}, "internal/strictjson": {level: base},
 	"internal/safeout": {level: base}, "internal/clock": {level: base},
+	"policy": {level: base},
 }
 
 // baseImports lists the only module packages a base package may import.
@@ -60,7 +61,7 @@ var baseImports = map[string][]string{
 // pure is all of the standard library that base and core packages may import:
 // nothing that opens a file, a socket or a process.
 var pure = []string{
-	"bytes", "cmp", "crypto/ed25519", "crypto/hmac", "crypto/rand", "crypto/sha256", "crypto/sha512", "crypto/subtle",
+	"bytes", "cmp", "crypto/ed25519", "crypto/hmac", "crypto/rand", "crypto/sha256", "crypto/sha512", "crypto/subtle", "embed",
 	"encoding/base64", "encoding/binary", "encoding/hex", "encoding/json", "encoding/json/jsontext", "encoding/json/v2",
 	"errors", "fmt", "io", "iter", "maps", "math", "math/bits", "mime", "mime/quotedprintable", "net/netip", "net/url",
 	"reflect", "regexp", "slices", "sort", "strconv", "strings", "sync", "sync/atomic", "time",
