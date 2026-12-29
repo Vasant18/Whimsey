@@ -69,13 +69,13 @@ func TestAPIConnectionsThatDoNotLoad(t *testing.T) {
 	with := func(old, new string) string { return strings.Replace(apiConnection, old, new, 1) }
 	for name, c := range map[string]struct{ file, want string }{
 		"no document there": {with("things.openapi.json", "gone.json"), "document"},
-		"too large":         {with("things.openapi.json", "huge.json"), "limit of 16777216"},
+		"too large":         {with("things.openapi.json", "huge.json"), "huge.json: over the limit of 16777216"},
 		"a directory":       {with("things.openapi.json", "."), "not a regular file"},
 		"an upper host":     {with("api.things", "API.things"), "base_url"},
 		"a dot segment":     {with(`example"`, `example/a/.."`), "base_url"},
 		"fields not set":    {with(`fields = ["id"]`, ""), "fields is not set"},
-		"an empty enum":     {apiConnection + `limits = { "query.kind" = { enum = [] } }`, "empty enum"},
-		"an enum beside":    {apiConnection + `limits = { "query.kind" = { maxLength = 1, enum = [] } }`, "empty enum"},
+		"an empty enum":     {apiConnection + `limits = { "query.kind" = { enum = [] } }`, "no value of the enum"},
+		"an enum beside":    {apiConnection + `limits = { "query.kind" = { maxLength = 1, enum = [] } }`, "no value of the enum"},
 		"an empty pattern":  {apiConnection + `limits = { "query.kind" = { pattern = "" } }`, "pattern"},
 		"an empty limit":    {apiConnection + `limits = { "query.kind" = {} }`, "sets nothing"},
 		"a limit in case":   {apiConnection + `limits = { "query.kind" = { MaxLength = 1 } }`, "unknown key"},

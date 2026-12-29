@@ -124,15 +124,10 @@ func (im *importer) object(s *schema.Schema, node map[string]any, seen []string,
 	}
 	s.Properties = map[string]*schema.Schema{}
 	var set []string // by the server, so never an argument
-	spelled := map[string]bool{}
 	for _, name := range slices.Sorted(maps.Keys(properties)) {
 		if err := checkName(name); err != nil {
 			return err
 		}
-		if spelled[strings.ToLower(name)] {
-			return fmt.Errorf("two names differ from %s only in case", quote(name))
-		}
-		spelled[strings.ToLower(name)] = true
 		property, _, err := im.follow(properties[name], seen)
 		if err != nil {
 			return err
@@ -167,9 +162,6 @@ func (im *importer) object(s *schema.Schema, node map[string]any, seen []string,
 	}
 	for _, x := range list {
 		name, _ := x.(string)
-		if properties[name] == nil {
-			return errors.New("required names something that is not a property")
-		}
 		if !slices.Contains(set, name) {
 			s.Required = append(s.Required, name)
 		}

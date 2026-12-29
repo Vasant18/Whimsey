@@ -38,6 +38,20 @@ func TestRequests(t *testing.T) {
 	}
 }
 
+func TestOnlyAGetOrHeadMayBeRetried(t *testing.T) {
+	for method, read := range map[string]bool{"get": true, "head": true, "post": false, "put": false, "patch": false, "delete": false} {
+		c := single("/a", method, `{"operationId":"op"}`, "")
+		e, err := render(t, c, c, "op", `{}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := tools(t, c)["op"].Build(e)
+		if err != nil || r.ReadOnly != read || r.Method != strings.ToUpper(method) {
+			t.Errorf("%s: %+v %v", method, r, err)
+		}
+	}
+}
+
 func TestEffects(t *testing.T) {
 	got := rendered(t, "create_refund", `{"path":{"id":"in_42"},"body":{"amount_cents":900}}`)
 	want := model.Effect{Tool: "create_refund", ToolVersion: 1, Risk: model.RiskWrite, External: true, Fields: map[string]any{
@@ -128,9 +142,9 @@ func TestPathValuesReachNoOtherOperation(t *testing.T) {
 	c := conn()
 	c.DocumentData = []byte(`{"openapi":"3.0.0","paths":{
 		"/a/{x}/items":{"get":{"operationId":"op","parameters":[{"name":"x","in":"path","required":true,"schema":{"type":"string"}}]}},
-		"/a/export/items":{},"/a/other/things":{},"/b/beta/items":{},"/a/long/items/more":{},"/a/{y}/items":{}}}`)
+		"/a/export/items":{},"/a/asked/items?all=1":{},"/a/part/items#all":{},"/a/other/things":{},"/b/beta/items":{},"/a/long/items/more":{},"/a/{y}/items":{}}}`)
 	c.Operations = []connector.Operation{{ID: "op", Tool: "op", Fields: []string{}}}
-	for v, ok := range map[string]bool{"export": false, "other": true, "beta": true, "long": true, "items": true} {
+	for v, ok := range map[string]bool{"export": false, "asked": false, "part": false, "other": true, "beta": true, "long": true, "items": true} {
 		_, err := render(t, c, c, "op", `{"path":{"x":"`+v+`"}}`)
 		if (err == nil) != ok {
 			t.Errorf("%q: %v", v, err)
@@ -222,6 +236,13 @@ func TestCheckAppliesTheConnectionAgain(t *testing.T) {
 		change(&c)
 		if err := all["create_refund"].Check(e, c); code(err) != model.CodeBoundViolation {
 			t.Errorf("%s: %v", name, err)
+		}
+		value, err := all["create_refund"].Info().Args.Parse([]byte(sample["create_refund"]), 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := all["create_refund"].Render(value, c); code(err) != model.CodeBoundViolation {
+			t.Errorf("%s, rendering: %v", name, err)
 		}
 	}
 	// The agent a call is for is not part of what the connection says.

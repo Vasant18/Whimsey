@@ -59,7 +59,7 @@ func TestConnectionsThatDoNotStart(t *testing.T) {
 		"tool twice":    {op(func(o *connector.Operation) { o.Tool = "list_invoices" }), "twice"},
 		"lower risk":    {func(c *connector.Connection) { c.Operations[2].Risk = model.RiskWrite }, "only be raised"},
 		"write to read": {func(c *connector.Connection) { c.Operations[3].Risk = model.RiskRead }, "only be raised"},
-		"unknown risk":  {op(func(o *connector.Operation) { o.Risk = "safe" }), "risk"},
+		"unknown risk":  {op(func(o *connector.Operation) { o.Risk = "safe" }), "read, write or irreversible"},
 		"external read": {op(func(o *connector.Operation) { o.External = new(true) }), "external"},
 		"internal read": {op(func(o *connector.Operation) { o.External = new(false) }), "external"},
 		"hidden id":     {op(func(o *connector.Operation) { o.ID = "get\u200bInvoice" }), "no operation"},
@@ -76,6 +76,14 @@ func TestConnectionsThatDoNotStart(t *testing.T) {
 		c := conn()
 		c.Auth = a
 		tools(t, c)
+	}
+}
+
+func TestOnlyAnOpenAPIConnectionIsTaken(t *testing.T) {
+	c := conn()
+	c.Connector = "slack"
+	if _, err := New().Tools(c); err == nil {
+		t.Error("another connector's connection starts")
 	}
 }
 
@@ -201,6 +209,7 @@ func TestLimitsOnlyTighten(t *testing.T) {
 		"empty enum":      {limited(0, "query.status", connector.Limit{Enum: []any{}}), "enum"},
 		"no enum left":    {limited(0, "query.status", connector.Limit{Enum: []any{"void"}}), "enum"},
 		"enum kind":       {limited(0, "query.status", connector.Limit{Enum: []any{int64(1)}}), "enum"},
+		"one of the kind": {limited(0, "query.status", connector.Limit{Enum: []any{"open", int64(1)}}), "another type"},
 		"enum of a bool":  {limited(0, "query.open_only", connector.Limit{Enum: []any{true}}), "enum"},
 		"bad pattern":     {limited(1, "path.id", connector.Limit{Pattern: new(`(`)}), "pattern"},
 		"empty pattern":   {limited(1, "path.id", connector.Limit{Pattern: new("")}), "pattern"},

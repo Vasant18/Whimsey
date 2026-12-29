@@ -174,6 +174,8 @@ func TestRefusalsAreListed(t *testing.T) {
 		"backslash in path":   {at(`/a\\b`), "path"},
 		"custom method":       {at("/a/b:cancel"), "path"},
 		"root":                {at("/"), "path"},
+		"not rooted":          {at("a/b"), "path"},
+		"long path":           {at("/" + strings.Repeat("a", 512)), "path"},
 
 		"hidden summary":     {single("/a", "get", "{\"operationId\":\"op\",\"summary\":\"Read\u200b it\"}", ""), "cannot be seen"},
 		"reordered summary":  {single("/a", "get", "{\"operationId\":\"op\",\"summary\":\"Read \u202e it\"}", ""), "cannot be seen"},

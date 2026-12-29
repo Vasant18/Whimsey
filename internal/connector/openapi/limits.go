@@ -80,9 +80,6 @@ func narrow(s *schema.Schema, values []any) error {
 	if s.Type != schema.String && s.Type != schema.Integer {
 		return errors.New("an enum is for text and integers")
 	}
-	if len(values) == 0 {
-		return errors.New("an empty enum allows nothing")
-	}
 	var left []any
 	for _, v := range values {
 		_, isText := v.(string)

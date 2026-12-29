@@ -179,7 +179,6 @@ func (im *importer) parameters(out *imported, item, op map[string]any) error {
 		return slices.ContainsFunc(own, func(o parameter) bool { return o.name == p.name && o.in == p.in })
 	})
 	groups := map[string]*schema.Schema{}
-	spelled := map[string]bool{}
 	for _, p := range append(all, own...) {
 		switch p.in {
 		case "path", "query":
@@ -191,11 +190,6 @@ func (im *importer) parameters(out *imported, item, op map[string]any) error {
 		if err := checkName(p.name); err != nil {
 			return err
 		}
-		folded := p.in + " " + strings.ToLower(p.name)
-		if spelled[folded] {
-			return fmt.Errorf("two names differ from %s only in case", quote(p.name))
-		}
-		spelled[folded] = true
 		s, required, err := im.parameter(out, p)
 		if err != nil {
 			return err
