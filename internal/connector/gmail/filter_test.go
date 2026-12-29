@@ -29,7 +29,7 @@ func answer(t *testing.T, tool string, status int, body string, set *scan.Set) (
 
 func data(t *testing.T, r respond.Result) string {
 	t.Helper()
-	b, err := strictjson.Canonical(r.Data)
+	b, err := strictjson.CanonicalAnswer(r.Data)
 	if err != nil {
 		t.Fatal(err)
 	}

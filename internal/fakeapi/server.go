@@ -72,6 +72,15 @@ type Server struct {
 	invoices []Invoice
 	refunds  []Refund
 	ledger   []Entry
+	// override answers instead of the fake when it returns true.
+	override func(http.ResponseWriter, *http.Request) bool
+}
+
+// Override sets what answers before the fake does.
+func (s *Server) Override(f func(http.ResponseWriter, *http.Request) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.override = f
 }
 
 // New makes a fake with the given invoices.
@@ -117,6 +126,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 1<<20))
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.override != nil && s.override(w, r) {
+		return
+	}
 	status, answer := s.route(r, body)
 	entry := Entry{Method: r.Method, Path: r.URL.EscapedPath(), Query: r.URL.RawQuery, Body: string(body), Header: r.Header.Clone(), Status: status}
 	entry.Header.Del("Authorization")

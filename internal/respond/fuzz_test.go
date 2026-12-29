@@ -6,12 +6,19 @@ import (
 	"testing"
 
 	"github.com/Vasant18/whimsey/internal/safeout"
+	"github.com/Vasant18/whimsey/internal/strictjson"
 )
 
 // visible fails on a string a reader could not read as it is.
 func visible(t *testing.T, v any) {
 	t.Helper()
 	switch x := v.(type) {
+	case strictjson.Number:
+		if _, err := x.MarshalJSON(); err != nil {
+			t.Fatalf("%q is no number", x)
+		}
+	case strictjson.Overlong:
+		t.Fatal("a number over the limits is in the result")
 	case string:
 		for _, r := range x {
 			if r != '\n' && r != '\t' && r != ' ' && safeout.Invisible(r) {
@@ -44,6 +51,7 @@ func FuzzProcess(f *testing.F) {
 		`{"a":"\u0000\r\u200b","b":{"c":[1,2,{}]}}`,
 		`{"` + stored + `":1}`,
 		`"` + stored + `"`,
+		`{"a":[1.5,-0,1e400,1e401,123456789012345678901],"b":{"c":2.0e-1}}`,
 	} {
 		f.Add(seed, 200, 100)
 		f.Add(seed, 500, 0)

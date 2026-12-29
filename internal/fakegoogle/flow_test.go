@@ -185,7 +185,7 @@ func (w *world) ok(on, name, args string) respond.Result {
 
 func text(t *testing.T, r respond.Result) string {
 	t.Helper()
-	b, err := strictjson.Canonical(r.Data)
+	b, err := strictjson.CanonicalAnswer(r.Data)
 	must(t, err)
 	return string(b)
 }

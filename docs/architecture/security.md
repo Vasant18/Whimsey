@@ -104,6 +104,8 @@ listed test does not exist in the repository once the part that owns it is in.
 | Outbound text holds no control, bidirectional or zero-width character | `TestOutboundTextPlain` | `connector` |
 | A GitHub body holds no HTML, image or other markup that hides from a reader | `TestNoHiddenMarkup` | `github` |
 | A result holds only the listed fields | `TestOnlyListedFieldsReturned` | `respond` |
+| A number of an answer is shown as written or left out, and a secret written as numbers is not shown | `TestASecretCutIntoNumbersIsRefused` | `respond` |
+| No decimal number is part of a call, an approval or a hash | `TestAnAnswersNumberIsNeverPartOfACall` | `model` |
 | A held secret in an answer is replaced, or the answer is refused, and it is recorded | `TestSecretsNeverReturned` | `respond` |
 | A held secret is found in each encoding, with unseen characters anywhere in it | `TestNoUnseenCharacterAnywhereHidesAKnownSecret` | `scan` |
 | Text shaped like a known token is found, with unseen characters anywhere in it | `TestNoUnseenCharacterAnywhereHidesAToken` | `scan` |

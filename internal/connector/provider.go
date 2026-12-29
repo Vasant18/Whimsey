@@ -13,7 +13,7 @@ func Object(r model.Response) (map[string]any, bool) {
 	if r.Status != 200 {
 		return nil, false
 	}
-	v, err := strictjson.Decode(r.Body, len(r.Body))
+	v, err := strictjson.DecodeAnswer(r.Body, len(r.Body))
 	if err != nil {
 		return nil, false
 	}

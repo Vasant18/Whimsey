@@ -27,6 +27,10 @@ the policy. Whimsey never hands one out, so the narrowing that matters is here.
   string length, pattern, integer range, array length. Unknown keys are refused.
   No floating point numbers.
 - No argument is a URL, a host, a header or a free path.
+- A number in an answer is shown as it was written, fractions, exponents and
+  large integers included. One over 64 characters, or with an exponent over 400
+  either way, is left out and counted. Arguments and effects take 64-bit
+  integers only.
 - Outbound text refuses control characters other than newline and tab,
   bidirectional controls and zero-width characters.
 - Path values are one segment each and percent-encoded by `egress`; `.`, `..`,
@@ -221,8 +225,6 @@ timestamp.
 - A `thread_ts` that names no message may be posted as a new message.
 - The list of channels and a page of history are one request each. More than one
   page of channels is reported, not followed.
-- A number with a fraction anywhere in an answer makes it unreadable, as for
-  every provider.
 - Nothing here has run against Slack itself: the connector is `early`.
 
 ## Google (`gmail`, `gcalendar`)
@@ -473,8 +475,6 @@ success. Every answer is marked untrusted, that of a write too.
   values to a form.
 - A description is shown to the model as the document words it. Read the tools
   of a connection with `whimsey connector tools NAME` before serving them.
-- A number with a fraction anywhere in an answer makes it unreadable, as for
-  every provider.
 - The provider is not asked to narrow anything: a stolen credential is not held
   to the listed operations.
 - Nothing here has run against a real service: the connector is `early`.

@@ -19,7 +19,7 @@ const (
 type cut struct{ shortened, items, fields int }
 
 func size(v any) (int, error) {
-	b, err := strictjson.Canonical(v)
+	b, err := strictjson.CanonicalAnswer(v)
 	return len(b), err
 }
 

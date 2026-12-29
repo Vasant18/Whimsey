@@ -37,7 +37,7 @@ func (t tool) Filter(r model.Response) (connector.Result, error) {
 	if t.filter != nil {
 		return t.filter(r)
 	}
-	data, err := strictjson.Decode(r.Body, len(r.Body))
+	data, err := strictjson.DecodeAnswer(r.Body, len(r.Body))
 	return connector.Result{Data: data}, err
 }
 
@@ -116,7 +116,7 @@ func code(err error) model.Code {
 // shown is everything of a result or a refusal that could reach the agent.
 func shown(t testing.TB, r Result, err error) string {
 	t.Helper()
-	data, cerr := strictjson.Canonical(r.Data)
+	data, cerr := strictjson.CanonicalAnswer(r.Data)
 	if cerr != nil {
 		t.Fatalf("the result has no canonical form: %v", cerr)
 	}
@@ -150,7 +150,7 @@ func clean(t testing.TB, r Result, err error) {
 
 func canonical(t testing.TB, v any) string {
 	t.Helper()
-	b, err := strictjson.Canonical(v)
+	b, err := strictjson.CanonicalAnswer(v)
 	if err != nil {
 		t.Fatal(err)
 	}

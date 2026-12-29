@@ -26,7 +26,7 @@ func (t tool) Filter(r model.Response) (connector.Result, error) {
 	if r.Status != want {
 		return connector.Result{}, errAnswer
 	}
-	answer, err := strictjson.Decode(r.Body, maxAnswer)
+	answer, err := strictjson.DecodeAnswer(r.Body, maxAnswer)
 	if err != nil {
 		return connector.Result{}, errAnswer
 	}

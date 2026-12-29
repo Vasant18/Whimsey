@@ -307,11 +307,15 @@ func TestAnswers(t *testing.T) {
 	if text, _ := out.Data.(map[string]any); err != nil || len(text) != 1 {
 		t.Errorf("%#v %v", out.Data, err)
 	}
+	out, err = process("get_invoice", 200, `{"id":"in_42","amount":19.90,"status":1e999}`)
+	if text, _ := out.Text(); err != nil || !strings.Contains(text, `{"amount":19.90,"id":"in_42"}`) {
+		t.Errorf("%q %v", text, err)
+	}
 	out, err = process("delete_invoice", 204, ``)
 	if err != nil || out.Data != nil || !strings.Contains(strings.Join(out.Notes, " "), "no content") {
 		t.Errorf("%+v %v", out, err)
 	}
-	for _, body := range []string{`<html>`, `{"amount":1.5}`, `{"id":1,"id":2}`, strings.Repeat("[", 100)} {
+	for _, body := range []string{`<html>`, `{"amount":01}`, `{"id":1,"id":2}`, strings.Repeat("[", 100)} {
 		if _, err := process("get_invoice", 200, body); code(err) != model.CodeUpstreamError {
 			t.Errorf("%s: %v", body, err)
 		}

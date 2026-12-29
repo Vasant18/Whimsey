@@ -57,7 +57,7 @@ func (t tool) Filter(r model.Response) (connector.Result, error) {
 	if r.Status != 200 {
 		return connector.Result{}, errAnswer
 	}
-	decoded, err := strictjson.Decode(r.Body, maxAnswer)
+	decoded, err := strictjson.DecodeAnswer(r.Body, maxAnswer)
 	if err != nil {
 		return unsure()
 	}

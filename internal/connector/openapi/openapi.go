@@ -337,7 +337,7 @@ func (t tool) Filter(r model.Response) (connector.Result, error) {
 	if len(r.Body) == 0 {
 		return connector.Result{Notes: []string{"the provider answered with no content"}}, nil
 	}
-	data, err := strictjson.Decode(r.Body, maxAnswer)
+	data, err := strictjson.DecodeAnswer(r.Body, maxAnswer)
 	if err != nil {
 		return connector.Result{}, unreadable
 	}

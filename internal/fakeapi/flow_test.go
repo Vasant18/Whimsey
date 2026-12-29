@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -144,7 +145,7 @@ func (w *world) call(name, args string) (respond.Result, error) {
 
 func text(t *testing.T, r respond.Result) string {
 	t.Helper()
-	b, err := strictjson.Canonical(r.Data)
+	b, err := strictjson.CanonicalAnswer(r.Data)
 	must(t, err)
 	return string(b)
 }
@@ -229,5 +230,20 @@ func TestNothingUnlistedIsReached(t *testing.T) {
 	_, err := w.call("get_invoice", `{"path":{"id":"in_9"}}`)
 	if code(err) != model.CodeUpstreamNotFound || strings.Contains(err.Error(), "not_found\"") {
 		t.Errorf("%v", err)
+	}
+}
+
+// Real APIs answer with decimals; they are shown as written and never sent.
+func TestAnAnswerWithDecimalsIsRead(t *testing.T) {
+	w := newWorld(t, connector.Auth{Kind: "bearer"})
+	w.fake.Override(func(out http.ResponseWriter, _ *http.Request) bool {
+		out.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(out, `{"id":"in_1","amount":90.50,"status":1E3,"customer":{"name":-0},"rate":0.1}`)
+		return true
+	})
+	r, err := w.call("get_invoice", `{"path":{"id":"in_1"}}`)
+	must(t, err)
+	if got, err := r.Text(); err != nil || !strings.Contains(got, `{"amount":90.50,"customer":{"name":-0},"id":"in_1","status":1E3}`) {
+		t.Errorf("%q %v", got, err)
 	}
 }

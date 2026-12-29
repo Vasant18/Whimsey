@@ -838,3 +838,28 @@ trust the method.
 **Why:** an ignored keyword can be the one that narrows. Encoding does not stop
 `/users/export` from answering to `/users/{id}`. Both the document and the agent
 are untrusted, and a read runs without a person.
+
+## A number in an answer keeps its own text
+
+**Chosen:** what a provider answers is read with `strictjson.DecodeAnswer`. A
+number that is not a plain 64-bit integer is carried as its own text through
+the projection, the searches, the cap and the writing of the result. One over 64
+characters or an exponent of 400 either way is left out and counted. Requests,
+effects, approvals, records and state keep `Decode` and `Canonical`, which take
+no such number.
+
+A number is searched as it is written and as its digits: without sign, point and
+exponent, and without a side of the point that says nothing. Values put end to
+end are searched in both readings, so a secret written as numbers is found as
+one written as strings is.
+
+**Alternatives:** keep refusing the whole answer; read numbers as floating
+point; show a decimal as a string.
+
+**Why:** most REST APIs answer with decimals, and one anywhere made the answer
+unreadable. A float would change amounts and long IDs. A string would change
+what the tool returns. Nothing in an answer is hashed or approved, so it needs no
+canonical number.
+
+**Consequence:** a client with floating point numbers may round what it reads.
+The limits keep such a number finite there, but not exact.

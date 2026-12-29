@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Vasant18/whimsey/internal/safeout"
+	"github.com/Vasant18/whimsey/internal/strictjson"
 )
 
 // maxDepth stops a result that goes on for ever.
@@ -73,7 +74,7 @@ func (p *projection) value(v any, want node, depth int) (any, bool) {
 			if len(want) == 0 && utf8.ValidString(t) {
 				return t, true
 			}
-		case bool, int64:
+		case bool, int64, strictjson.Number, strictjson.Overlong:
 			if len(want) == 0 {
 				return t, true
 			}
@@ -81,6 +82,33 @@ func (p *projection) value(v any, want node, depth int) (any, bool) {
 	}
 	p.wrong++
 	return nil, false
+}
+
+// prune leaves out the numbers over the limits, once the search for what is cut
+// up has read them.
+func prune(v any, dropped *int) (any, bool) {
+	switch t := v.(type) {
+	case strictjson.Overlong:
+		*dropped++
+		return nil, false
+	case []any:
+		out := t[:0]
+		for _, x := range t {
+			if y, ok := prune(x, dropped); ok {
+				out = append(out, y)
+			}
+		}
+		return out, true
+	case map[string]any:
+		for k, x := range t {
+			if y, ok := prune(x, dropped); ok {
+				t[k] = y
+			} else {
+				delete(t, k)
+			}
+		}
+	}
+	return v, true
 }
 
 // each calls f on every string of a result and puts back what it returns. Keys

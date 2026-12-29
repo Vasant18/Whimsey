@@ -41,7 +41,7 @@ type Leak struct {
 
 // Result is what the agent gets.
 type Result struct {
-	Data       any // of the types strictjson.Decode returns
+	Data       any // of the types strictjson.DecodeAnswer returns
 	Untrusted  bool
 	Truncated  bool
 	FullBytes  int // of a truncated result, before the cut
@@ -53,7 +53,7 @@ type Result struct {
 // Text is the data as a model reads it: between markers if someone else could
 // have written it. A marker inside the data is already broken.
 func (r Result) Text() (string, error) {
-	data, err := strictjson.Canonical(r.Data)
+	data, err := strictjson.CanonicalAnswer(r.Data)
 	if err != nil {
 		return "", err
 	}
@@ -215,6 +215,8 @@ func (r *run) read(tool connector.Tool, a Answer) (Result, error) {
 	if err := r.split(data); err != nil {
 		return Result{}, err
 	}
+	overlong := 0
+	data, _ = prune(data, &overlong)
 	if data, err = r.redact(data); err != nil {
 		return Result{}, err
 	}
@@ -241,6 +243,9 @@ func (r *run) read(tool connector.Tool, a Answer) (Result, error) {
 	}
 	if p.wrong > 0 {
 		add("%d values of the wrong kind were left out", p.wrong)
+	}
+	if overlong > 0 {
+		add("%d numbers over %d characters or an exponent of %d were left out", overlong, strictjson.MaxNumber, strictjson.MaxExponent)
 	}
 	if t.removed > 0 {
 		add("%d unseen characters were removed", t.removed)

@@ -26,7 +26,7 @@ var owners = map[string]string{
 	"export": "internal/broker", "fakeslack": "internal/fakeslack", "slack": "internal/connector/slack",
 	"github": "internal/connector/github", "gmail": "internal/connector/gmail", "gcalendar": "internal/connector/gcalendar",
 	"fakegoogle": "internal/fakegoogle", "signin": "internal/signin", "mint": "internal/mint",
-	"config": "internal/config", "openapi": "internal/connector/openapi",
+	"config": "internal/config", "openapi": "internal/connector/openapi", "model": "internal/model",
 	"respond": "internal/respond", "scan": "internal/scan", "safeout": "internal/safeout", "schema": "internal/schema",
 	"server": "internal/server", "shield": "internal/shield", "statefs": "internal/statefs",
 	"token": "internal/token", "vault": "internal/vault",
