@@ -78,6 +78,19 @@ func refusal(data []byte) error {
 	return &model.Error{Code: answer.Error.Code, Message: answer.Error.Message}
 }
 
+// Get reads into out.
+func (c *Client) Get(path string, query url.Values, out any) error {
+	return c.Do(http.MethodGet, path, query, nil, out)
+}
+
+// Post sends body and reads into out.
+func (c *Client) Post(path string, query url.Values, body []byte, out any) error {
+	return c.Do(http.MethodPost, path, query, body, out)
+}
+
+// Delete removes what is at path.
+func (c *Client) Delete(path string) error { return c.Do(http.MethodDelete, path, nil, nil, nil) }
+
 // Do makes one request and reads the answer into out, if it is not nil.
 func (c *Client) Do(method, path string, query url.Values, body []byte, out any) error {
 	response, err := c.send(method, path, query, body)
