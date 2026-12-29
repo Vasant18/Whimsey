@@ -108,6 +108,34 @@ func TestAZeroBetweenDecimalsStillCounts(t *testing.T) {
 	}
 }
 
+func holding(t *testing.T, secret string) *scan.Set {
+	t.Helper()
+	set := scan.New()
+	set.Open()
+	if err := set.Add("pin", []byte(secret)); err != nil {
+		t.Fatal(err)
+	}
+	return set
+}
+
+// Neither half is long enough to be found as it stands.
+func TestAPointDoesNotHideASecret(t *testing.T) {
+	first, last := "161803398", "874989484"
+	r, err := Process(reads("a"), answer(200, `{"a":`+first+`.`+last+`}`), holding(t, first+last))
+	if text, _ := r.Text(); err != nil || r.Redactions != 1 || strings.Contains(text, last) {
+		t.Errorf("%q %+v %v", text, r, err)
+	}
+}
+
+func TestASecretWithASignOrAPointCutIntoNumbersIsRefused(t *testing.T) {
+	for _, c := range [][2]string{{"17320508075", "-68877293527"}, {"14142135623.7", "3095048801688"}} {
+		r, err := Process(reads("a"), answer(200, `{"a":[`+c[0]+`,`+c[1]+`]}`), holding(t, c[0]+c[1]))
+		if code(err) != model.CodeUpstreamError || r.Data != nil {
+			t.Errorf("%q: %+v %v", c, r, err)
+		}
+	}
+}
+
 func TestNumbersOverTheCapAreCut(t *testing.T) {
 	with := reads("a")
 	with.info.MaxResult = 400
