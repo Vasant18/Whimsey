@@ -70,7 +70,8 @@ state     internal/vault     sealed entries, KEK sources, export
 
 core      internal/connector the Tool and Connector types and the registry
           internal/connector/github, slack, gmail, gcalendar, openapi
-          internal/respond   projection, secret scan, markers, size caps
+          internal/respond   projection, redaction, markers, size caps
+          internal/scan      fingerprints of held secrets and known token shapes
           internal/token     AgentShield token verification
           internal/schema    the argument schema subset
 
