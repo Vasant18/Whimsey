@@ -85,13 +85,21 @@ func TestTheSocketIsPrivate(t *testing.T) {
 		t.Fatal(status, err)
 	}
 	// Another user is let in no further than the accept.
-	real := allowed
-	allowed = func(uint32) bool { return false }
-	defer func() { allowed = real }()
-	if err := e.do("POST", "/admin/seal", nil, "", nil); err == nil {
+	dir, err := os.MkdirTemp("/tmp", "wadm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	others, err := listen(dir, func(uint32) bool { return false })
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &http.Server{Handler: NewHandler(Options{Broker: e.w.Broker})}
+	go server.Serve(others)
+	defer server.Close()
+	if err := NewClient(dir).Post("/admin/seal", nil, nil, nil); err == nil {
 		t.Fatal("another user was served")
 	}
-	allowed = real
 	if err := e.do("GET", "/admin/status", nil, "", &status); err != nil || status.Sealed {
 		t.Fatal("the refused request had an effect", status.Sealed, err)
 	}

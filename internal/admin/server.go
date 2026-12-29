@@ -35,12 +35,14 @@ const (
 // SocketPath is where the server of a data directory listens.
 func SocketPath(dataDir string) string { return filepath.Join(dataDir, socketName) }
 
-// Tests replace this.
-var allowed = func(uid uint32) bool { return int(uid) == os.Geteuid() || uid == 0 }
+// allowed is who may use the socket: the server's own user, and root.
+func allowed(uid uint32) bool { return int(uid) == os.Geteuid() || uid == 0 }
 
 // Listen makes the socket, private to its owner. The caller holds the data
 // directory's lock, so a socket left there is from a server that is gone.
-func Listen(dataDir string) (net.Listener, error) {
+func Listen(dataDir string) (net.Listener, error) { return listen(dataDir, allowed) }
+
+func listen(dataDir string, may func(uid uint32) bool) (net.Listener, error) {
 	path := SocketPath(dataDir)
 	if len(path) > maxSocketPath {
 		return nil, fmt.Errorf("admin: %s is longer than a socket's path may be; use a shorter data_dir", safeout.Line(path))
@@ -65,11 +67,14 @@ func Listen(dataDir string) (net.Listener, error) {
 		l.Close()
 		return nil, err
 	}
-	return peers{l}, nil
+	return peers{l, may}, nil
 }
 
-// peers lets in only connections from the server's own user, or root.
-type peers struct{ *net.UnixListener }
+// peers lets in only connections from a user that may.
+type peers struct {
+	*net.UnixListener
+	may func(uint32) bool
+}
 
 func (p peers) Accept() (net.Conn, error) {
 	for {
@@ -77,14 +82,14 @@ func (p peers) Accept() (net.Conn, error) {
 		if err != nil {
 			return nil, err
 		}
-		if checkPeer(conn) {
+		if checkPeer(conn, p.may) {
 			return conn, nil
 		}
 		conn.Close()
 	}
 }
 
-func checkPeer(conn *net.UnixConn) bool {
+func checkPeer(conn *net.UnixConn, may func(uint32) bool) bool {
 	raw, err := conn.SyscallConn()
 	if err != nil {
 		return false
@@ -92,7 +97,7 @@ func checkPeer(conn *net.UnixConn) bool {
 	ok := false
 	if err := raw.Control(func(fd uintptr) {
 		uid, err := sys.PeerUID(fd)
-		ok = err == nil && allowed(uid)
+		ok = err == nil && may(uid)
 	}); err != nil {
 		return false
 	}
