@@ -1,0 +1,8 @@
+args    {"calendar":"primary","from":"2027-01-04T00:00:00+05:30","to":"2027-01-11T00:00:00+05:30","page_cursor":"abc"}
+tree    {"ctx":{"connection":"calendar","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"calendar":"primary","external":false,"from":"2027-01-04T00:00:00+05:30","page_cursor":"abc","risk":"read","to":"2027-01-11T00:00:00+05:30","tool":"list_events","tool_version":1}}
+
+GET /calendar/v3/calendars/{primary}/events?maxResults=50&orderBy=startTime&pageToken=abc&singleEvents=true&timeMax=2027-01-11T00%3A00%3A00%2B05%3A30&timeMin=2027-01-04T00%3A00%3A00%2B05%3A30
+Accept: application/json
+read only: true
+
+
