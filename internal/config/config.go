@@ -41,6 +41,7 @@ const (
 	maxCA          = 1 << 20
 	maxToken       = 4 << 10
 	maxConnections = 100
+	maxLimit       = 100000
 	minTaintWindow = 15 * time.Minute
 )
 
@@ -317,8 +318,8 @@ func (f file) check(dir string) (*Config, error) {
 			continue
 		}
 		// The held calls are kept in memory, and each minute's calls too.
-		if *l.from < l.least || *l.from > 100000 {
-			return nil, errors.New("[limits] " + l.name + " is from " + strconv.Itoa(l.least) + " to 100000")
+		if *l.from < l.least || *l.from > maxLimit {
+			return nil, errors.New("[limits] " + l.name + " is from " + strconv.Itoa(l.least) + " to " + strconv.Itoa(maxLimit))
 		}
 		*l.into = *l.from
 	}
