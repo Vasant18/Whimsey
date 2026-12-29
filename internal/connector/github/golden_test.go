@@ -189,10 +189,17 @@ func TestBuildTakesOnlyItsOwnFields(t *testing.T) {
 			try("no "+key, func(f map[string]any, _ *model.Effect) { delete(f, key) })
 			try(key+" swapped for another field", func(f map[string]any, _ *model.Effect) { delete(f, key); f["extra"] = "x" })
 			try(key+" of another kind", func(f map[string]any, _ *model.Effect) { f[key] = true })
+			try(key+" as the other kind", func(f map[string]any, _ *model.Effect) {
+				if _, text := f[key].(string); text {
+					f[key] = int64(7)
+				} else {
+					f[key] = "7"
+				}
+			})
 			try(key+" as a list", func(f map[string]any, _ *model.Effect) { f[key] = []any{f[key]} })
 		}
 		if _, ok := e.Fields["repo"]; ok {
-			for _, repo := range []string{"acme", "acme/support/x", "/support", "acme/..", "../x", "acme/", ""} {
+			for _, repo := range []string{"acme", "acme/support/x", "/support", "acme/..", "../x", "acme/", "", "acme/support.git", "a cme/support", "\u0430cme/support"} {
 				try("the repository "+repo, func(f map[string]any, _ *model.Effect) { f["repo"] = repo })
 			}
 		}

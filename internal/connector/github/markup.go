@@ -117,11 +117,10 @@ func blocks(s string) error {
 		case columns > 0 && cells(quoted) > columns:
 			return fmt.Errorf("line %d of the body has more cells than its table, and they would not be shown", at+1)
 		}
-		// A list marker may stand before a table, and also looks like a row of one.
-		for _, row := range []string{strings.TrimLeft(line, " \t>"), text} {
-			if delimiter.MatchString(row) && strings.ContainsAny(row, "|:") && (columns == 0 || cells(row) < columns) {
-				columns = cells(row)
-			}
+		// The line under a table's header says how many columns it has.
+		row := strings.TrimLeft(line, " \t>")
+		if delimiter.MatchString(row) && strings.ContainsAny(row, "|:") && (columns == 0 || cells(row) < columns) {
+			columns = cells(row)
 		}
 		if !more {
 			return nil

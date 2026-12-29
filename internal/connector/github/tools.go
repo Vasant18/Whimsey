@@ -255,7 +255,7 @@ var branchText = regexp.MustCompile(`^[A-Za-z0-9._/+@#=,-]{1,255}$`)
 // branchName follows git's rules for a reference name.
 func branchName(s string) bool {
 	if !branchText.MatchString(s) || s == "@" || strings.HasPrefix(s, "-") || strings.HasSuffix(s, ".") ||
-		strings.Contains(s, "..") || strings.Contains(s, "@{") {
+		strings.Contains(s, "..") {
 		return false
 	}
 	return !slices.ContainsFunc(strings.Split(s, "/"), func(part string) bool {
@@ -317,10 +317,10 @@ func (c call) bodyOf(args schema.Value, f map[string]any, required bool) error {
 }
 
 // strip takes the agent's footer off a rendered body.
-func strip(body, agent string) (string, bool) {
+func strip(body, agent string) string {
 	line := footerStart + agent + footerEnd
 	if body == line {
-		return "", true
+		return ""
 	}
-	return strings.CutSuffix(body, "\n\n"+line)
+	return strings.TrimSuffix(body, "\n\n"+line)
 }

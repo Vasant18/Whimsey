@@ -92,8 +92,6 @@ func read(c connector.Connection) (settings, error) {
 		return fail("a github connection takes no auth, document or operation")
 	case len(s.repos) == 0:
 		return fail("repos lists no repository")
-	case len(s.most) == 0:
-		return fail("permissions_max is empty")
 	case s.title < 0 || s.title > maxTitle:
 		return fail(fmt.Sprintf("max_title is from 1 to %d", maxTitle))
 	case s.body < 0 || s.body > maxBody:
@@ -207,11 +205,9 @@ func (t tool) Render(args schema.Value, c connector.Connection) (model.Effect, e
 func (t tool) Check(e model.Effect, c connector.Connection) error {
 	stale := bound("", "the effect is not one this connection allows")
 	args := maps.Clone(e.Fields)
+	// A body without this footer renders into another one, and is refused below.
 	if body, ok := args["body"].(string); ok && c.Bounds.Footer {
-		if body, ok = strip(body, c.Agent); !ok {
-			return stale
-		}
-		args["body"] = body
+		args["body"] = strip(body, c.Agent)
 	}
 	value, err := t.args.Validate(args)
 	if err != nil {

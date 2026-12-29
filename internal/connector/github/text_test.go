@@ -109,6 +109,7 @@ func TestNoHiddenMarkup(t *testing.T) {
 		"a table in a list line":    "- |a|\n  |-|\n  |b|hidden|",
 		"after escaped slashes":     "|a|\n|-|\n|b\\\\|hidden|",
 		"a later row":               "|a|\n|-|\n|b|\n|c|\n|d|hidden|",
+		"a row left open":           "|a|\n|-|\n|b|hidden",
 	}
 	for name, body := range hidden {
 		for tool, args := range bodies(body) {

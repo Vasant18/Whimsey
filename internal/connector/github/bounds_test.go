@@ -10,46 +10,85 @@ import (
 	"github.com/Vasant18/whimsey/internal/model"
 )
 
+// Each is refused for its own reason, which the operator is told.
 func TestConnectionRefusals(t *testing.T) {
-	cases := map[string]func(*connector.Connection){
-		"another connector":           func(c *connector.Connection) { c.Connector = "slack" },
-		"no app id":                   func(c *connector.Connection) { c.AppID = 0 },
-		"no installation":             func(c *connector.Connection) { c.InstallationID = -1 },
-		"no repos":                    func(c *connector.Connection) { c.Bounds.Repos = nil },
-		"an empty repos":              func(c *connector.Connection) { c.Bounds.Repos = []string{} },
-		"a repo with no owner":        func(c *connector.Connection) { c.Bounds.Repos = []string{"support"} },
-		"a wildcard":                  func(c *connector.Connection) { c.Bounds.Repos = []string{"acme/*"} },
-		"a dot repo":                  func(c *connector.Connection) { c.Bounds.Repos = []string{"acme/.."} },
-		"a .git name":                 func(c *connector.Connection) { c.Bounds.Repos = []string{"acme/a.GIT"} },
-		"a repo twice":                func(c *connector.Connection) { c.Bounds.Repos = []string{"acme/support", "Acme/Support"} },
-		"two owners":                  func(c *connector.Connection) { c.Bounds.Repos = []string{"acme/support", "evil/docs"} },
-		"an internal repo not listed": func(c *connector.Connection) { c.Bounds.InternalRepos = []string{"acme/secretive"} },
-		"no permissions":              func(c *connector.Connection) { c.Bounds.PermissionsMax = nil },
-		"empty permissions":           func(c *connector.Connection) { c.Bounds.PermissionsMax = map[string]string{} },
-		"an unknown permission":       func(c *connector.Connection) { c.Bounds.PermissionsMax = map[string]string{"actions": "read"} },
-		"an unknown level":            func(c *connector.Connection) { c.Bounds.PermissionsMax = map[string]string{"issues": "admin"} },
-		"contents write":              func(c *connector.Connection) { c.Bounds.PermissionsMax = map[string]string{"contents": "write"} },
-		"a negative title":            func(c *connector.Connection) { c.Bounds.MaxTitle = -1 },
-		"a title over GitHub's":       func(c *connector.Connection) { c.Bounds.MaxTitle = 1025 },
-		"a body over GitHub's":        func(c *connector.Connection) { c.Bounds.MaxBody = 65537 },
-		"a negative body":             func(c *connector.Connection) { c.Bounds.MaxBody = -1 },
-		"a bound it cannot enforce":   func(c *connector.Connection) { c.Bounds.Channels = []string{"C1"} },
-		"an empty bound it cannot":    func(c *connector.Connection) { c.Bounds.Labels = []string{} },
-		"auth":                        func(c *connector.Connection) { c.Auth.Kind = "bearer" },
-		"a document":                  func(c *connector.Connection) { c.Document = "x.json" },
-		"operations":                  func(c *connector.Connection) { c.Operations = []connector.Operation{} },
-		"an unattended reading tool":  func(c *connector.Connection) { c.Unattended = []string{"get_issue"} },
+	repos := func(list ...string) func(*connector.Connection) {
+		return func(c *connector.Connection) { c.Bounds.Repos, c.Bounds.InternalRepos = list, nil }
 	}
-	for name, change := range cases {
+	most := func(m map[string]string) func(*connector.Connection) {
+		return func(c *connector.Connection) { c.Bounds.PermissionsMax = m }
+	}
+	cases := map[string]struct {
+		change func(*connector.Connection)
+		why    string
+	}{
+		"another connector":    {func(c *connector.Connection) { c.Connector = "slack" }, "another connector"},
+		"no app id":            {func(c *connector.Connection) { c.AppID = 0 }, "app_id"},
+		"no installation":      {func(c *connector.Connection) { c.InstallationID = -1 }, "installation_id"},
+		"no repos":             {repos(), "no repository"},
+		"an empty repos":       {repos([]string{}...), "no repository"},
+		"a repo with no owner": {repos("support"), "not an owner and a name"},
+		"a wildcard":           {repos("acme/*"), "not an owner and a name"},
+		"a dot repo":           {repos("acme/.."), "not an owner and a name"},
+		"a single dot repo":    {repos("acme/."), "not an owner and a name"},
+		"a .git name":          {repos("acme/a.GIT"), "not an owner and a name"},
+		"a repo twice":         {repos("acme/support", "Acme/Support"), "twice"},
+		"two owners":           {repos("acme/support", "evil/docs"), "two owners"},
+		"an internal repo not listed": {
+			func(c *connector.Connection) { c.Bounds.InternalRepos = []string{"acme/secretive"} }, "not in repos"},
+		"no permissions":        {most(nil), "allows no tool"},
+		"empty permissions":     {most(map[string]string{}), "allows no tool"},
+		"an unknown permission": {most(map[string]string{"issues": "read", "actions": "read"}), "cannot be"},
+		"an unknown level":      {most(map[string]string{"contents": "read", "issues": "admin"}), "cannot be"},
+		"contents write":        {most(map[string]string{"contents": "write"}), "cannot be"},
+		"a negative title":      {func(c *connector.Connection) { c.Bounds.MaxTitle = -1 }, "max_title"},
+		"a title over the most": {func(c *connector.Connection) { c.Bounds.MaxTitle = 1025 }, "max_title"},
+		"a body over GitHub's":  {func(c *connector.Connection) { c.Bounds.MaxBody = 65537 }, "max_body"},
+		"a negative body":       {func(c *connector.Connection) { c.Bounds.MaxBody = -1 }, "max_body"},
+		"a bound it cannot enforce": {
+			func(c *connector.Connection) { c.Bounds.Channels = []string{"C1"} }, "channels"},
+		"an empty bound it cannot": {
+			func(c *connector.Connection) { c.Bounds.Labels = []string{} }, "labels"},
+		"auth":       {func(c *connector.Connection) { c.Auth.Kind = "bearer" }, "takes no auth"},
+		"a document": {func(c *connector.Connection) { c.Document = "x.json" }, "takes no auth"},
+		"operations": {func(c *connector.Connection) { c.Operations = []connector.Operation{} }, "takes no auth"},
+		"an unattended reading tool": {
+			func(c *connector.Connection) { c.Unattended = []string{"get_issue"} }, "unattended"},
+	}
+	for name, x := range cases {
 		c := conn()
-		change(&c)
-		if _, err := New().Tools(c); err == nil && len(c.Unattended) == 0 {
-			t.Errorf("%s: accepted", name)
+		x.change(&c)
+		_, err := New().Tools(c)
+		// Only the registry knows which tools a connection may leave unattended.
+		if c.Unattended != nil {
+			registry, made := connector.NewRegistry(New())
+			if made != nil {
+				t.Fatal(made)
+			}
+			_, err = registry.Tools(c)
 		}
-		registry, _ := connector.NewRegistry(New())
-		if _, err := registry.Tools(c); err == nil {
-			t.Errorf("%s: accepted by the registry", name)
+		if err == nil || !strings.Contains(err.Error(), x.why) {
+			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// A tool that named no right would be given a token for all of them.
+func TestNoRightIsNoPermission(t *testing.T) {
+	s, err := read(conn())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.allows(nil) || s.allows([]string{}) || s.allows([]string{"actions:read"}) || s.allows([]string{"contents:write"}) {
+		t.Error("allowed")
+	}
+}
+
+// The default limits are GitHub's title and a body an approver can read.
+func TestDefaultLimits(t *testing.T) {
+	s, err := read(conn())
+	if err != nil || s.title != 256 || s.body != 16000 {
+		t.Errorf("%d %d %v", s.title, s.body, err)
 	}
 }
 
