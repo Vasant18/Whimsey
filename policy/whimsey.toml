@@ -1,0 +1,28 @@
+# A starting AgentShield policy for Whimsey. Load it with veilctl; rename the
+# role and the connections to yours. See docs/architecture/policy.md.
+
+anonymous = "deny"
+approval_ttl = "10m"
+approvers = 1
+
+[[role]]
+name  = "support-agent"
+allow = ["gmail-support:search_messages", "gmail-support:get_message"]
+ask   = ["gmail-support:create_draft"]
+
+# Whimsey also sends require_approval for these calls; the rule keeps the
+# floor visible in the policy and covers a control plane without the field.
+[[rule]]
+name   = "whimsey-floor"
+when   = 'has(call.args.ctx) && call.args.ctx.floor == "ask"'
+effect = "ask"
+
+[[rule]]
+name   = "tainted-writes-ask"
+when   = 'has(call.args.ctx) && call.args.ctx.tainted && call.args.effect.risk != "read"'
+effect = "ask"
+
+[[rule]]
+name   = "no-leases"
+when   = 'call.tool.startsWith("lease")'
+effect = "deny"
