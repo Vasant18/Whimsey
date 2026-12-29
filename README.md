@@ -118,10 +118,10 @@ ok      the records verify, and an edited one is found
 ### The whole setup, in Docker
 
 `make demo` starts Whimsey, a real AgentShield control plane, fake GitHub, Slack
-and Google, and an agent, each container with only its own secrets. It needs
-Docker with compose, and ports 18100 and 18107 free on this machine. The first
-build takes a few minutes. These are parts of one run; `[...]` marks lines left
-out, and the IDs differ each time.
+and Google, and an agent. A one-shot setup step fills each container's own volume
+with only its own secrets. It needs Docker with compose, and ports 18100 and
+18107 free. The first build takes a few minutes. These are parts of one run;
+`[...]` marks lines left out, and the IDs differ each time.
 
 ```
 $ make demo
