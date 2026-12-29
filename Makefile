@@ -1,7 +1,7 @@
 GO       ?= go
 FUZZTIME ?= 10s
 
-.PHONY: check fmt vet test contract fuzz build
+.PHONY: check fmt vet test contract e2e fuzz build
 
 check: fmt vet test
 
@@ -22,6 +22,11 @@ contract:
 		GOWORK="$$dir/go.work" $(GO) work init "$(CURDIR)" "$(CURDIR)/contracttest"; \
 		cd "$(CURDIR)/contracttest"; GOWORK="$$dir/go.work" $(GO) vet ./...; \
 		GOWORK="$$dir/go.work" $(GO) test -race -count=1 ./...
+
+# The built programs against a real control plane and the fake GitHub, over TLS,
+# on the ports in RUNNING.md.
+e2e:
+	./scripts/e2e.sh
 
 # go test runs one fuzz target per invocation.
 fuzz:
