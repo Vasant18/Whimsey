@@ -618,6 +618,47 @@ secret. Someone who has the old key encryption key and a copy of the vault from
 before can read it, and with a later copy of the data directory the held calls
 of that time.
 
+## A held call runs only on its own approval
+
+**Chosen:** a resume runs the call only if AgentShield answers `allow`, step
+`approved`, and names the very approval the call was held on. That holds for a
+call with no floor too. An `allow` without it, or a request for another
+approval, ends the held call as `call_stale` or `floor_not_met`.
+
+**Alternatives:** follow the table of answers as for a new call, so that a policy
+that no longer asks lets the held call run.
+
+**Why:** one approval runs one call. A held file put back after it ran, or a
+policy that changed while a person was deciding, then needs a new call. A
+resume also reads the chain: a call it shows as run is never run again.
+
+## The chain is what a restart goes by
+
+**Chosen:** unresolved writes, lost refresh tokens and held calls that ran are
+read from the records at start: an intent with no result, a
+`cred.refresh.start` with no `cred.refresh.done` and no later change of that
+credential. A held call found `executing` takes the outcome of its recorded
+result, or becomes `outcome_unknown`.
+
+**Alternatives:** a state file for each.
+
+**Why:** the records are written and synced before the thing they speak of. A
+second place to look could only disagree with them.
+
+## Taint follows any successful answer of an untrusted tool
+
+**Chosen:** an answer with a 2xx status from a tool whose result is untrusted
+taints the agent before anything of it is returned, also when the answer is then
+refused. If the taint cannot be written the answer is withheld.
+
+**Why:** a refusal can carry a connector's reading of the answer. Refusals for
+other statuses hold only Whimsey's own words.
+
+## An export promise waits for the export
+
+**Chosen:** `archtest` asks for the test of an `export` promise once `go.mod`
+requires KRYPT, which the export file cannot be written without.
+
 ## What changed from DESIGN.md
 
 | Design said | Architecture says |
