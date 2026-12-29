@@ -26,3 +26,15 @@ func (b *Broker) share(agent, connection string) (leave func(), err error) {
 		}
 	}, nil
 }
+
+// Reading a large answer takes many times its size in memory, so large ones are
+// read one at a time.
+const largeAnswer = 256 << 10
+
+func (b *Broker) reading(size int) (done func()) {
+	if size <= largeAnswer {
+		return func() {}
+	}
+	b.large.Lock()
+	return b.large.Unlock
+}

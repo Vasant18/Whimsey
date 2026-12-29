@@ -62,3 +62,21 @@ func TestOneAgentCannotFillAConnection(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestLargeAnswersAreReadOneAtATime(t *testing.T) {
+	b := &Broker{}
+	done := b.reading(largeAnswer + 1)
+	b.reading(largeAnswer)() // a small one does not wait
+	second := make(chan struct{})
+	go func() {
+		b.reading(8 << 20)()
+		close(second)
+	}()
+	select {
+	case <-second:
+		t.Fatal("two large answers are read at once")
+	case <-time.After(50 * time.Millisecond):
+	}
+	done()
+	<-second
+}

@@ -98,6 +98,7 @@ type Broker struct {
 	keys    keyLocks
 	holding sync.Mutex // check of the held limits and the add
 	waiters chan struct{}
+	large   sync.Mutex // held while a large answer is read
 
 	mu         sync.Mutex
 	ran        map[string]bool       // held calls the chain shows were run

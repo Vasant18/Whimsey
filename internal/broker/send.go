@@ -77,9 +77,11 @@ func (b *Broker) send(ctx context.Context, j *job, d shield.Decision) (Outcome, 
 	status := reply.Status
 	switch {
 	case err == nil:
+		done := b.reading(len(reply.Response.Body))
 		result, failure = respond.Process(j.tool, respond.Answer{
 			Response: reply.Response, RetryAfterS: reply.RetryAfterS, Echoed: reply.Echoed,
 		}, b.vault.Known())
+		done()
 		switch {
 		case failure != nil && write && (status >= 500 || unsure(failure)):
 			// A server that failed may have done the work first, and so may
