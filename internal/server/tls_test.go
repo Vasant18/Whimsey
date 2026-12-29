@@ -79,3 +79,19 @@ func TestTLSTakesNothingOlderThanOnePointTwo(t *testing.T) {
 		t.Error("half a certificate")
 	}
 }
+
+// An operator who names every IPv4 address has not named an IPv6 one.
+func TestAnIPv4AddressServesIPv4Only(t *testing.T) {
+	cert, key, _ := certificate(t)
+	for _, c := range []struct{ listen, host string }{{"0.0.0.0:0", "0.0.0.0"}, {"127.0.0.1:0", "127.0.0.1"}} {
+		l, err := server.Listen(c.listen, cert, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		host, _, err := net.SplitHostPort(l.Addr().String())
+		l.Close()
+		if err != nil || host != c.host {
+			t.Errorf("%s: serving %s, %v", c.listen, l.Addr(), err)
+		}
+	}
+}

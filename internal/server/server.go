@@ -475,7 +475,12 @@ func Listen(address, certFile, keyFile string) (net.Listener, error) {
 	} else if a, err := netip.ParseAddrPort(address); err != nil || !a.Addr().IsLoopback() {
 		return nil, errors.New("server: plain HTTP is only served on a loopback address")
 	}
-	listener, err := net.Listen("tcp", address)
+	// With "tcp", Go serves 0.0.0.0 on every IPv6 address as well.
+	network := "tcp"
+	if a, err := netip.ParseAddrPort(address); err == nil && a.Addr().Is4() {
+		network = "tcp4"
+	}
+	listener, err := net.Listen(network, address)
 	if err != nil {
 		return nil, err
 	}
