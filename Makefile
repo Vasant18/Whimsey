@@ -1,7 +1,7 @@
 GO       ?= go
 FUZZTIME ?= 10s
 
-.PHONY: check fmt vet test fuzz build
+.PHONY: check fmt vet test contract fuzz build
 
 check: fmt vet test
 
@@ -13,6 +13,14 @@ vet:
 
 test:
 	$(GO) test -race -count=1 ./...
+
+# contracttest is a module of its own, with a real AgentShield control plane. A
+# workspace made for the run joins it to this tree.
+contract:
+	@set -e; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
+		GOWORK="$$dir/go.work" $(GO) work init "$(CURDIR)" "$(CURDIR)/contracttest"; \
+		cd contracttest; GOWORK="$$dir/go.work" $(GO) vet ./...; \
+		GOWORK="$$dir/go.work" $(GO) test -race -count=1 ./...
 
 # go test runs one fuzz target per invocation.
 fuzz:
