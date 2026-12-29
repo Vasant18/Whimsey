@@ -7,8 +7,10 @@ COMMIT            ?= $(shell git rev-parse --short=12 HEAD 2>/dev/null || echo u
 SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct 2>/dev/null || echo 1)
 DATE               = $(shell date -u -r $(SOURCE_DATE_EPOCH) +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d @$(SOURCE_DATE_EPOCH) +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS            = -s -w -buildid= -X main.version=$(VERSION:v%=%) -X main.commit=$(COMMIT) -X main.date=$(DATE)
+PLATFORMS         := darwin-amd64 darwin-arm64 linux-amd64 linux-arm64
+DIST              ?= dist
 
-.PHONY: check fmt vet test contract e2e attack fuzz build docker demo demo-down
+.PHONY: check fmt vet test contract e2e attack fuzz build dist reproducible clean-tree docker demo demo-down
 
 check: fmt vet test
 
@@ -57,6 +59,27 @@ fuzz:
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath ./...
 	CGO_ENABLED=0 $(GO) build -trimpath -buildvcs=false -ldflags '$(LDFLAGS)' -o bin/whimsey ./cmd/whimsey
+
+dist:
+	rm -rf $(DIST)/bin $(DIST)/whimsey-*.tar.gz $(DIST)/SHA256SUMS
+	@set -e; for p in $(PLATFORMS); do \
+		echo "build $$p"; \
+		CGO_ENABLED=0 GOOS=$${p%-*} GOARCH=$${p#*-} GOFLAGS=-mod=readonly \
+			$(GO) build -trimpath -buildvcs=false -ldflags '$(LDFLAGS)' -o $(DIST)/bin/$$p/whimsey ./cmd/whimsey; \
+	done
+	$(GO) run ./scripts/dist -version $(VERSION) -epoch $(SOURCE_DATE_EPOCH) -bin $(DIST)/bin -out $(DIST)
+
+# The second build is from a fresh clone with an empty build cache, so nothing
+# from the first build is reused.
+reproducible: clean-tree dist
+	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+		git clone --quiet --no-local . "$$tmp/src"; \
+		GOCACHE="$$tmp/cache" $(MAKE) -C "$$tmp/src" dist VERSION=$(VERSION) SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH) DIST=dist; \
+		for f in $(DIST)/SHA256SUMS $(DIST)/*.tar.gz; do cmp "$$f" "$$tmp/src/dist/$${f##*/}"; done; \
+		echo "reproducible: two builds are byte for byte equal"
+
+clean-tree:
+	@test -z "$$(git status --porcelain)" || { echo "commit or remove local changes first:"; git status --short; exit 1; }
 
 docker:
 	docker build --target whimsey --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --build-arg DATE=$(DATE) -t whimsey:$(VERSION:v%=%) .
