@@ -593,6 +593,11 @@ outside code only.
 between a second parser and GitHub's would be a place to hide text, and a
 refusal costs the agent only a second try.
 
+The constructs that can hide text are refused whole, by how they open: HTML,
+images, link definitions and links with a title. A list of the Markdown that is
+allowed would need the parser this avoids, and telling a harmless title,
+definition or tag from a hiding one is where each gap would be.
+
 ## What changed from DESIGN.md
 
 | Design said | Architecture says |

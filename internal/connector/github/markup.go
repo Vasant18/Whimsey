@@ -20,6 +20,10 @@ var (
 	// quote marker on a following line is not part of the text.
 	emptyLink = regexp.MustCompile(`\[(\s|\p{Zs}|>|\\\n)*\][(\[]`)
 
+	// An address that runs from "](" straight to ")" leaves no room for a title,
+	// which a reader sees only by pointing at the link.
+	address = regexp.MustCompile(`^[^\s\p{Zs}()<>\\]*\)`)
+
 	// What may stand before the start of a block: quote and list markers.
 	container = regexp.MustCompile(`^([ \t>]|[-+*][ \t]|[0-9]{1,9}[.)][ \t])*`)
 	infoWord  = regexp.MustCompile(`^[A-Za-z0-9+#._-]{0,32}$`)
@@ -40,6 +44,8 @@ func checkMarkup(s string) error {
 		return errors.New("a body holds no image")
 	case emptyLink.MatchString(s):
 		return errors.New("a body holds no link without text")
+	case !bare(s):
+		return errors.New("after ]( comes an address with no space, ( ) < > or \\ in it, then ): a link has no title")
 	case slices.ContainsFunc(entity.FindAllString(s, -1), func(e string) bool { return !slices.Contains(visibleEntities, e) }):
 		return errors.New("a body holds no character reference but &amp; &lt; &gt; &quot; &apos;")
 	case math(s):
@@ -52,6 +58,16 @@ func checkMarkup(s string) error {
 func images(s string) bool {
 	_, after, found := strings.Cut(s, "![")
 	return found && strings.Contains(after, "](")
+}
+
+// bare reports whether every link is its text and its address alone.
+func bare(s string) bool {
+	for i, after := range strings.Split(s, "](") {
+		if i > 0 && !address.MatchString(after) {
+			return false
+		}
+	}
+	return true
 }
 
 // blank is a line that ends a paragraph or a table. A space of another width

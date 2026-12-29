@@ -114,7 +114,9 @@ because GitHub trims it.
 less of it than the approver did:
 
 - `<` before a letter, `!`, `/` or `?` (HTML, comments, `<link>`);
-- images, and links with no text;
+- images, and links whose text is only spaces and quote markers;
+- links with a title: after `](` comes the address, with no space, `(`, `)`,
+  `<`, `>` or `\` in it, and then `)`;
 - link definitions and footnotes (`[label]:` at the start of a block);
 - character references other than `&amp; &lt; &gt; &quot; &apos;`;
 - `\` or `%` between two `$` in a paragraph (math can hide text and comments);
@@ -124,7 +126,9 @@ less of it than the approver did:
 
 The rules hold inside code too, so that no difference between how Whimsey and
 GitHub read code can hide anything. The cost: `vector<int>` must be written
-`vector< int >`, and some shell and math snippets are refused.
+`vector< int >`, `handlers[name](a, b)` as `handlers[name] (a, b)`, an address
+with parentheses percent-encoded, and some shell and math snippets are
+refused.
 
 **Answers.** `list_issues` leaves pull requests out and says how many;
 `get_issue` refuses the number of a pull request, so that `issues:read` alone

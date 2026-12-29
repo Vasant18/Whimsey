@@ -92,6 +92,11 @@ func FuzzBody(f *testing.F) {
 				t.Fatalf("%q holds %q", body, hidden)
 			}
 		}
+		for _, after := range strings.Split(body, "](")[1:] {
+			if address, _, closed := strings.Cut(after, ")"); !closed || strings.ContainsAny(address, " \t\n(<\\") {
+				t.Fatalf("%q may hold a link with a title", body)
+			}
+		}
 		for line := range strings.SplitSeq(body, "\n") {
 			if strings.HasPrefix(line, "[") {
 				if label, _, found := strings.Cut(line[1:], "]:"); found && !strings.ContainsAny(label, `[]\`) {
