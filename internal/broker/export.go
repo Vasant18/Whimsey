@@ -276,6 +276,9 @@ func (b *Broker) sealExport(j *job, d shield.Decision, listed []vault.Listed) (E
 	return out, nil
 }
 
+// Tests replace this.
+var appendImport = (*chain.Chain).Append
+
 // Import moves what an export holds into a new, empty vault, sealed under that
 // vault's key. It runs while no server does, and unlock unseals the vault.
 func Import(o Options, unlock func(*vault.Vault) error, in *vault.Exported) ([]vault.Info, error) {
@@ -317,10 +320,11 @@ func Import(o Options, unlock func(*vault.Vault) error, in *vault.Exported) ([]v
 	if err != nil {
 		return nil, err
 	}
-	for i, info := range added {
-		if _, err := c.Append(chain.KindCredAdd, credentialBody(info)); err != nil {
-			for _, left := range added[i:] {
-				err = errors.Join(err, v.Remove(left.Name))
+	for _, info := range added {
+		if _, err := appendImport(c, chain.KindCredAdd, credentialBody(info)); err != nil {
+			// All or none: what was recorded and is gone is reported at unseal.
+			for _, a := range added {
+				err = errors.Join(err, v.Remove(a.Name))
 			}
 			return nil, fmt.Errorf("broker: the import was not recorded: %w", err)
 		}

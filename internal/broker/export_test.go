@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -573,5 +574,34 @@ func TestAnExportThatStopsIsNeverGivenTwice(t *testing.T) {
 				t.Fatal(w.records(chain.KindVaultExport), w.b.Calls(false, true))
 			}
 		})
+	}
+}
+
+func TestAnImportThatCannotBeRecordedLeavesNothing(t *testing.T) {
+	w := exporting(t)
+	held := w.askedExport()
+	w.plane.set(t, held.Approval, shield.Approved)
+	out, err := w.export(held.CallID)
+	must(t, err)
+	in, err := opened(t, out, recovery.New(t))
+	must(t, err)
+	options, unlock := restored(t, w)
+
+	full := errors.New("the disk is full")
+	real, appended := appendImport, 0
+	t.Cleanup(func() { appendImport = real })
+	appendImport = func(c *chain.Chain, kind chain.Kind, body map[string]any) (chain.Record, error) {
+		if appended++; appended > 1 {
+			return chain.Record{}, full
+		}
+		return real(c, kind, body)
+	}
+	if added, err := Import(options, unlock, in); !errors.Is(err, full) || added != nil {
+		t.Fatal(added, err)
+	}
+	left, err := vault.List(options.DataDir)
+	must(t, err)
+	if len(left) != 0 {
+		t.Fatal(left)
 	}
 }
