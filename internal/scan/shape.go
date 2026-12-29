@@ -52,9 +52,8 @@ func nearEnd(match []byte) int {
 	return len(match) - longest
 }
 
-// spans are the ranges of the view that any shape covers, overlaps merged.
-func spans(view []byte) [][2]int {
-	var all [][2]int
+// every is each range of the view that a shape matches, overlapping ones too.
+func every(view []byte) (all [][2]int) {
 	for _, s := range shapes {
 		if !present(view, s.with) {
 			continue
@@ -72,6 +71,12 @@ func spans(view []byte) [][2]int {
 			}
 		}
 	}
+	return all
+}
+
+// spans are the ranges of the view that any shape covers, overlaps merged.
+func spans(view []byte) [][2]int {
+	all := every(view)
 	slices.SortFunc(all, func(a, b [2]int) int { return a[0] - b[0] })
 	var merged [][2]int
 	for _, r := range all {

@@ -222,7 +222,7 @@ func (s *Set) Find(text string) ([]Hit, error) {
 	}
 	var hits []Hit
 	err := newWork(len(text)).walk([]byte(text), "plain", 0, func(view []byte, encoding string) {
-		s.search(compact(view), func(label string) {
+		s.search(compact(view), func(label string, _ [sha256.Size]byte) {
 			if h := (Hit{label, encoding}); !slices.Contains(hits, h) {
 				hits = append(hits, h)
 			}
@@ -234,8 +234,50 @@ func (s *Set) Find(text string) ([]Hit, error) {
 	return hits, nil
 }
 
+// Match is one thing a search turns up, named by what was matched.
+type Match struct {
+	Label string // the entry's name; empty for a token shape
+	sum   [sha256.Size]byte
+}
+
+// Found says where a match was seen.
+type Found struct {
+	Plain    int    // times in the text itself
+	Encoding string // of the first view that held it
+}
+
+// Matches reports every held secret and every token shape in the text and in
+// each decoding of it, so that what two texts hold can be told from what they
+// hold only together.
+func (s *Set) Matches(text string) (map[Match]Found, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if !s.open {
+		return nil, ErrClosed
+	}
+	out := map[Match]Found{}
+	err := newWork(len(text)).walk([]byte(text), "plain", 0, func(view []byte, encoding string) {
+		add := func(m Match) {
+			f, ok := out[m]
+			if !ok {
+				f.Encoding = encoding
+			}
+			if encoding == "plain" {
+				f.Plain++
+			}
+			out[m] = f
+		}
+		s.search(compact(view), func(label string, sum [sha256.Size]byte) { add(Match{label, sum}) })
+		shown := seen(view, nil)
+		for _, r := range every(shown) {
+			add(Match{sum: s.sum(shown[r[0]:r[1]])})
+		}
+	})
+	return out, err
+}
+
 // search rolls a hash of every width over the text. The caller holds mu.
-func (s *Set) search(text []byte, hit func(label string)) {
+func (s *Set) search(text []byte, hit func(label string, sum [sha256.Size]byte)) {
 	for width, rolls := range s.widths {
 		if len(text) < width {
 			continue
@@ -247,8 +289,9 @@ func (s *Set) search(text []byte, hit func(label string)) {
 		h := s.roll(text[:width])
 		for at := 0; ; at++ {
 			if sums, ok := rolls[h]; ok {
-				if label, ok := sums[s.sum(text[at:at+width])]; ok {
-					hit(label)
+				sum := s.sum(text[at : at+width])
+				if label, ok := sums[sum]; ok {
+					hit(label, sum)
 				}
 			}
 			if at+width == len(text) {

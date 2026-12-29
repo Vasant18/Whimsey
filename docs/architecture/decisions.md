@@ -482,15 +482,33 @@ left out and counted. No list means no data.
 **Why:** the invariant then holds for every connector, also one built from an
 operator's OpenAPI file.
 
+## Anything cut over values refuses the whole answer
+
+**Chosen:** one rule. Before anything is replaced or cut, the listed values are
+searched as the provider gave them, each alone and put together: all of them in
+the order of the result, and field by field. The search is the whole scanner:
+held secrets, token shapes and every decoding. Anything found together that no
+one value holds refuses the answer, and so does a search that cannot be made.
+Then each value is redacted on its own and the result cut, and what will be
+shown is searched once more.
+
+**Alternatives:** work out which parts each replacement covered and refuse only
+what stays visible.
+
+**Why:** every such exception was a way past: a part that alone looks like a
+token hid the rest of it, and a part the cut would drop left its neighbour
+looking harmless. A rare good answer is refused; nothing leaks. A token at the
+end of one value followed by one that could continue it is such a case.
+
+**Consequence:** parts put in another order than the result's are found only as
+far as each is a whole piece of a held secret.
+
 ## What an answer that cannot be shown becomes
 
 **Chosen:** a held secret inside one value replaces the value; a token shape
-replaces the matched text; a secret or a token shape cut over several values
-refuses the whole answer. Shapes are matched on the values as the provider gave
-them, joined in the order of the result and field by field, so a token at the
-end of one value followed by one that could continue it is refused too. For a read the refusal is an error. For a write the provider accepted,
-the call is done with no data and a note. A provider's error body is never
-passed on.
+replaces the matched text; anything cut over values refuses the whole answer.
+For a read the refusal is an error. For a write the provider accepted, the call
+is done with no data and a note. A provider's error body is never passed on.
 
 **Why:** an error after an accepted write invites the agent to send it again.
 

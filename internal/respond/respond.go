@@ -70,7 +70,6 @@ type run struct {
 
 	leaks      []Leak
 	redactions int
-	values     []value // as the provider gave them, noted while redacting
 }
 
 // Process filters one answer. An error is a *model.Error. A write the provider
@@ -212,15 +211,16 @@ func (r *run) read(tool connector.Tool, a Answer) (Result, error) {
 
 	p := &projection{}
 	data := p.apply(got.Data, r.info.ResultFields)
-	t := &tidy{}
-	data = t.apply(data)
-	if data, err = r.redact(data, ""); err != nil {
+	// First, while every value is as the provider gave it and none is cut.
+	if err := r.split(data); err != nil {
 		return Result{}, err
 	}
-	// Before the cut, which would take away half of the evidence.
-	if slices.ContainsFunc(groups(r.values), spills) {
-		return Result{}, errSplit
+	if data, err = r.redact(data); err != nil {
+		return Result{}, err
 	}
+	// Only now: a space made plain would end a token's shape.
+	t := &tidy{}
+	data = t.apply(data)
 	if !r.info.TrustedResult {
 		data = breakMarkers(data)
 	}
@@ -229,7 +229,6 @@ func (r *run) read(tool connector.Tool, a Answer) (Result, error) {
 	if data, out.FullBytes, err = c.apply(data, r.info.ResultLimit()); err != nil {
 		return Result{}, err
 	}
-	// Last, on what will be shown: the cut can bring two fields together.
 	if err := r.across(data); err != nil {
 		return Result{}, err
 	}

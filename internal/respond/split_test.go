@@ -70,8 +70,8 @@ func TestATokenShapeCutIntoPartsIsRefused(t *testing.T) {
 // Whole tokens are replaced where no neighbour could be the rest of one.
 func TestWholeTokensInNeighbouringValuesAreReplaced(t *testing.T) {
 	one, two := "ghp_"+random("one")[:36], "ghp_"+random("two")[:36]
-	r := process(t, reads("list"), body(map[string]any{"list": []any{one, two, " see " + one, " (" + two + ") revoked"}}))
-	want := `{"list":["[secret]","[secret]"," see [secret]"," ([secret]) revoked"]}`
+	r := process(t, reads("list"), body(map[string]any{"list": []any{one, " " + two, " see " + one, " (" + two + ") revoked"}}))
+	want := `{"list":["[secret]"," [secret]"," see [secret]"," ([secret]) revoked"]}`
 	if got := canonical(t, r.Data); got != want {
 		t.Errorf("%s", got)
 	}
@@ -85,4 +85,47 @@ func TestAShapeTheCutBringsTogetherIsRefused(t *testing.T) {
 	with.info.MaxResult = 150
 	a := body(map[string]any{"a": token[:10], "b": strings.Repeat("x ", 200), "c": token[10:]})
 	refused(t, "parts either side of a field left out", with, a, token[4:])
+}
+
+// A part the cut will drop is still a part.
+func TestAHeldSecretCutAcrossItemsIsRefusedWhenTheCutDropsOne(t *testing.T) {
+	with := reads("list")
+	with.info.MaxResult = 120
+	for _, at := range []int{5, 9, 12, 15, 22, 27} {
+		a := body(map[string]any{"list": []any{stored[:at], stored[at:] + strings.Repeat(" x", 200)}})
+		refused(t, fmt.Sprint("cut at ", at), with, a, stored[10:])
+	}
+}
+
+func TestAnEncodedTokenCutAtAnyOffsetIsRefused(t *testing.T) {
+	token := "ghp_" + random("encoded")[:36]
+	encoded := base64.StdEncoding.EncodeToString([]byte(token))
+	for at := 1; at < len(encoded); at++ {
+		a := body(map[string]any{"list": []any{encoded[:at], encoded[at:]}})
+		r, err := Process(reads("list"), a, known(t))
+		if out := shown(t, r, err); code(err) != model.CodeUpstreamError && strings.Contains(out, encoded[min(at, 40):min(at, 40)+8]) {
+			t.Errorf("cut at %d: %v %s", at, err, out)
+		}
+	}
+}
+
+func TestAnEncodedKeyWrappedIntoLinesIsRefused(t *testing.T) {
+	key := "-----BEGIN " + "PRIVATE KEY-----\n" + random("w1") + random("w2") + "\n" + random("w3") + "\n-----END " + "PRIVATE KEY-----\n"
+	encoded := base64.StdEncoding.EncodeToString([]byte(key))
+	var lines []any
+	for _, l := range split(encoded, 20) {
+		lines = append(lines, l)
+	}
+	refused(t, "wrapped", reads("list"), body(map[string]any{"list": lines}), encoded[40:])
+}
+
+// A space of another kind ends no token, though it is shown as a plain one.
+func TestAnotherKindOfSpaceDoesNotHideAToken(t *testing.T) {
+	token := "ghp_" + random("spaced")[:36]
+	for _, space := range []string{" ", " ", "　", " ", "\r"} {
+		r := process(t, reads("a"), body(map[string]any{"a": token[:12] + space + token[12:]}))
+		if got := canonical(t, r.Data); got != `{"a":"[secret]"}` {
+			t.Errorf("%q: %s", space, got)
+		}
+	}
 }
