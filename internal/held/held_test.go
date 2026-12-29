@@ -19,7 +19,7 @@ import (
 
 var tree = []byte(`{"ctx":{"note":"held body text"},"effect":{}}`)
 
-func setup(t *testing.T) (data string, lock *statefs.Lock, v *vault.Vault) {
+func setup(t testing.TB) (data string, lock *statefs.Lock, v *vault.Vault) {
 	t.Helper()
 	root := t.TempDir()
 	data = filepath.Join(root, "data")
@@ -40,7 +40,7 @@ func setup(t *testing.T) (data string, lock *statefs.Lock, v *vault.Vault) {
 	return data, lock, v
 }
 
-func must(t *testing.T, err error) {
+func must(t testing.TB, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
