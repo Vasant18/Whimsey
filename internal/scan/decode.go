@@ -165,7 +165,10 @@ func unescape(text []byte) []byte {
 			i += 4
 			if utf16.IsSurrogate(r) && i+2 < len(text) && text[i+1] == '\\' && text[i+2] == 'u' {
 				if low, ok := number(i+3, 4); ok {
-					r, i = utf16.DecodeRune(r, low), i+6
+					// Only a pair is taken together; anything else is read again.
+					if pair := utf16.DecodeRune(r, low); pair != utf8.RuneError {
+						r, i = pair, i+6
+					}
 				}
 			}
 			out = utf8.AppendRune(out, r)

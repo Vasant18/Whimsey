@@ -264,3 +264,23 @@ func TestNoiseBesideAnEncodingDoesNotHideIt(t *testing.T) {
 		}
 	}
 }
+
+// Half a surrogate pair must not swallow the escape that follows it.
+func TestALoneSurrogateDoesNotHideWhatFollows(t *testing.T) {
+	secret := secretOf("", "surrogate", 8)
+	s := setWith(secret)
+	escaped := percentAll(secret, `\u%04x`)
+	for name, text := range map[string]string{
+		"high then token":     `\ud800` + escaped,
+		"low then token":      `\udc00` + escaped,
+		"two high then token": `\ud800\ud800` + escaped,
+		"high then plain":     `\ud800` + secret,
+	} {
+		if found(t, s, text) == "" {
+			t.Errorf("%s: not found", name)
+		}
+	}
+	if got := string(unescape([]byte(`\ud83d\ude00 \ud800\u0041`))); got != "\U0001F600 \ufffdA" {
+		t.Errorf("%q", got)
+	}
+}
