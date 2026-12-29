@@ -188,7 +188,7 @@ func (m *Minter) granted(credential string, s SignIn, data []byte) ([]byte, erro
 		key   string
 		value []byte
 	}{{"client_id", []byte(s.ClientID)}, {"client_secret", s.ClientSecret}, {"refresh_token", refresh},
-		{"token_url", []byte(s.TokenURL)}, {"revoke_url", []byte(s.RevokeURL)}} {
+		{"token_url", []byte(s.TokenURL)}, {"revoke_url", []byte(s.RevokeURL)}, {"account", []byte(s.Account)}} {
 		out = append(append(append(out, '"'), field.key...), '"', ':')
 		if out, err = jsontext.AppendQuote(out, field.value); err != nil {
 			return fail("a value is not text")

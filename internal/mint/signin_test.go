@@ -68,7 +68,7 @@ func TestASignInIsExchangedOnce(t *testing.T) {
 	var got map[string]any
 	must(t, json.Unmarshal(document, &got))
 	if got["refresh_token"] != filler("rt-new") || got["client_secret"] != filler("cs") || got["client_id"] != "client-1" ||
-		got["token_url"] != w.stub.URL+"/token" || got["revoke_url"] != w.stub.URL+"/revoke" || len(got) != 6 {
+		got["token_url"] != w.stub.URL+"/token" || got["revoke_url"] != w.stub.URL+"/revoke" || got["account"] != account || len(got) != 7 {
 		t.Fatal("the document:", len(got))
 	}
 	must(t, errorOnly(w.vault.Add("google", vault.KindOAuthRefresh, w.to().Origins, w.to().AllowPrivate, document)))
@@ -223,5 +223,40 @@ func TestARenewalKeepsTheDestinations(t *testing.T) {
 	}
 	if got := w.requests("/token"); !slices.ContainsFunc(got, func(r request) bool { return r.method == "POST" }) || len(got) != 1 {
 		t.Error(len(got))
+	}
+}
+
+// A token is used only by a connection of the account that consented to it, and
+// stays that account's when the provider replaces it.
+func TestATokenActsForTheAccountThatConsented(t *testing.T) {
+	w := newWorld(t)
+	w.handle(w.consent(nil))
+	document, err := w.exchange(w.signIn(), w.to())
+	must(t, err)
+	must(t, errorOnly(w.vault.Add("google", vault.KindOAuthRefresh, w.to().Origins, w.to().AllowPrivate, document)))
+	w.handle(func(rw http.ResponseWriter, _ *http.Request, _ string) {
+		rw.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(rw).Encode(map[string]any{
+			"access_token": filler("at"), "token_type": "Bearer", "expires_in": 3599, "refresh_token": filler("rt-next"),
+		})
+	})
+	before := len(w.requests("/token"))
+	call := w.gmailCall()
+	for _, user := range []string{"", "someone@acme.example"} {
+		call.Connection.User = user
+		var refused *model.Error
+		if err := w.send(call); !errors.As(err, &refused) || refused.Code != model.CodeDenied {
+			t.Errorf("%q: %v", user, err)
+		}
+	}
+	if len(w.requests("/token")) != before {
+		t.Fatal("the refresh token was offered for another account")
+	}
+	call.Connection.User = "Support@ACME.example"
+	must(t, w.send(call))
+	call.Connection.User = "someone@acme.example"
+	w.m.Forget()
+	if err := w.send(call); err == nil {
+		t.Error("after a new refresh token, anyone's connection may use it")
 	}
 }

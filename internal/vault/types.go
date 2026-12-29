@@ -54,4 +54,6 @@ type Credential struct {
 	TokenURL      string
 	RevokeURL     string
 	Scopes        []string
+	// Account is who consented to a refresh token, where a sign-in learned it.
+	Account string
 }

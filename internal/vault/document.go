@@ -33,6 +33,7 @@ type document struct {
 	refreshToken []byte
 	tokenURL     []byte
 	revokeURL    []byte
+	account      []byte
 	seed         []byte
 	scopes       []string
 }
@@ -41,7 +42,7 @@ type document struct {
 // of a secret. The caller overwrites it.
 func (d *document) encodeRefresh() ([]byte, error) {
 	size := 256
-	for _, b := range [][]byte{d.clientID, d.clientSecret, d.refreshToken, d.tokenURL, d.revokeURL} {
+	for _, b := range [][]byte{d.clientID, d.clientSecret, d.refreshToken, d.tokenURL, d.revokeURL, d.account} {
 		size += 6*len(b) + 2
 	}
 	for _, s := range d.scopes {
@@ -65,6 +66,9 @@ func (d *document) encodeRefresh() ([]byte, error) {
 	add("token_url", d.tokenURL)
 	if d.revokeURL != nil {
 		add("revoke_url", d.revokeURL)
+	}
+	if d.account != nil {
+		add("account", d.account)
 	}
 	out = append(out, `,"scopes":[`...)
 	for i, s := range d.scopes {
@@ -140,6 +144,8 @@ func (d *document) field(name string) *[]byte {
 		return &d.refreshToken
 	case d.kind == KindOAuthRefresh && name == "revoke_url":
 		return &d.revokeURL
+	case d.kind == KindOAuthRefresh && name == "account":
+		return &d.account
 	}
 	return nil
 }
@@ -282,6 +288,9 @@ func (d *document) check(seen map[string]bool) error {
 		}
 		if !httpsURL(d.tokenURL) || seen["revoke_url"] && !httpsURL(d.revokeURL) {
 			return d.fail("token_url and revoke_url must be https URLs with no user or fragment")
+		}
+		if seen["account"] && !text(d.account, 3, 254) {
+			return d.fail("account must be the address that consented")
 		}
 	}
 	return nil

@@ -346,7 +346,8 @@ func (v *Vault) Use(name string, use func(Credential) error) error {
 	c := Credential{
 		Name: e.Name, Kind: e.Kind, Version: e.Version, Origins: e.Origins,
 		ClientID: string(d.clientID), TokenURL: string(d.tokenURL), RevokeURL: string(d.revokeURL), Scopes: d.scopes,
-		Value: newSecret(d.value), PrivateKeyPEM: newSecret(d.privateKey),
+		Account: string(d.account),
+		Value:   newSecret(d.value), PrivateKeyPEM: newSecret(d.privateKey),
 		ClientSecret: newSecret(d.clientSecret), RefreshToken: newSecret(d.refreshToken),
 	}
 	for _, p := range e.AllowPrivate {
