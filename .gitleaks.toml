@@ -1,0 +1,7 @@
+# The attack suite's own test feeds its scanner a made-up value.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "made-up test value"
+regexes = ['''^abcdefgh12345678$''']
