@@ -35,13 +35,6 @@ type Reply struct {
 // The only headers a connector may set.
 var requestHeaders = []string{"accept", "content-type", "x-github-api-version"}
 
-// Headers that no credential may be sent in: they steer the request.
-var reservedHeaders = []string{
-	"accept", "accept-encoding", "connection", "content-encoding", "content-length", "content-type",
-	"cookie", "expect", "host", "keep-alive", "proxy-authorization", "proxy-connection", "te",
-	"trailer", "transfer-encoding", "upgrade", "user-agent", "x-github-api-version",
-}
-
 // Send puts a stored api-key on a request and sends it. Call it inside
 // vault.Use: the key is gone when that returns.
 func (c *Client) Send(ctx context.Context, conn string, t Target, r model.Request, cred vault.Credential, how connector.Auth) (Reply, error) {
@@ -53,9 +46,9 @@ func (c *Client) Send(ctx context.Context, conn string, t Target, r model.Reques
 	switch {
 	case how.Kind == "bearer" && how.Name == "" && how.Username == "":
 		sentAs = "Bearer " + value
-	case how.Kind == "header" && how.Username == "" && headerName(how.Name):
+	case how.Kind == "header" && how.Username == "" && model.ValidAuthHeader(how.Name):
 		header, sentAs = how.Name, value
-	case how.Kind == "basic" && how.Name == "" && basicUser(how.Username):
+	case how.Kind == "basic" && how.Name == "" && model.ValidBasicUser(how.Username):
 		pair := how.Username + ":" + value
 		sentAs = "Basic " + base64.StdEncoding.EncodeToString([]byte(pair))
 		secrets = append(secrets, pair)
@@ -72,17 +65,6 @@ func (c *Client) SendToken(ctx context.Context, conn string, t Target, r model.R
 	}
 	value := string(token.open())
 	return c.call(ctx, conn, t, r, token.sealed, "Authorization", "Bearer "+value, []string{value})
-}
-
-func headerName(name string) bool {
-	return name != "" && len(name) <= 64 && !slices.Contains(reservedHeaders, strings.ToLower(name)) &&
-		!strings.ContainsFunc(name, func(r rune) bool {
-			return !(r == '-' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9')
-		})
-}
-
-func basicUser(u string) bool {
-	return len(u) <= 256 && !strings.ContainsFunc(u, func(r rune) bool { return r < ' ' || r > '~' || r == ':' })
 }
 
 // escape percent-encodes all but the unreserved characters, so that a value is
