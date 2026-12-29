@@ -66,3 +66,35 @@ func TestUnprovenRecordsFailVerify(t *testing.T) {
 		t.Error(accepted)
 	}
 }
+
+// Whoever reads the records is told which of them may be someone else's.
+func TestShowAndExportMarkUnprovenRecords(t *testing.T) {
+	e := setup(t)
+	e.ok("", "init", "--key", "keyfile")
+	for _, args := range [][]string{{"log", "show"}, {"log", "export"}} {
+		if _, out, errs := e.run("", args...); strings.Contains(strings.ToLower(out+errs), "unproven") {
+			t.Fatalf("%v: %s%s", args, out, errs)
+		}
+	}
+	forged(t, e)
+	code, out, errs := e.run("", "log", "show")
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if code != 0 || len(lines) != 3 || !strings.HasPrefix(lines[2], "UNPROVEN ") || strings.Contains(lines[0]+lines[1], "UNPROVEN") {
+		t.Fatalf("show: exit %d:\n%s", code, out)
+	}
+	if !strings.Contains(errs, "records 3 to 3 are unproven") {
+		t.Error("show: no warning: ", errs)
+	}
+	code, out, errs = e.run("", "log", "export")
+	lines = strings.Split(strings.TrimSpace(out), "\n")
+	if code != 0 || len(lines) != 3 || !strings.Contains(lines[2], `"unproven":true`) || strings.Contains(lines[0]+lines[1], "unproven") {
+		t.Fatalf("export: exit %d:\n%s", code, out)
+	}
+	if !strings.Contains(errs, "records 3 to 3 are unproven") {
+		t.Error("export: no warning: ", errs)
+	}
+	// One call asked for by name is marked too.
+	if _, out, _ := e.run("", "log", "show", "--call", "call_forged"); !strings.HasPrefix(out, "UNPROVEN ") {
+		t.Error(out)
+	}
+}

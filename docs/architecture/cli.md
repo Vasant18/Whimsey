@@ -48,7 +48,7 @@ the others work on files.
 | `calls resolve ID --sent\|--not-sent` | server | closes an unknown outcome after checking at the provider | 1 |
 | `taint list`, `taint clear AGENT` | server | session taint | 4 |
 | `log verify [--key FILE] [--decisions FILE] [--accept-unproven FROM-TO]` | | hashes, links, checkpoint signatures; matches calls to AgentShield decisions | 3 broken, unmatched or unproven |
-| `log show [--since T] [--call ID]`, `log export` | | records | 2 |
+| `log show [--since T] [--call ID]`, `log export` | | records; unproven ones are marked and warned about | 2, 3 |
 | `log rotate-key` | server | new checkpoint key | 4 |
 | `vault export --agent-token-file F -out FILE [--resume ID]` | server | sealed export after approval | 6 held, 5 denied |
 | `vault import FILE -key KEYFILE` | | into a new, empty, initialised vault | 1 wrong key |

@@ -190,22 +190,26 @@ func (s spans) accepts(u chain.Span) bool {
 	return slices.ContainsFunc(s, func(a chain.Span) bool { return a.From == u.From && a.To == u.To })
 }
 
-// records runs each record of a chain that verifies past f. Nothing is shown
-// from one that does not.
-func (c *cli) records(f func(chain.Record)) error {
+// records runs each record of a chain that verifies past f, saying whether it
+// is unproven. Nothing is shown from one that does not verify.
+func (c *cli) records(f func(r chain.Record, unproven bool)) error {
 	cfg, err := c.load()
 	if err != nil {
 		return err
 	}
 	var all []chain.Record
-	if _, err := chain.Verify(cfg.DataDir, chain.Options{Each: func(r chain.Record) error {
+	report, err := chain.Verify(cfg.DataDir, chain.Options{Each: func(r chain.Record) error {
 		all = append(all, r)
 		return nil
-	}}); err != nil {
+	}})
+	if err != nil {
 		return fail(exitVerify, "the chain", err)
 	}
+	for _, s := range report.Unproven {
+		c.note("warning: records %d to %d are unproven: they may have been written by someone else", s.From, s.To)
+	}
 	for _, r := range all {
-		f(r)
+		f(r, slices.ContainsFunc(report.Unproven, func(s chain.Span) bool { return r.Seq >= s.From && r.Seq <= s.To }))
 	}
 	return nil
 }
@@ -225,9 +229,12 @@ func (c *cli) logShow(args []string) error {
 		}
 		from = t.UnixMilli()
 	}
-	return c.records(func(r chain.Record) {
+	return c.records(func(r chain.Record, unproven bool) {
 		if r.TimeMs < from || *call != "" && !strings.Contains(r.Body, `"call_id":"`+*call+`"`) {
 			return
+		}
+		if unproven {
+			c.printf("UNPROVEN ")
 		}
 		c.printf("%d  %s  %s  ", r.Seq, when(r.TimeMs), string(r.Kind))
 		// The body is JSON, so it is made safe as JSON.
@@ -240,8 +247,11 @@ func (c *cli) logExport(args []string) error {
 		return err
 	}
 	var failed error
-	err := c.records(func(r chain.Record) {
-		data, err := json.Marshal(r)
+	err := c.records(func(r chain.Record, unproven bool) {
+		data, err := json.Marshal(struct {
+			chain.Record
+			Unproven bool `json:"unproven,omitempty"`
+		}{r, unproven})
 		if err == nil {
 			_, err = c.out.Write(append(safeout.JSON(data), '\n'))
 		}
