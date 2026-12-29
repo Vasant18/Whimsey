@@ -18,10 +18,11 @@ Whimsey per customer.
 
 ## Status
 
-Early. GitHub works end to end: the broker, its HTTP API, its MCP endpoint and
-the `whimsey` command are built and tested against a real AgentShield control
-plane and a fake GitHub. Nothing has been run against a real service. The other
-connectors, break-glass export and release packaging are not built yet. A starting AgentShield policy is in
+Early. GitHub and Slack work end to end: the broker, its HTTP API, its MCP
+endpoint and the `whimsey` command are built and tested against a real
+AgentShield control plane, a fake GitHub and a fake Slack. Nothing has been run
+against a real service. The other connectors, break-glass export and release
+packaging are not built yet. A starting AgentShield policy is in
 [policy/whimsey.toml](policy/whimsey.toml).
 
 | Part | Status |
@@ -29,7 +30,7 @@ connectors, break-glass export and release packaging are not built yet. A starti
 | Research | done |
 | Design | done |
 | Architecture | done |
-| Build | started: the sealed vault, the signed record chain, token minting, token verification and the AgentShield client, filtering of provider answers, the GitHub connector, the call pipeline with held calls, taint and limits, the agent API, the MCP endpoint, the operator socket and the command |
+| Build | started: the sealed vault, the signed record chain, token minting, token verification and the AgentShield client, filtering of provider answers, the GitHub and Slack connectors, the call pipeline with held calls, taint and limits, the agent API, the MCP endpoint, the operator socket and the command |
 
 ## Try it
 
@@ -52,8 +53,8 @@ speaks revision 2026-07-28, or 2025-11-25 for a client that opens with
 `initialize`. An AgentShield token lasts at most 15 minutes, so the client must
 be able to set the header afresh; see [API](docs/architecture/api.md).
 
-First connectors: GitHub now; Slack, Google (Gmail and Calendar) and any service
-described by an OpenAPI file next.
+First connectors: GitHub and Slack now; Google (Gmail and Calendar) and any
+service described by an OpenAPI file next.
 
 ## Read more
 
