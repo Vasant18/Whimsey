@@ -18,7 +18,9 @@ import (
 	"github.com/Vasant18/whimsey/internal/admin"
 	"github.com/Vasant18/whimsey/internal/config"
 	"github.com/Vasant18/whimsey/internal/connector"
+	"github.com/Vasant18/whimsey/internal/connector/gcalendar"
 	"github.com/Vasant18/whimsey/internal/connector/github"
+	"github.com/Vasant18/whimsey/internal/connector/gmail"
 	"github.com/Vasant18/whimsey/internal/connector/openapi"
 	"github.com/Vasant18/whimsey/internal/connector/slack"
 	"github.com/Vasant18/whimsey/internal/model"
@@ -68,6 +70,8 @@ const usage = `usage: whimsey [--config FILE] <command>
   serve
   status [--json]        unseal [--share]        seal
   cred add NAME --kind api-key|app-key|oauth-client --origin URL... [--allow-private CIDR] [--file F]
+  cred add NAME --kind oauth-refresh --origin URL... --account EMAIL --scope S... --file CLIENT.json
+       [--redirect-port N | --paste] [--ca-file F]     (cred rotate NAME takes the same, without --origin)
   cred list [--json]     cred rotate NAME [--file F] | --confirm     cred remove NAME
   revoke --connection NAME | --all
   connector enable CONNECTOR --connection NAME --file F
@@ -180,7 +184,7 @@ func exactly(fs *flag.FlagSet, args []string, n int, form string) ([]string, err
 func set(name string) *flag.FlagSet { return flag.NewFlagSet(name, flag.ContinueOnError) }
 
 func registry() (*connector.Registry, error) {
-	return connector.NewRegistry(github.New(), slack.New(), openapi.New())
+	return connector.NewRegistry(github.New(), slack.New(), gmail.New(), gcalendar.New(), openapi.New())
 }
 
 func (c *cli) load() (*config.Config, error) {

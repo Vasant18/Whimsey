@@ -26,6 +26,7 @@ import (
 	"github.com/Vasant18/whimsey/internal/clock"
 	"github.com/Vasant18/whimsey/internal/fakeapi"
 	"github.com/Vasant18/whimsey/internal/fakegithub"
+	"github.com/Vasant18/whimsey/internal/fakegoogle"
 	"github.com/Vasant18/whimsey/internal/fakeslack"
 )
 
@@ -46,12 +47,13 @@ func run(ctx context.Context, args []string, out io.Writer) int {
 	fs := flag.NewFlagSet("fakesaas", flag.ContinueOnError)
 	fs.SetOutput(out)
 	address := fs.String("listen-base", "", "address of the first fake, such as 127.0.0.1:18101")
-	only := fs.String("only", "github", "the fake to serve: github, slack or openapi")
+	only := fs.String("only", "github", "the fake to serve: github, slack, google or openapi")
 	cert := fs.String("tls-cert", "", "TLS certificate file")
 	key := fs.String("tls-key", "", "TLS key file")
 	appKeyOut := fs.String("app-key-out", "", "where to write the fake GitHub App's private key")
 	tokenOut := fs.String("slack-token-out", "", "where to write the fake Slack bot token")
 	apiKeyOut := fs.String("api-key-out", "", "where to write the fake billing API's key")
+	clientOut := fs.String("google-client-out", "", "where to write the fake Google desktop app's client file")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -62,12 +64,13 @@ func run(ctx context.Context, args []string, out io.Writer) int {
 	}{
 		"github":  {appKeyOut, "--app-key-out", github},
 		"slack":   {tokenOut, "--slack-token-out", slack},
+		"google":  {clientOut, "--google-client-out", func(out string) (http.Handler, error) { return google(out, "https://"+*address) }},
 		"openapi": {apiKeyOut, "--api-key-out", billing},
 	}
 	chosen, known := fakes[*only]
 	switch {
 	case !known:
-		fmt.Fprintln(out, "fakesaas: github, slack and openapi are the fakes built")
+		fmt.Fprintln(out, "fakesaas: github, slack, google and openapi are the fakes built")
 		return 2
 	case *address == "" || *cert == "" || *key == "" || *chosen.secretOut == "" || fs.NArg() != 0:
 		fmt.Fprintf(out, "fakesaas: --listen-base, --tls-cert, --tls-key and %s are needed\n", chosen.flag)
@@ -121,6 +124,43 @@ func github(appKeyOut string) (http.Handler, error) {
 		}})
 	}
 	return withLedger(fake, func() any { return fake.Ledger() }), nil
+}
+
+// google is a fake with one mailbox, one calendar and a desktop app, which
+// consents to every sign-in at once.
+func google(clientOut, base string) (http.Handler, error) {
+	random := make([]byte, 24)
+	rand.Read(random)
+	app := fakegoogle.App{ClientID: "1-demo.apps.example", ClientSecret: hex.EncodeToString(random), Account: "support@acme.example"}
+	client, err := json.Marshal(map[string]any{"installed": map[string]string{
+		"client_id": app.ClientID, "client_secret": app.ClientSecret,
+		"auth_uri": base + "/o/oauth2/v2/auth", "token_uri": base + "/token",
+	}})
+	if err != nil {
+		return nil, err
+	}
+	if err := writeSecret(clientOut, client); err != nil {
+		return nil, err
+	}
+	fake := fakegoogle.New(app, clock.System{})
+	fake.Add(fakegoogle.Message{ID: "18c1", Labels: []string{"Label_100", "INBOX"}, From: "pat@customer.example", To: app.Account,
+		Subject: "Refund for order 7", Text: "Where is my refund?"})
+	fake.Add(fakegoogle.Message{ID: "18c2", Labels: []string{"INBOX"}, From: "cfo@acme.example", To: app.Account,
+		Subject: "The merger", Text: "Friday, tell nobody."})
+	fake.AddCalendar(app.Account, fakegoogle.Event{ID: "ev1", Summary: "Stand-up",
+		Start: "2027-01-04T09:00:00Z", End: "2027-01-04T09:15:00Z", Attendees: []string{"lee@acme.example"}})
+	mux := http.NewServeMux()
+	for path, made := range map[string]func() any{
+		"GET /_delivered":   func() any { return fake.Delivered() },
+		"GET /_invitations": func() any { return fake.Invitations() },
+	} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(made())
+		})
+	}
+	mux.Handle("/", withLedger(fake, func() any { return fake.Ledger() }))
+	return mux, nil
 }
 
 // slack is a fake with a bot in an internal channel and a shared one, and a

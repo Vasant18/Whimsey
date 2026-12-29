@@ -1,0 +1,9 @@
+args    {"calendar":"primary","title":"Refund call","start":"2027-01-04T10:00:00+05:30","end":"2027-01-04T10:30:00+05:30","description":"Agenda:\nrefund for order 7","location":"Room 2","attendees":["Pat@CUSTOMER.example","lee@acme.example"],"notify":true}
+tree    {"ctx":{"connection":"calendar","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"attendees":["Pat@customer.example","lee@acme.example"],"calendar":"primary","description":"Agenda:\nrefund for order 7","end":"2027-01-04T10:30:00+05:30","external":true,"external_attendees":1,"location":"Room 2","notify":true,"risk":"write","start":"2027-01-04T10:00:00+05:30","title":"Refund call","tool":"create_event","tool_version":1}}
+
+POST /calendar/v3/calendars/{primary}/events?sendUpdates=all
+Accept: application/json
+Content-Type: application/json; charset=utf-8
+read only: false
+
+{"summary":"Refund call","description":"Agenda:\nrefund for order 7","location":"Room 2","start":{"dateTime":"2027-01-04T10:00:00+05:30"},"end":{"dateTime":"2027-01-04T10:30:00+05:30"},"attendees":[{"email":"Pat@customer.example"},{"email":"lee@acme.example"}],"guestsCanInviteOthers":false,"guestsCanModify":false,"anyoneCanAddSelf":false}

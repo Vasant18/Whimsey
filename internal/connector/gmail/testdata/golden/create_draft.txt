@@ -1,0 +1,23 @@
+args    {"to":["pat@customer.example"],"subject":"Your refund","body":"Hello Pat,\nit is on its way."}
+tree    {"ctx":{"connection":"gmail-support","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"bcc":[],"body":"Hello Pat,\nit is on its way.","cc":[],"external":true,"external_recipients":1,"from":"support@acme.example","risk":"write","subject":"Your refund","to":["pat@customer.example"],"tool":"create_draft","tool_version":1}}
+
+POST /gmail/v1/users/me/drafts
+Accept: application/json
+Content-Type: application/json; charset=utf-8
+read only: false
+
+{"message":{"raw":"RnJvbTogc3VwcG9ydEBhY21lLmV4YW1wbGUNClRvOiBwYXRAY3VzdG9tZXIuZXhhbXBsZQ0KU3ViamVjdDogWW91ciByZWZ1bmQNCk1JTUUtVmVyc2lvbjogMS4wDQpDb250ZW50LVR5cGU6IHRleHQvcGxhaW47IGNoYXJzZXQ9dXRmLTgNCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IGJhc2U2NA0KDQpTR1ZzYkc4Z1VHRjBMQTBLYVhRZ2FYTWdiMjRnYVhSeklIZGhlUzQ9DQo="}}
+
+message:
+From: support@acme.example\r\n
+To: pat@customer.example\r\n
+Subject: Your refund\r\n
+MIME-Version: 1.0\r\n
+Content-Type: text/plain; charset=utf-8\r\n
+Content-Transfer-Encoding: base64\r\n
+\r\n
+SGVsbG8gUGF0LA0KaXQgaXMgb24gaXRzIHdheS4=\r\n
+
+text:
+Hello Pat,\r\n
+it is on its way.

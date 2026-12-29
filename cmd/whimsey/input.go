@@ -144,8 +144,6 @@ func document(kind vault.Kind, secret []byte) ([]byte, error) {
 	case vault.KindOAuthClient:
 		// The document itself: client_id, client_secret, token_url, scopes.
 		return bytes.Clone(secret), nil
-	case vault.KindOAuthRefresh:
-		return nil, errors.New("the sign-in for this kind comes with the Google connectors, which are not built yet")
 	}
 	return nil, errors.New("the kind is api-key, app-key or oauth-client")
 }

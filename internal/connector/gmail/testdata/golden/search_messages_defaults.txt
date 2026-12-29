@@ -1,0 +1,8 @@
+args    {"label":"Label_100"}
+tree    {"ctx":{"connection":"gmail-support","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"from":"","label":"Label_100","newer_than_days":0,"page_cursor":"","risk":"read","tool":"search_messages","tool_version":1,"words":[]}}
+
+GET /gmail/v1/users/me/messages?includeSpamTrash=false&labelIds=Label_100&maxResults=20
+Accept: application/json
+read only: true
+
+

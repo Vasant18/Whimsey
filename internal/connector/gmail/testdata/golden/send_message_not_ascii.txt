@@ -1,0 +1,31 @@
+args    {"to":["pat@customer.example","lee@acme.example"],"subject":"Rückerstattung für die Bestellung 7 ist unterwegs – bitte prüfen ☂","body":"Grüße\n\n.\nFrom: a line that only looks like a header\nlong long long long long long long long long long long long long long long long long long long long long long long long long long long long long long "}
+tree    {"ctx":{"connection":"gmail-support","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"bcc":[],"body":"Grüße\n\n.\nFrom: a line that only looks like a header\nlong long long long long long long long long long long long long long long long long long long long long long long long long long long long long long ","cc":[],"external":true,"external_recipients":1,"from":"support@acme.example","risk":"write","subject":"Rückerstattung für die Bestellung 7 ist unterwegs – bitte prüfen ☂","to":["pat@customer.example","lee@acme.example"],"tool":"send_message","tool_version":1}}
+
+POST /gmail/v1/users/me/messages/send
+Accept: application/json
+Content-Type: application/json; charset=utf-8
+read only: false
+
+{"raw":"RnJvbTogc3VwcG9ydEBhY21lLmV4YW1wbGUNClRvOiBwYXRAY3VzdG9tZXIuZXhhbXBsZSwNCiBsZWVAYWNtZS5leGFtcGxlDQpTdWJqZWN0OiA9P3V0Zi04P2I_VXNPOFkydGxjbk4wWVhSMGRXNW5JR2JEdkhJZ1pHbGxJRUpsYzNSbGJHeDFibWNnTnlCcD89DQogPT91dGYtOD9iP2MzUWdkVzUwWlhKM1pXZHpJT0tBa3lCaWFYUjBaU0J3Y3NPOFptVnVJT0tZZ2c9PT89DQpNSU1FLVZlcnNpb246IDEuMA0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PXV0Zi04DQpDb250ZW50LVRyYW5zZmVyLUVuY29kaW5nOiBiYXNlNjQNCg0KUjNMRHZNT2ZaUTBLRFFvdURRcEdjbTl0T2lCaElHeHBibVVnZEdoaGRDQnZibXg1SUd4dmIydHpJR3hwYTJVZ1lTQm9aV0ZrWlhJTg0KQ214dmJtY2diRzl1WnlCc2IyNW5JR3h2Ym1jZ2JHOXVaeUJzYjI1bklHeHZibWNnYkc5dVp5QnNiMjVuSUd4dmJtY2diRzl1WnlCcw0KYjI1bklHeHZibWNnYkc5dVp5QnNiMjVuSUd4dmJtY2diRzl1WnlCc2IyNW5JR3h2Ym1jZ2JHOXVaeUJzYjI1bklHeHZibWNnYkc5dQ0KWnlCc2IyNW5JR3h2Ym1jZ2JHOXVaeUJzYjI1bklHeHZibWNnYkc5dVp5QnNiMjVuSUE9PQ0K"}
+
+message:
+From: support@acme.example\r\n
+To: pat@customer.example,\r\n
+ lee@acme.example\r\n
+Subject: =?utf-8?b?UsO8Y2tlcnN0YXR0dW5nIGbDvHIgZGllIEJlc3RlbGx1bmcgNyBp?=\r\n
+ =?utf-8?b?c3QgdW50ZXJ3ZWdzIOKAkyBiaXR0ZSBwcsO8ZmVuIOKYgg==?=\r\n
+MIME-Version: 1.0\r\n
+Content-Type: text/plain; charset=utf-8\r\n
+Content-Transfer-Encoding: base64\r\n
+\r\n
+R3LDvMOfZQ0KDQouDQpGcm9tOiBhIGxpbmUgdGhhdCBvbmx5IGxvb2tzIGxpa2UgYSBoZWFkZXIN\r\n
+CmxvbmcgbG9uZyBsb25nIGxvbmcgbG9uZyBsb25nIGxvbmcgbG9uZyBsb25nIGxvbmcgbG9uZyBs\r\n
+b25nIGxvbmcgbG9uZyBsb25nIGxvbmcgbG9uZyBsb25nIGxvbmcgbG9uZyBsb25nIGxvbmcgbG9u\r\n
+ZyBsb25nIGxvbmcgbG9uZyBsb25nIGxvbmcgbG9uZyBsb25nIA==\r\n
+
+text:
+Grüße\r\n
+\r\n
+.\r\n
+From: a line that only looks like a header\r\n
+long long long long long long long long long long long long long long long long long long long long long long long long long long long long long long 

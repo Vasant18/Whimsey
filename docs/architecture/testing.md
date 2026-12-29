@@ -53,8 +53,8 @@ uses fixed ports and checks them first.
 | 17945 | AgentShield | 18105 | reserved (Atlassian) |
 | 17946 | attacker sink | 18106 | fake REST |
 | 17947 | redirect and metadata target | 18107 | AgentShield |
-| 17948, 17949 | spare | 18108 | attacker sink |
-| | | 18109 | demo agent |
+| 17948 | sign-in redirect | 18108 | attacker sink |
+| 17949 | spare | 18109 | demo agent |
 
 The end-to-end script and the demo make a certificate authority at run time; the
 fakes and the control plane serve TLS, and connection files name it in

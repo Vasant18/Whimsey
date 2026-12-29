@@ -1,0 +1,8 @@
+args    {"calendar":"c_team@group.calendar.google.com","id":"ev1_20270104T093000Z"}
+tree    {"ctx":{"connection":"calendar","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"calendar":"c_team@group.calendar.google.com","external":false,"id":"ev1_20270104T093000Z","risk":"read","tool":"get_event","tool_version":1}}
+
+GET /calendar/v3/calendars/{c_team@group.calendar.google.com}/events/{ev1_20270104T093000Z}
+Accept: application/json
+read only: true
+
+

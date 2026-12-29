@@ -102,6 +102,8 @@ func TestBoundsOnly(t *testing.T) {
 			f.SetBool(true)
 		case reflect.Int:
 			f.SetInt(1)
+		case reflect.Pointer:
+			f.Set(reflect.New(f.Type().Elem()))
 		default:
 			t.Fatalf("%s: teach the test this kind", fields.Field(i).Name)
 		}

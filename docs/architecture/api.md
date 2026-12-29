@@ -177,7 +177,7 @@ admin in v0.1.
 | `GET /admin/credentials`, `POST /admin/credentials` | `cred list`, `cred add` |
 | `POST /admin/credentials/{name}/rotate`, `…/confirm` | `cred rotate` |
 | `DELETE /admin/credentials/{name}` | `cred remove` |
-| `POST /admin/oauth/exchange` | `cred add --kind oauth-refresh`; not built yet |
+| `POST /admin/oauth/exchange` | the end of a sign-in, for `cred add` and `cred rotate`: the code, not a token |
 | `POST /admin/revoke` | `revoke` |
 | `POST /admin/reload` | `reload`, `connector enable`, `connector disable` |
 | `GET /admin/calls`, `POST /admin/calls/{id}/resolve` | `calls` |

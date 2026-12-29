@@ -6,6 +6,7 @@
 package admin
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"strings"
 
 	"github.com/Vasant18/whimsey/internal/broker"
+	"github.com/Vasant18/whimsey/internal/mint"
 	"github.com/Vasant18/whimsey/internal/model"
 	"github.com/Vasant18/whimsey/internal/safeout"
 	"github.com/Vasant18/whimsey/internal/sys"
@@ -155,6 +157,7 @@ func NewHandler(o Options) http.Handler {
 	for pattern, h := range map[string]func(*http.Request, []byte) (any, error){
 		"GET /admin/status":                      s.status,
 		"POST /admin/unseal":                     s.unseal,
+		"POST /admin/oauth/exchange":             s.signIn,
 		"POST /admin/seal":                       s.seal,
 		"POST /admin/credentials":                s.add,
 		"POST /admin/credentials/{name}/rotate":  s.rotate,
@@ -276,6 +279,28 @@ func (s *server) seal(*http.Request, []byte) (any, error) {
 func (s *server) add(r *http.Request, body []byte) (any, error) {
 	q := r.URL.Query()
 	info, err := s.o.Broker.CredentialAdd(q.Get("name"), vault.Kind(q.Get("kind")), q["origin"], q["allow_private"], body)
+	if err != nil {
+		return nil, err
+	}
+	return view(info), nil
+}
+
+// signIn takes what a sign-in in a browser gave. It answers with the
+// credential's name and version, never with a token.
+func (s *server) signIn(r *http.Request, body []byte) (any, error) {
+	var in mint.SignIn
+	defer func() {
+		clear(in.ClientSecret)
+		clear(in.Code)
+		clear(in.Verifier)
+	}()
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&in); err != nil {
+		return nil, &model.Error{Code: model.CodeBadRequest, Message: "the sign-in cannot be read"}
+	}
+	q := r.URL.Query()
+	info, err := s.o.Broker.CredentialSignIn(r.Context(), q.Get("name"), q["origin"], q["allow_private"], q.Get("renew") == "true", in)
 	if err != nil {
 		return nil, err
 	}

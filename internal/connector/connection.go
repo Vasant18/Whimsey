@@ -71,7 +71,7 @@ type Bounds struct {
 	InternalDomains  []string          `toml:"internal_domains"`
 	SendToDomains    []string          `toml:"send_to_domains"`
 	SendToAddresses  []string          `toml:"send_to_addresses"`
-	MaxRecipients    int               `toml:"max_recipients"`
+	MaxRecipients    *int              `toml:"max_recipients"` // nil means the default; 0 is refused
 	Labels           []string          `toml:"labels"`
 	SearchFromLabels []string          `toml:"search_from_labels"`
 	Calendars        []string          `toml:"calendars"`

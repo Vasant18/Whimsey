@@ -97,6 +97,7 @@ def packages():
     cmd, _ = layer("cmd", 90, "cmd", "gray", [("whimsey", ["flags and CLI"]), ("fakesaas", ["fake providers"]),
                                              ("whimsey-attack", ["attack suite"])])
     edge, _ = layer("edge", 260, "edge", "blue", [("server", ["HTTP API, MCP"]), ("admin", ["unix socket"]),
+                                                  ("signin", ["loopback redirect"]),
                                                   ("config", ["files"])])
     flow, _ = layer("flow", 430, "flow", "orange", [("broker", ["pipeline, held calls, taint, limits"])])
     net, _ = layer("net", 600, "net: may dial", "red",

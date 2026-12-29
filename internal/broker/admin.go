@@ -15,6 +15,7 @@ import (
 
 	"github.com/Vasant18/whimsey/internal/chain"
 	"github.com/Vasant18/whimsey/internal/held"
+	"github.com/Vasant18/whimsey/internal/mint"
 	"github.com/Vasant18/whimsey/internal/model"
 	"github.com/Vasant18/whimsey/internal/safeout"
 	"github.com/Vasant18/whimsey/internal/statefs"
@@ -242,6 +243,11 @@ func (b *Broker) CredentialAdd(name string, kind vault.Kind, origins, allowPriva
 	if !b.usable() {
 		return vault.Info{}, errSealed
 	}
+	return b.add(name, kind, origins, allowPrivate, secret)
+}
+
+// add seals and records a new credential; b.op is held.
+func (b *Broker) add(name string, kind vault.Kind, origins, allowPrivate []string, secret []byte) (vault.Info, error) {
 	info, err := b.vault.Add(name, kind, origins, allowPrivate, secret)
 	if err != nil {
 		return vault.Info{}, b.vaultError(err)
@@ -263,6 +269,11 @@ func (b *Broker) CredentialRotate(name string, secret []byte) (vault.Info, error
 	if !b.usable() {
 		return vault.Info{}, errSealed
 	}
+	return b.rotate(name, secret)
+}
+
+// rotate seals and records a new version; b.op is held.
+func (b *Broker) rotate(name string, secret []byte) (vault.Info, error) {
 	info, err := b.vault.Rotate(name, secret)
 	if err != nil {
 		return vault.Info{}, b.vaultError(err)
@@ -272,6 +283,45 @@ func (b *Broker) CredentialRotate(name string, secret []byte) (vault.Info, error
 	}
 	b.found(name)
 	return info, nil
+}
+
+// CredentialSignIn exchanges the code of a sign-in and seals the refresh token:
+// as a new credential to the destinations given, or with renew as a new version
+// of the named one, which keeps its own. The token never leaves the server.
+func (b *Broker) CredentialSignIn(ctx context.Context, name string, origins, allowPrivate []string, renew bool,
+	s mint.SignIn) (vault.Info, error) {
+	b.op.Lock()
+	defer b.op.Unlock()
+	if !b.usable() {
+		return vault.Info{}, errSealed
+	}
+	// All that can be refused is refused before the code is spent.
+	var to *mint.Destinations
+	held, err := b.info(name)
+	switch {
+	case renew && err != nil:
+		return vault.Info{}, err
+	case renew && held.Kind != vault.KindOAuthRefresh:
+		return vault.Info{}, refuse(model.CodeBadRequest, "only an oauth-refresh credential is renewed by a sign-in")
+	case renew && len(origins)+len(allowPrivate) > 0:
+		return vault.Info{}, refuse(model.CodeBadRequest, "a renewed credential keeps its destinations")
+	case !renew && err == nil:
+		return vault.Info{}, refuse(model.CodeBadRequest, "a credential with that name exists already")
+	case !renew:
+		if err := vault.CheckNew(name, vault.KindOAuthRefresh, origins, allowPrivate); err != nil {
+			return vault.Info{}, refuse(model.CodeBadRequest, err.Error())
+		}
+		to = &mint.Destinations{Origins: origins, AllowPrivate: allowPrivate}
+	}
+	document, err := b.minter.SignIn(ctx, name, s, to)
+	if err != nil {
+		return vault.Info{}, b.asModel(err)
+	}
+	defer clear(document)
+	if renew {
+		return b.rotate(name, document)
+	}
+	return b.add(name, vault.KindOAuthRefresh, origins, allowPrivate, document)
 }
 
 func (b *Broker) info(name string) (vault.Info, error) {

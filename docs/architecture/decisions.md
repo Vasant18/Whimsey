@@ -742,6 +742,63 @@ draw differently is a place where the two can differ. Slack says of some errors
 that part of the work may have been done, and an agent told of a failure sends
 again.
 
+## Gmail labels are IDs, in two lists
+
+**Chosen:** `search_from_labels` names what may be read and `labels` what may be
+changed, both by label ID. A label of the first can never be put on a message.
+`get_message` reads only a message with a label of `search_from_labels`.
+
+**Alternatives:** label names with patterns, one list for reading and changing.
+
+**Why:** a message names its labels by ID, and a tool makes one request, so
+names could not be matched to what comes back. With one list, `modify_labels`
+could put a readable label on any message and then read it.
+
+## A Gmail search returns IDs
+
+**Chosen:** `search_messages` returns message IDs and a cursor; `get_message`
+reads one.
+
+**Alternatives:** a second request for each result; Gmail's batch endpoint.
+
+**Why:** `users.messages.list` answers with IDs alone, and a tool builds one
+request and filters one answer.
+
+## A sign-in names its account
+
+**Chosen:** `cred add` takes `--account`, asks for `openid email` beside the
+scopes, and keeps the token only if the ID token names that address and exactly
+the scopes asked were granted. The address is sealed with the credential, and a
+Google connection whose `user` differs is refused. The command asks for no scope
+a tool does not use.
+
+**Alternatives:** trust the browser's choice of account.
+
+**Why:** a person with two accounts signed in can pick the wrong one. The agent
+would read that mailbox, the approver would be shown a `From` Gmail replaces,
+and that user's calendar would be taken for their own.
+
+## One reading of an address
+
+**Chosen:** `local@domain` in ASCII and nothing else, without `%` or `!`, shown
+in the effect with its domain in lower case.
+
+**Alternatives:** RFC 5322 in full, parsed and normalised.
+
+**Why:** every other form (names, quotes, lists, groups, routes) is a place
+where the approver and a mail server can read different recipients. `%` and `!`
+are old routing forms.
+
+## Who sees an event decides whether it is external
+
+**Chosen:** an outside attendee or a calendar that is not the user's own makes
+`create_event` external, with or without `notify`. Guests may not invite others.
+
+**Alternatives:** external only when Google sends mail.
+
+**Why:** an attendee sees the event either way, and a guest who may invite would
+widen the list after the approval.
+
 ## What changed from DESIGN.md
 
 | Design said | Architecture says |

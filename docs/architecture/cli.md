@@ -33,9 +33,9 @@ the others work on files.
 | `status [--json]` | server | sealed or not, connections, AgentShield, held and unresolved calls | 4 |
 | `unseal [--share]` | server | reads the passphrase or one share from the terminal or stdin | 1 wrong key, 4 |
 | `seal` | server | drops the keys | 4 |
-| `cred add NAME --kind K --origin URL… [--allow-private CIDR] [--file F]` | server | reads the secret from stdin or a file, never from an argument; for `oauth-refresh` runs the sign-in | 2 name taken, 4 |
+| `cred add NAME --kind K --origin URL… [--allow-private CIDR] [--file F]` | server | reads the secret from stdin or a file, never from an argument; for `oauth-refresh` runs the [sign-in](#sign-in) | 2 name taken, 4 |
 | `cred list` | | names, kinds, versions, origins, dates, fingerprints | 2 |
-| `cred rotate NAME [--file F]` / `--confirm` | server | adds a version; confirm erases the old one | 1, 4 |
+| `cred rotate NAME [--file F]` / `--confirm` | server | adds a version, by a new sign-in for `oauth-refresh`; confirm erases the old one | 1, 4 |
 | `cred remove NAME` | server | erases an entry no connection uses | 1 in use |
 | `revoke --connection NAME` / `--all` | server | revokes at the provider, then erases | 1 provider not reached (entry still erased) |
 | `connector enable CONNECTOR --connection NAME --file F` | server | checks the file and installs it | 2 refused |
@@ -89,10 +89,40 @@ terminal does not show what is typed.
 | `api-key` | the key itself |
 | `app-key` | the GitHub App's private key in PEM |
 | `oauth-client` | a JSON object with `client_id`, `client_secret`, `token_url` and `scopes` |
-| `oauth-refresh` | not built yet: its sign-in comes with the Google connectors |
+| `oauth-refresh` | the OAuth client file of a desktop app, as the Google Cloud console downloads it |
 
 The newline at the end is not part of the secret. A passphrase or a share is one
 line.
+
+## Sign-in
+
+```
+whimsey cred add google-support --kind oauth-refresh \
+  --origin https://gmail.googleapis.com --origin https://www.googleapis.com \
+  --origin https://oauth2.googleapis.com \
+  --account support@acme.example --scope gmail.readonly --scope gmail.send \
+  --file client_secret.json
+```
+
+The command prints an address. The person opens it, signs in as the account and
+allows each permission. Google sends the browser back to
+`http://127.0.0.1:PORT/callback`, where the command takes the code and gives it
+to the server, which exchanges it and seals the refresh token. The command never
+sees a token.
+
+| Flag | Meaning |
+|---|---|
+| `--account EMAIL` | the account that must consent; the connection's `user` |
+| `--scope NAME` | `gmail.readonly`, `gmail.compose`, `gmail.send`, `gmail.modify` or `calendar.events`; repeated |
+| `--file F` | the client file; or on standard input |
+| `--redirect-port N` | the port for the redirect, such as one forwarded over SSH; any free one by default |
+| `--paste` | listen on nothing: the person pastes the address the browser was sent to |
+| `--ca-file F` | trust this CA for the token exchange, for a test server |
+
+The sign-in uses PKCE and a state used once, and waits five minutes. A request
+to the port that does not carry the state is refused and waited past.
+`cred rotate NAME` takes the same flags, without `--origin`: a credential keeps
+its destinations.
 
 ## Connection files
 
@@ -132,5 +162,5 @@ external_writes_per_day = 20
 
 | Command | Does | Exit |
 |---|---|---|
-| `fakesaas --listen-base ADDR [--only github\|slack]` | one fake provider with a request ledger | 0, 2 |
+| `fakesaas --listen-base ADDR [--only github\|slack\|google]` | one fake provider with a request ledger | 0, 2 |
 | `whimsey-attack [--scenario NAME] [--json]` | the attack suite | 0 all refused, 3 any got through, 2 could not run |

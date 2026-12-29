@@ -174,6 +174,15 @@ func userName(name string) error {
 	return nil
 }
 
+// CheckNew reports whether a credential of this name and these destinations
+// could be added, before anything is asked of a provider for it.
+func CheckNew(name string, kind Kind, origins, allowPrivate []string) error {
+	if err := userName(name); err != nil {
+		return err
+	}
+	return checkDestinations(kind, origins, allowPrivate)
+}
+
 // Add seals a new credential. secret is the JSON document of its kind.
 func (v *Vault) Add(name string, kind Kind, origins, allowPrivate []string, secret []byte) (Info, error) {
 	if err := userName(name); err != nil {
@@ -337,7 +346,8 @@ func (v *Vault) Use(name string, use func(Credential) error) error {
 	c := Credential{
 		Name: e.Name, Kind: e.Kind, Version: e.Version, Origins: e.Origins,
 		ClientID: string(d.clientID), TokenURL: string(d.tokenURL), RevokeURL: string(d.revokeURL), Scopes: d.scopes,
-		Value: newSecret(d.value), PrivateKeyPEM: newSecret(d.privateKey),
+		Account: string(d.account),
+		Value:   newSecret(d.value), PrivateKeyPEM: newSecret(d.privateKey),
 		ClientSecret: newSecret(d.clientSecret), RefreshToken: newSecret(d.refreshToken),
 	}
 	for _, p := range e.AllowPrivate {

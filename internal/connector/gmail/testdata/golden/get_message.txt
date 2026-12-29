@@ -1,0 +1,8 @@
+args    {"id":"18c2f0a1b2c3d4e5"}
+tree    {"ctx":{"connection":"gmail-support","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"id":"18c2f0a1b2c3d4e5","risk":"read","tool":"get_message","tool_version":1}}
+
+GET /gmail/v1/users/me/messages/{18c2f0a1b2c3d4e5}?format=full
+Accept: application/json
+read only: true
+
+

@@ -55,6 +55,7 @@ cmd/whimsey-attack       the attack suite runner
 
 edge      internal/server    agent HTTP API and MCP
           internal/admin     the unix-socket API and its client
+          internal/signin    the loopback redirect of a command-line sign-in
           internal/config    whimsey.toml and connection files
 
 flow      internal/broker    the call pipeline; held calls; taint; limits
@@ -84,7 +85,7 @@ base      internal/model     IDs, names, Effect, Request, error codes
 
           internal/archtest  the import-rule tests
           internal/testkit   helpers imported only by tests
-          internal/fakeapi, fakegithub, fakeslack
+          internal/fakeapi, fakegithub, fakeslack, fakegoogle
                                fake providers; only fakes, the attack suite
                                and tests import them
 policy/                  the shipped AgentShield policy, embedded
@@ -104,7 +105,7 @@ Linux and macOS:
    type `vault.Secret` or hold a value of it, inferred types included. It has no
    `String`, `MarshalJSON` or `Format` output.
 4. **Only `egress`, `shield` and the client in `admin` dial**, the last of them
-   the unix socket. Only `server` and `admin` listen. `mint` sends its token
+   the unix socket. Only `server`, `admin` and `signin` listen. `mint` sends its token
    requests through `egress`. Of the network packages only `net`, `net/http`
    and `crypto/tls` are imported at all.
 5. **No process execution** in any package of the `whimsey` binary, directly or

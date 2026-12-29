@@ -1,0 +1,9 @@
+args    {"id":"18c2f0a1b2c3d4e5","add":["Label_200"],"remove":["UNREAD","Label_100"]}
+tree    {"ctx":{"connection":"gmail-support","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"add":["Label_200"],"external":false,"id":"18c2f0a1b2c3d4e5","remove":["UNREAD","Label_100"],"risk":"write","tool":"modify_labels","tool_version":1}}
+
+POST /gmail/v1/users/me/messages/{18c2f0a1b2c3d4e5}/modify
+Accept: application/json
+Content-Type: application/json; charset=utf-8
+read only: false
+
+{"addLabelIds":["Label_200"],"removeLabelIds":["UNREAD","Label_100"]}

@@ -1,0 +1,9 @@
+args    {"calendar":"primary","title":"Release freeze","start":"2027-01-04","end":"2027-01-06"}
+tree    {"ctx":{"connection":"calendar","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"attendees":[],"calendar":"primary","description":"Sent by agent support-agent through Whimsey","end":"2027-01-06","external":false,"external_attendees":0,"location":"","notify":false,"risk":"write","start":"2027-01-04","title":"Release freeze","tool":"create_event","tool_version":1}}
+
+POST /calendar/v3/calendars/{primary}/events?sendUpdates=none
+Accept: application/json
+Content-Type: application/json; charset=utf-8
+read only: false
+
+{"summary":"Release freeze","description":"Sent by agent support-agent through Whimsey","start":{"date":"2027-01-04"},"end":{"date":"2027-01-06"},"guestsCanInviteOthers":false,"guestsCanModify":false,"anyoneCanAddSelf":false}

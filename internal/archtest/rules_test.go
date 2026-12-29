@@ -38,8 +38,10 @@ type place struct {
 // layers is the table of overview.md. A new package is added here.
 var layers = map[string]place{
 	"cmd/whimsey": {level: command}, "cmd/fakesaas": {level: command}, "cmd/whimsey-attack": {level: command},
-	"internal/fakegithub": {level: edge}, "internal/fakeslack": {level: edge}, "internal/fakeapi": {level: edge},
-	"internal/server": {level: edge}, "internal/admin": {level: edge}, "internal/config": {level: edge},
+	"internal/fakegithub": {level: edge}, "internal/fakeslack": {level: edge}, "internal/fakegoogle": {level: edge},
+	"internal/fakeapi": {level: edge},
+	"internal/server":  {level: edge}, "internal/admin": {level: edge}, "internal/config": {level: edge},
+	"internal/signin": {level: edge},
 	"internal/broker": {level: flow},
 	"internal/egress": {netOrState, "net"}, "internal/mint": {netOrState, "net"}, "internal/shield": {netOrState, "net"},
 	"internal/vault": {netOrState, "state"}, "internal/chain": {netOrState, "state"},
@@ -78,12 +80,12 @@ var dependencies = map[string]string{
 
 // helpers are not the broker: the fakes and the attack suite. Only another
 // helper imports one, outside tests.
-var helpers = []string{"cmd/fakesaas", "cmd/whimsey-attack", "internal/fakeapi", "internal/fakegithub", "internal/fakeslack"}
+var helpers = []string{"cmd/fakesaas", "cmd/whimsey-attack", "internal/fakeapi", "internal/fakegithub", "internal/fakeslack", "internal/fakegoogle"}
 
 var (
-	networkImporters = []string{"internal/egress", "internal/shield", "internal/server", "internal/admin"}
+	networkImporters = []string{"internal/egress", "internal/shield", "internal/server", "internal/admin", "internal/signin"}
 	dialers          = append([]string{"internal/egress", "internal/shield", "internal/admin"}, helpers...)
-	listeners        = append([]string{"internal/server", "internal/admin"}, helpers...)
+	listeners        = append([]string{"internal/server", "internal/admin", "internal/signin"}, helpers...)
 	secretHolders    = []string{"internal/vault", "internal/mint", "internal/egress"}
 	// The one package that may use unsafe.
 	rawCalls = "internal/sys"

@@ -1,0 +1,8 @@
+args    {"label":"Label_100","words":["refund","order-7"],"from":"pat@customer.example","newer_than_days":7,"page_cursor":"0917"}
+tree    {"ctx":{"connection":"gmail-support","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"from":"pat@customer.example","label":"Label_100","newer_than_days":7,"page_cursor":"0917","risk":"read","tool":"search_messages","tool_version":1,"words":["refund","order-7"]}}
+
+GET /gmail/v1/users/me/messages?includeSpamTrash=false&labelIds=Label_100&maxResults=20&pageToken=0917&q=from%3Apat%40customer.example+newer_than%3A7d+%22refund%22+%22order-7%22
+Accept: application/json
+read only: true
+
+

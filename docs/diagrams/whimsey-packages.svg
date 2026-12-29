@@ -46,15 +46,18 @@
 <rect x="740.0" y="126" width="320.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
 <text x="754.0" y="154.0" font-size="15" font-weight="600" fill="#ececec">whimsey-attack</text>
 <text x="754.0" y="178.0" font-size="12" fill="#a3a3aa">attack suite</text>
-<rect x="60.0" y="296" width="320.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<rect x="60.0" y="296" width="235.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
 <text x="74.0" y="324.0" font-size="15" font-weight="600" fill="#ececec">server</text>
 <text x="74.0" y="348.0" font-size="12" fill="#a3a3aa">HTTP API, MCP</text>
-<rect x="400.0" y="296" width="320.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
-<text x="414.0" y="324.0" font-size="15" font-weight="600" fill="#ececec">admin</text>
-<text x="414.0" y="348.0" font-size="12" fill="#a3a3aa">unix socket</text>
-<rect x="740.0" y="296" width="320.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
-<text x="754.0" y="324.0" font-size="15" font-weight="600" fill="#ececec">config</text>
-<text x="754.0" y="348.0" font-size="12" fill="#a3a3aa">files</text>
+<rect x="315.0" y="296" width="235.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="329.0" y="324.0" font-size="15" font-weight="600" fill="#ececec">admin</text>
+<text x="329.0" y="348.0" font-size="12" fill="#a3a3aa">unix socket</text>
+<rect x="570.0" y="296" width="235.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="584.0" y="324.0" font-size="15" font-weight="600" fill="#ececec">signin</text>
+<text x="584.0" y="348.0" font-size="12" fill="#a3a3aa">loopback redirect</text>
+<rect x="825.0" y="296" width="235.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="839.0" y="324.0" font-size="15" font-weight="600" fill="#ececec">config</text>
+<text x="839.0" y="348.0" font-size="12" fill="#a3a3aa">files</text>
 <rect x="60.0" y="466" width="1000.0" height="70" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
 <text x="74.0" y="494.0" font-size="15" font-weight="600" fill="#ececec">broker</text>
 <text x="74.0" y="518.0" font-size="12" fill="#a3a3aa">pipeline, held calls, taint, limits</text>

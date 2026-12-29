@@ -26,6 +26,10 @@ func (m *Minter) refreshed(ctx context.Context, c Call) (token egress.Token, key
 		if cred.Kind != vault.KindOAuthRefresh {
 			return refuse(model.CodeDenied, "this connection needs an oauth-refresh credential")
 		}
+		// The approver reads the connection's user as who acts.
+		if cred.Account != "" && !strings.EqualFold(cred.Account, c.Connection.User) {
+			return refuse(model.CodeDenied, "the credential was connected as another account than the connection's user")
+		}
 		current := identity(cred, cred.RefreshToken.Reveal())
 		if m.isLost(current) {
 			return reconnect()
