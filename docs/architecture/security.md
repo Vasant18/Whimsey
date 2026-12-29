@@ -60,6 +60,7 @@ listed test does not exist in the repository once the part that owns it is in.
 | A path value cannot reach another path of an API document | `TestPathValuesReachNoOtherOperation` | `openapi` |
 | Nothing in an API document chooses a host or a header | `TestDocumentChoosesNoHost` | `openapi` |
 | A limit of a connection can only tighten what the API document says | `TestLimitsOnlyTighten` | `openapi` |
+| A changed API document is a changed connection | `TestChangedDocumentChangesTheVersion` | `config` |
 
 ## The MCP endpoint
 

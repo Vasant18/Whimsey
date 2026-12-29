@@ -23,6 +23,7 @@ import (
 
 	"github.com/Vasant18/whimsey/internal/broker"
 	"github.com/Vasant18/whimsey/internal/connector"
+	"github.com/Vasant18/whimsey/internal/egress"
 	"github.com/Vasant18/whimsey/internal/model"
 	"github.com/Vasant18/whimsey/internal/safeout"
 	"github.com/Vasant18/whimsey/internal/strictjson"
@@ -383,7 +384,19 @@ func ParseConnection(name string, data []byte, dir string, registry *connector.R
 	if !ok {
 		return none, fmt.Errorf("there is no connector %q in this release", safeout.Line(c.Connector))
 	}
-	canonical, err := strictjson.Canonical(map[string]any{"connector_version": int64(version), "file": tree})
+	parts := map[string]any{"connector_version": int64(version), "file": tree}
+	// Only the generic connector has a document, and what it holds is as much
+	// part of the connection as what the file says.
+	if c.Connector == "openapi" {
+		if _, err := egress.Join(c.BaseURL); err != nil {
+			return none, errors.New("base_url is an https URL with a lower-case host and a plain path")
+		}
+		if c.DocumentData, err = readDocument(dir, c.Document); err != nil {
+			return none, fmt.Errorf("document: %w", err)
+		}
+		parts["document_sha256"] = strictjson.Hash(c.DocumentData)
+	}
+	canonical, err := strictjson.Canonical(parts)
 	if err != nil {
 		return none, errors.New("it cannot be written in one form")
 	}
@@ -396,11 +409,7 @@ func ParseConnection(name string, data []byte, dir string, registry *connector.R
 	}
 	link := broker.Link{Connection: c}
 	if c.CAFile != "" {
-		path := c.CAFile
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(dir, path)
-		}
-		if link.CA, err = ReadFile(path, maxCA); err != nil {
+		if link.CA, err = ReadFile(beside(dir, c.CAFile), maxCA); err != nil {
 			return none, fmt.Errorf("ca_file: %w", err)
 		}
 		if !bytes.Contains(link.CA, []byte("-----BEGIN CERTIFICATE-----")) {
@@ -408,6 +417,23 @@ func ParseConnection(name string, data []byte, dir string, registry *connector.R
 		}
 	}
 	return link, nil
+}
+
+// beside takes a path of a connection file from the file's own directory.
+func beside(dir, path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(dir, path)
+}
+
+// readDocument reads the API document a connection names; none named is for the
+// connector to refuse.
+func readDocument(dir, path string) ([]byte, error) {
+	if path == "" {
+		return nil, nil
+	}
+	return ReadFile(beside(dir, path), connector.MaxDocument)
 }
 
 // SortedNames are the connection names of links, for messages.
