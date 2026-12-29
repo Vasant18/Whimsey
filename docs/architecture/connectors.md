@@ -445,7 +445,7 @@ path template) and what was given of `path`, `query` and `body`. Records keep
   either end. It may not be what another path of the document says at that place,
   listed or not, in any case and with or without a suffix: with `/users/export`
   in the document, `get_user` cannot be given `export`.
-- A query value is one line and not empty, and a query list is not empty: a
+- A query value is one line and not blank, and a query list is not empty: a
   provider may read either as no filter. A list sent as one value
   (`explode: false`) takes no value with a comma.
 - Text in a body holds no control character but newline and tab, and nothing

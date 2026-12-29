@@ -85,7 +85,7 @@ func (t tool) walk(s *schema.Schema, v schema.Value, group, field string) (any, 
 		return text, t.checkPath(text, field)
 	case "query":
 		switch {
-		case text == "":
+		case strings.TrimSpace(text) == "":
 			return nil, bound(field, "an empty value may be read as no filter at all")
 		case connector.CheckLine(text) != nil:
 			return nil, bound(field, "the value holds a line break, a tab or a character that cannot be seen")
