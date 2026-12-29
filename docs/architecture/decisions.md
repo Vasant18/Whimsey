@@ -683,6 +683,50 @@ write.
 **Why:** the operator who may edit the directory can already change the files,
 and the server then has no way to be made to write outside it.
 
+## MCP is written here, for one request and one answer
+
+**Chosen:** `server` reads the JSON-RPC and writes the answers itself, with no
+session and no stream. `tools/call` goes to the broker by the same method as
+`POST /v1/call`, after the request has been read; nothing is written out again
+and read twice.
+
+**Alternatives:** the official SDK; turn each call into an HTTP API body.
+
+**Why:** the subset is a parser and five methods, the process holds every
+credential, and a second encoding of the arguments would change what is
+hashed and what fits the body limit.
+
+## One older revision of MCP is served as well
+
+**Chosen:** 2025-11-25, only as much as a client needs: `initialize`,
+`notifications/initialized`, `ping`, `tools/list` and `tools/call`. It is told
+by `initialize` or by its version header with no version in `_meta`.
+
+**Alternatives:** the current revision only; every older one.
+
+**Why:** most clients in use still open with `initialize`. Older revisions than
+the last add transports and behaviour Whimsey would have to keep. Authorization
+is the same for both, so the older form opens no other door.
+
+## Provider text is never structured content over MCP
+
+**Chosen:** an untrusted result is text between the markers and has no
+`structuredContent`. A trusted result has both.
+
+**Alternatives:** the fields as structured content beside the marked text.
+
+**Why:** a client may give a model the structured content in place of the text,
+and it would then read what others wrote with nothing to say so.
+
+## An unknown MCP tool is a protocol error
+
+**Chosen:** a `tools/call` naming no tool of this agent is error -32602, as the
+revision says, with the HTTP API's `not_found` object in `data`. Every other
+refusal is a tool result.
+
+**Why:** the revision lists an unknown tool with protocol errors, and the broker
+still counts the refusal.
+
 ## What changed from DESIGN.md
 
 | Design said | Architecture says |

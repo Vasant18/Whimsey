@@ -21,12 +21,19 @@ import (
 // stall sends a request whose body never ends.
 func stall(t *testing.T, address, token string) net.Conn {
 	t.Helper()
+	return stallAt(t, address, "/v1/call", token)
+}
+
+func conns(c ...net.Conn) []net.Conn { return c }
+
+func stallAt(t *testing.T, address, path, token string) net.Conn {
+	t.Helper()
 	conn, err := net.Dial("tcp", address)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	fmt.Fprintf(conn, "POST /v1/call HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nContent-Type: application/json\r\nContent-Length: 500\r\n\r\n{\"conn", token)
+	fmt.Fprintf(conn, "POST %s HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer %s\r\nContent-Type: application/json\r\nContent-Length: 500\r\n\r\n{\"conn", path, token)
 	return conn
 }
 

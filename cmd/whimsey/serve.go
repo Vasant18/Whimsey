@@ -89,7 +89,7 @@ func (c *cli) serve(args []string) error {
 		logLine("AgentShield serves an issuer key that is not pinned: " + print)
 	}
 	api, err := server.New(server.Options{
-		Broker: b, Verifier: verifier, PublicURL: cfg.PublicURL, Issuer: cfg.ShieldURL, ControlPlane: keys.State, Log: logLine,
+		Broker: b, Verifier: verifier, PublicURL: cfg.PublicURL, Issuer: cfg.ShieldURL, ControlPlane: keys.State, Log: logLine, Version: version,
 	})
 	if err != nil {
 		return err

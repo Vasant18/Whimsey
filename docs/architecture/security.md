@@ -53,6 +53,18 @@ listed test does not exist in the repository once the part that owns it is in.
 | A GitHub call names only a repository its connection lists | `TestOnlyListedRepositories` | `github` |
 | A GitHub effect is checked again on the connection as it is when it runs | `TestCheckAppliesTheBoundsAgain` | `github` |
 
+## The MCP endpoint
+
+| Invariant | Test | Where |
+|---|---|---|
+| `/mcp` refuses what the HTTP API refuses, with the same error object | `TestMCPRefusalsMatchHTTP` | `server` |
+| A request from a browser reaches nothing, whatever its method | `TestMCPRefusesBrowsers` | `server` |
+| Only one request with an ID, alone in its body, runs anything | `TestMCPRunsOnlyAnIdentifiedRequest` | `server` |
+| Only the agent that made a held call can wait on it or resume it | `TestMCPHeldCallBelongsToAgent` | `server` |
+| Provider text is only between the untrusted markers, never structured content | `TestMCPProviderTextIsOnlyMarked` | `server` |
+| A tool description or result carries no unseen character | `TestMCPToolTextIsCleaned` | `server` |
+| An agent has one share of the places, however it asks | `TestMCPAnAgentHasItsShare` | `server` |
+
 ## The network
 
 | Invariant | Test | Where |

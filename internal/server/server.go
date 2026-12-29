@@ -1,5 +1,6 @@
-// Package server is the agent HTTP API. It authenticates every request with an
-// AgentShield token and hands it to the broker. It has no way to approve a call.
+// Package server is the agent HTTP API and the MCP endpoint. It authenticates
+// every request with an AgentShield token and hands it to the broker. It has no
+// way to approve a call.
 package server
 
 import (
@@ -43,10 +44,12 @@ const (
 type Broker interface {
 	Tools(token.Claims) ([]broker.ToolInfo, error)
 	Call(context.Context, token.Claims, []byte) (broker.Outcome, error)
+	CallTool(ctx context.Context, claims token.Claims, connection, tool string, args map[string]any) (broker.Outcome, error)
 	Status(context.Context, token.Claims, string, time.Duration) (broker.CallStatus, error)
 	Resume(context.Context, token.Claims, string) (broker.Outcome, error)
 	Ready() model.Code
 	Unauthenticated()
+	BadRequest(agent string)
 }
 
 // Verifier is what a *token.Verifier does.
@@ -66,6 +69,8 @@ type Options struct {
 	Clock        clock.Clock
 	// BodyTimeout is how long a request's body may take to arrive.
 	BodyTimeout time.Duration
+	// Version is named to MCP clients.
+	Version string
 }
 
 // Server is the agent API.
@@ -74,6 +79,7 @@ type Server struct {
 	mux      *http.ServeMux
 	requests *pool
 	waits    *pool
+	own      []ownTool
 }
 
 // pool is the places for one kind of request, with a share for each agent.
@@ -130,10 +136,18 @@ func New(o Options) (*Server, error) {
 	if o.Clock == nil {
 		o.Clock = clock.System{}
 	}
+	if o.Version == "" {
+		o.Version = "unknown"
+	}
 	if o.BodyTimeout <= 0 {
 		o.BodyTimeout = defaultBodyTimeout
 	}
-	s := &Server{o: o, mux: http.NewServeMux(), requests: newPool(maxRequests, agentShare), waits: newPool(maxWaits, agentWaits)}
+	tools, err := ownTools()
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{o: o, mux: http.NewServeMux(), requests: newPool(maxRequests, agentShare), waits: newPool(maxWaits, agentWaits), own: tools}
+	s.mux.HandleFunc(mcpPath, s.mcp)
 	s.mux.HandleFunc("GET /v1/tools", s.agent(s.requests, s.tools))
 	s.mux.HandleFunc("POST /v1/call", s.agent(s.requests, s.call))
 	s.mux.HandleFunc("GET /v1/calls/{id}", s.status)
@@ -150,14 +164,24 @@ func New(o Options) (*Server, error) {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	refuse := fail
+	if r.URL.Path == mcpPath {
+		refuse = rpcFail
+	}
 	defer func() {
 		if p := recover(); p != nil {
 			s.o.Log(safeout.Line("a request failed in Whimsey"))
-			fail(w, &model.Error{Code: model.CodeInternal, Message: "a fault in Whimsey"})
+			refuse(w, &model.Error{Code: model.CodeInternal, Message: "a fault in Whimsey"})
 		}
 	}()
 	if _, browser := r.Header["Origin"]; browser {
-		fail(w, &model.Error{Code: model.CodeBadRequest, Message: "requests from a browser are not served"})
+		e := &model.Error{Code: model.CodeBadRequest, Message: "requests from a browser are not served"}
+		if r.URL.Path == mcpPath {
+			// The protocol asks for 403.
+			sendError(w, nil, &rpcError{status: http.StatusForbidden, code: codeRefused, message: e.Message, data: errorObject(e)})
+			return
+		}
+		fail(w, e)
 		return
 	}
 	s.mux.ServeHTTP(w, r)
@@ -167,7 +191,7 @@ type handler func(w http.ResponseWriter, r *http.Request, claims token.Claims, b
 
 // authenticate verifies the one bearer token of a request. Nothing is read from
 // the query or a cookie.
-func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (token.Claims, bool) {
+func (s *Server) authenticate(w http.ResponseWriter, r *http.Request, refuse func(http.ResponseWriter, error)) (token.Claims, bool) {
 	refused := func() (token.Claims, bool) {
 		s.o.Broker.Unauthenticated()
 		unread(w)
@@ -176,7 +200,7 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (token.Cla
 			challenge += ` resource_metadata="` + strings.TrimRight(s.o.PublicURL, "/") + `/.well-known/oauth-protected-resource"`
 		}
 		w.Header().Set("WWW-Authenticate", challenge)
-		fail(w, &model.Error{Code: model.CodeUnauthenticated, Message: "a valid AgentShield token is needed"})
+		refuse(w, &model.Error{Code: model.CodeUnauthenticated, Message: "a valid AgentShield token is needed"})
 		return token.Claims{}, false
 	}
 	values := r.Header.Values("Authorization")
@@ -198,8 +222,8 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (token.Cla
 // is closed, so that the answer does not wait for the rest of the body.
 func unread(w http.ResponseWriter) { w.Header().Set("Connection", "close") }
 
-func busy(w http.ResponseWriter) {
-	fail(w, &model.Error{Code: model.CodeBusy, Message: "too many requests at once", RetryAfterS: 1})
+func errBusy() *model.Error {
+	return &model.Error{Code: model.CodeBusy, Message: "too many requests at once", RetryAfterS: 1}
 }
 
 // agent serves an authenticated request. It is counted against its agent first,
@@ -207,14 +231,14 @@ func busy(w http.ResponseWriter) {
 // shares: a slow sender holds its own share and nothing else.
 func (s *Server) agent(of *pool, h handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		claims, ok := s.authenticate(w, r)
+		claims, ok := s.authenticate(w, r, fail)
 		if !ok {
 			return
 		}
 		leave, ok := of.reserve(claims.Agent)
 		if !ok {
 			unread(w)
-			busy(w)
+			fail(w, errBusy())
 			return
 		}
 		defer leave()
@@ -226,7 +250,7 @@ func (s *Server) agent(of *pool, h handler) http.HandlerFunc {
 		}
 		free, ok := of.take()
 		if !ok {
-			busy(w)
+			fail(w, errBusy())
 			return
 		}
 		defer free()
@@ -277,18 +301,30 @@ type errorBody struct {
 	RetryAfterS int64      `json:"retry_after_s,omitempty"`
 }
 
-// fail writes an error. Only a *model.Error's own words go out.
-func fail(w http.ResponseWriter, err error) {
+// errorObject is an error as a caller sees it, over HTTP and MCP alike. Only a
+// *model.Error's own words go out.
+func errorObject(err error) map[string]errorBody {
 	var e *model.Error
 	if !errors.As(err, &e) {
 		e = &model.Error{Code: model.CodeInternal, Message: "a fault in Whimsey"}
 	}
-	if e.RetryAfterS > 0 {
-		w.Header().Set("Retry-After", strconv.FormatInt(e.RetryAfterS, 10))
-	}
-	write(w, e.Code.Status(), map[string]errorBody{"error": {
+	return map[string]errorBody{"error": {
 		e.Code, e.Message, model.NewErrorID(), e.CallID, e.Step, e.Rule, e.Field, e.RetryAfterS,
-	}})
+	}}
+}
+
+func retryAfter(w http.ResponseWriter, seconds int64) {
+	w.Header().Set("Retry-After", strconv.FormatInt(seconds, 10))
+}
+
+// fail writes an error of the HTTP API.
+func fail(w http.ResponseWriter, err error) {
+	object := errorObject(err)
+	e := object["error"]
+	if e.RetryAfterS > 0 {
+		retryAfter(w, e.RetryAfterS)
+	}
+	write(w, e.Code.Status(), object)
 }
 
 type toolBody struct {
@@ -348,10 +384,18 @@ func outcome(w http.ResponseWriter, out broker.Outcome, err error) {
 	}
 }
 
-func (s *Server) call(w http.ResponseWriter, r *http.Request, claims token.Claims, body []byte) {
+// jsonBody refuses a body that does not say it is plain JSON.
+func jsonBody(r *http.Request) error {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" || r.Header.Get("Content-Encoding") != "" {
-		fail(w, &model.Error{Code: model.CodeBadRequest, Message: "the body is application/json, not encoded"})
+		return &model.Error{Code: model.CodeBadRequest, Message: "the body is application/json, not encoded"}
+	}
+	return nil
+}
+
+func (s *Server) call(w http.ResponseWriter, r *http.Request, claims token.Claims, body []byte) {
+	if err := jsonBody(r); err != nil {
+		fail(w, err)
 		return
 	}
 	out, err := s.o.Broker.Call(r.Context(), claims, body)

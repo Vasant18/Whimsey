@@ -162,6 +162,19 @@ func TestNoTokenNoCall(t *testing.T) {
 		{"POST", "/v1/call", testkit.Comment("acme/support", "x")},
 		{"GET", "/v1/calls/" + held.text("call_id"), ""},
 		{"POST", "/v1/calls/" + held.text("call_id") + "/resume", ""},
+		{"GET", "/mcp", ""},
+		{"DELETE", "/mcp", ""},
+		{"POST", "/mcp", "not JSON"},
+	}
+	for _, rpc := range [][2]any{
+		{"server/discover", nil}, {"tools/list", nil}, {"initialize", object{"protocolVersion": older}}, {"ping", nil},
+		{"tools/call", object{"name": "github.comment_issue", "arguments": comment("acme/support", "x")}},
+		{"tools/call", object{"name": "whimsey.wait", "arguments": object{"call_id": held.text("call_id")}}},
+		{"tools/call", object{"name": "whimsey.resume", "arguments": object{"call_id": held.text("call_id")}}},
+	} {
+		params, _ := rpc[1].(object)
+		body, _ := request(rpc[0].(string), params)
+		paths = append(paths, [3]string{"POST", "/mcp", body})
 	}
 	for name, header := range map[string][]string{
 		"none":            nil,
@@ -177,7 +190,11 @@ func TestNoTokenNoCall(t *testing.T) {
 	} {
 		for _, p := range paths {
 			got := a.do("", p[0], p[1], p[2], header...)
-			if got.status != 401 || got.code() != model.CodeUnauthenticated || !strings.HasPrefix(got.header.Get("WWW-Authenticate"), "Bearer") {
+			code := got.code()
+			if p[1] == "/mcp" {
+				code = got.refused()
+			}
+			if got.status != 401 || code != model.CodeUnauthenticated || !strings.HasPrefix(got.header.Get("WWW-Authenticate"), "Bearer") {
 				t.Errorf("%s %s %s: %d %s", name, p[0], p[1], got.status, got.body)
 			}
 			if strings.Contains(got.body, held.text("call_id")) || strings.Contains(got.body, "comment_issue") {
@@ -238,6 +255,7 @@ func (s stub) Status(context.Context, agent.Claims, string, time.Duration) (brok
 	return broker.CallStatus{}, nil
 }
 func (s stub) Ready() model.Code { return s.ready }
+func (s stub) BadRequest(string) {}
 func (s stub) Unauthenticated()  {}
 func (s stub) Call(context.Context, agent.Claims, []byte) (broker.Outcome, error) {
 	panic("a fault with " + strings.Repeat("secret", 3))
@@ -404,6 +422,15 @@ func TestNoApprovalPath(t *testing.T) {
 		} {
 			a.do(testkit.Agent, method, path, `{"approve":true,"decision":"allow","approval":"`+approval+`"}`)
 		}
+	}
+	for _, name := range []string{"whimsey.approve", "whimsey.deny", "whimsey.decide", "github.approve"} {
+		a.tool(testkit.Agent, name, object{"call_id": id, "approval": approval, "decision": "allow"})
+	}
+	for _, method := range []string{"approvals/approve", "tools/approve", "elicitation/create", "notifications/approved"} {
+		a.rpc(testkit.Agent, method, object{"approval": approval, "approve": true})
+	}
+	for _, name := range []string{"whimsey.wait", "whimsey.resume"} {
+		a.tool(testkit.Agent, name, object{"call_id": id, "approve": true})
 	}
 	if got := a.do(testkit.Agent, "GET", "/v1/calls/"+id, ""); got.text("status") != "pending" || w.Writes() != 0 {
 		t.Fatal(got.body, w.Writes())

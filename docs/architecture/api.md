@@ -10,7 +10,8 @@ API on a unix socket. Bodies are in
 - `Authorization: Bearer <AgentShield token>` on every agent request except
   health and metadata. Nothing is read from the query string or cookies.
 - Requests are `application/json`, at most 256 KiB, strictly decoded.
-- A request with an `Origin` header is refused: no browser is a client.
+- A request with an `Origin` header is refused, on `/mcp` with 403: no browser is
+  a client.
 - Responses carry `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`.
 - Read and write timeouts, a header limit, and a cap on concurrent requests: 64
   at once and 32 long polls, of which one agent has at most 8 and 4. Over either
@@ -89,31 +90,79 @@ could not be read, with a note.
 ## MCP
 
 `POST /mcp`, Streamable HTTP, protocol revision 2026-07-28: stateless, one JSON
-response per request, no server-sent stream. The builder checks names against
-the published revision and keeps a conformance test.
+response per request, no server-sent stream, no session. The conformance test
+holds every kind of answer to the published schema.
 
 | Method | Answer |
 |---|---|
-| `server/discover` | versions, the `tools` capability, server name and version |
-| `tools/list` | tools the token's scopes allow, named `<connection>.<tool>`, in a fixed order, `cacheScope` private |
+| `server/discover` | `supportedVersions`, the `tools` capability, instructions; server name and version in `_meta` |
+| `tools/list` | tools the token's scopes allow, named `<connection>.<tool>` and sorted, then the two built in; one page, `ttlMs` 0, `cacheScope` private |
 | `tools/call` | the result, the pending notice, or an error result |
 
-- The protocol version is read from `_meta`; an unsupported one is error
-  `-32022`. `Mcp-Method` and `Mcp-Name` must agree with the body, else `-32020`.
-- `initialize` and `notifications/initialized` are answered, with no session,
-  for clients on 2025-11-25.
-- Two built-in tools: `whimsey.wait {call_id, seconds}` reports;
-  `whimsey.resume {call_id}` runs an approved call.
-- A refusal is a tool result with `isError: true` and the error object as
-  structured content. A pending approval is not an error. Unreadable JSON-RPC is
-  a protocol error.
-- Text from a provider is wrapped in the untrusted markers and the result says
-  `untrusted: true`.
-- Authorization: the same bearer token. Whimsey is the resource server,
-  AgentShield the issuer; no token is passed on to a provider.
+The two built-in tools act only on the caller's own held calls:
 
-A client that cannot renew a short-lived token cannot use this endpoint for
-long. See the open questions in [build-plan.md](build-plan.md).
+| Tool | Does |
+|---|---|
+| `whimsey.wait {call_id, seconds?}` | reports, as `GET /v1/calls/{id}?wait=seconds`; `seconds` 0 to 60, 0 if not given |
+| `whimsey.resume {call_id}` | runs an approved call, as `POST /v1/calls/{id}/resume` |
+
+### What a request must hold
+
+- One JSON-RPC 2.0 request in the body, decoded as strictly as every other body:
+  no repeated or case-variant key, no fraction, nothing after the value. A batch
+  is refused. A message with no ID runs nothing; only `notifications/initialized`
+  and `notifications/cancelled` are taken, with 202.
+- `_meta` names the protocol version and the client's capabilities.
+  `MCP-Protocol-Version`, `Mcp-Method` and, for `tools/call`, `Mcp-Name` are
+  each sent once and agree with the body.
+- `params` holds no member the method does not take.
+- The token, the limits, the body limit and the content type are those of the
+  HTTP API. A `whimsey.wait` with `seconds` above 0 is a long poll; everything
+  else is a request. The shares are the same ones, not others beside them.
+
+### Errors
+
+| Refusal | HTTP | JSON-RPC error |
+|---|---|---|
+| not strict JSON | 400 | -32700 |
+| not one request with an ID | 400 | -32600 |
+| `_meta` or `params` wrong | 400 | -32602 |
+| a header missing or not as the body says | 400 | -32020 |
+| a protocol version that is not served | 400 | -32022, with `supported` and `requested` |
+| a method that is not served | 404 | -32601 |
+| a method other than POST | 405 | -32600 |
+| no such tool for this agent | 200 | -32602, with the error object |
+| no token, too many at once, body too large or wrong type, sealed for `tools/list` | as the HTTP API | 1000, with the error object |
+| an `Origin` header | 403 | 1000, with the error object |
+
+The error object is the one of the HTTP API, under `data.error`. Every other
+refusal of a `tools/call` is a result with `isError: true` and
+`{"error": …}` as structured content and as text. A pending approval is not an
+error.
+
+### Results
+
+- A result with `untrusted: false` is the `done` body of the HTTP API, as
+  structured content and as text.
+- A result with provider text has two text blocks: the `done` body without
+  `result`, then the data between the untrusted markers. It has **no structured
+  content**, and `_meta` has `io.github.vasant18.whimsey/untrusted: true`.
+- A tool description is shown as one visible line, at most 1,024 bytes.
+
+### Older clients
+
+`initialize` is answered with protocol version 2025-11-25 and no session, and
+`notifications/initialized` with 202. Requests that then carry
+`MCP-Protocol-Version: 2025-11-25` are served: `ping`, `tools/list` and
+`tools/call`, without `Mcp-Method` or `Mcp-Name`, which must agree with the body
+if sent. An `Mcp-Session-Id` header is ignored.
+
+### Authorization
+
+The same bearer token. Whimsey is the resource server, AgentShield the issuer;
+no token is passed on to a provider. A client that cannot renew a short-lived
+token cannot use this endpoint for long. See the open questions in
+[build-plan.md](build-plan.md).
 
 ## Admin API
 
@@ -140,5 +189,3 @@ admin in v0.1.
 No admin endpoint returns a stored secret, and none approves a call. The one
 answer that holds key material is a rekey to Shamir shares: the new shares are
 sent once, before the rekey takes effect.
-
-`/mcp` is not built yet.
