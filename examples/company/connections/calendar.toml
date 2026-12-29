@@ -1,0 +1,15 @@
+# The same account's calendar. An invitation is mail: the same recipient rules.
+schema = "whimsey.connection/1"
+connector = "gcalendar"
+credential = "google-support"
+mode = "user"
+user = "support@acme.example"
+agents = ["support-agent"]
+
+[bounds]
+internal_domains = ["acme.example"]
+send_to_domains = ["acme.example", "customer.example"]
+calendars = ["primary"]
+
+[selftest]
+target = "primary"

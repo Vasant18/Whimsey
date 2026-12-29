@@ -1,0 +1,14 @@
+# One Slack bot. Channels are named by ID, never by name.
+schema = "whimsey.connection/1"
+connector = "slack"
+credential = "slack-bot"
+mode = "shared"
+agents = ["support-agent"]
+
+[bounds]
+channels = ["C0SUPPORT01", "C0PARTNERS1"]
+# A message to a channel that is not listed here asks a person.
+internal_channels = ["C0SUPPORT01"]
+
+[selftest]
+target = "C0SUPPORT01"

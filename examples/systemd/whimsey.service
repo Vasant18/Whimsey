@@ -1,0 +1,52 @@
+# Whimsey as a systemd service. The steps around it are in docs/deploy.md.
+[Unit]
+Description=Whimsey credential broker for AI agents
+Documentation=https://github.com/Vasant18/Whimsey
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=whimsey
+Group=whimsey
+ExecStart=/usr/local/bin/whimsey --config /etc/whimsey/whimsey.toml serve
+Restart=on-failure
+RestartSec=5
+# A stop waits up to 40 seconds for calls under way.
+TimeoutStopSec=60
+
+StateDirectory=whimsey
+StateDirectoryMode=0700
+# The token Whimsey proves itself to AgentShield with. It stays root's on disk.
+LoadCredential=plane-token:/etc/whimsey/secrets/plane-token
+# For `init --key keyfile`: also load the key, and set
+# [key] file = "/run/credentials/whimsey.service/kek"
+#LoadCredential=kek:/etc/whimsey/secrets/kek
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+# The vault locks its key in memory.
+SystemCallFilter=@system-service @memlock
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
