@@ -118,7 +118,8 @@ because GitHub trims it.
 less of it than the approver did:
 
 - `<` before a letter, `!`, `/` or `?` (HTML, comments, `<link>`);
-- images, and links whose text is only spaces and quote markers;
+- images, and links whose text is only spaces, quote markers and math that
+  draws nothing (`${}$`);
 - links with a title: after `](` comes the address, with no space, `(`, `)`,
   `<`, `>` or `\` in it, and then `)`;
 - link definitions and footnotes (`[label]:` at the start of a block);

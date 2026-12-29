@@ -18,8 +18,9 @@ var (
 	entity = regexp.MustCompile(`&(#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);`)
 	// The text of this link shows as nothing, so only its address is left. A
 	// quote marker on a following line is not part of the text.
-	footnote  = regexp.MustCompile(`^\[\^[^\]\s\x00]+\]:`)
-	emptyLink = regexp.MustCompile(`\[(\s|\p{Zs}|>|\\\n)*\][(\[]`)
+	footnote = regexp.MustCompile(`^\[\^[^\]\s\x00]+\]:`)
+	// Math of braces, ~ ^ or _ alone draws nothing.
+	emptyLink = regexp.MustCompile(`\[(\s|\p{Zs}|>|\\\n|\$[\s\p{Zs}>{}~^_\x60$]*\$)*\][(\[]`)
 
 	// An address that runs from "](" straight to ")" leaves no room for a title,
 	// which a reader sees only by pointing at the link.
