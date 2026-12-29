@@ -16,6 +16,8 @@ API on a unix socket. Bodies are in
 - Read and write timeouts, a header limit, and a cap on concurrent requests: 64
   at once and 32 long polls, of which one agent has at most 8 and 4. Over either
   is `busy`.
+- A connection has at most 8 calls under way at its provider, and one agent at
+  most 4 of them. A fifth is `busy` before anything is asked or spent on it.
 - A body arrives within 10 seconds. It is read before the request takes one of
   the shared places, so a slow sender holds only its own share.
 

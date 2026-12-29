@@ -165,6 +165,12 @@ func (b *Broker) resume(ctx context.Context, claims token.Claims, id string) (Ou
 		return out, b.refused(j, dailyLimit())
 	}
 
+	leave, err := b.share(c.Agent, c.Connection)
+	if err != nil {
+		return out, err
+	}
+	defer leave()
+
 	// This spends the approval, and checks the token, the agent and the policy
 	// as they are now.
 	d, err := b.shield.Authorize(ctx, claims, tree)

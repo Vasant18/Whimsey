@@ -145,6 +145,12 @@ func (b *Broker) call(ctx context.Context, claims token.Claims, read func() (str
 	if j.floor == model.FloorAsk && !b.room(claims.Agent) {
 		return Outcome{CallID: j.id}, b.refused(j, tooManyHeld())
 	}
+	leave, err := b.share(claims.Agent, connName)
+	if err != nil {
+		b.count(claims.Agent, model.CodeBusy)
+		return Outcome{CallID: j.id}, err
+	}
+	defer leave()
 	d, err := b.shield.Authorize(ctx, claims, j.tree)
 	if err != nil {
 		return Outcome{CallID: j.id}, b.refused(j, b.decided(d, err))

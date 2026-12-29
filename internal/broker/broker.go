@@ -103,6 +103,7 @@ type Broker struct {
 	ran        map[string]bool       // held calls the chain shows were run
 	unresolved map[string]Unresolved // writes whose outcome is not known
 	lost       map[string]bool       // credentials whose refresh token may be spent
+	atOnce     map[string]int        // calls under way, by agent and connection
 	warnings   []string
 	refusals   map[refusalKey]*refusal
 	flushed    time.Time
@@ -135,7 +136,7 @@ func New(o Options) (_ *Broker, err error) {
 	b := &Broker{
 		dataDir: o.DataDir, clock: o.Clock, shield: o.Shield, registry: o.Registry, logLine: o.Log,
 		net: egress.New(o.Network), recipient: o.Recipient, waiters: make(chan struct{}, maxWaiters),
-		ran: map[string]bool{}, unresolved: map[string]Unresolved{}, lost: map[string]bool{},
+		ran: map[string]bool{}, unresolved: map[string]Unresolved{}, lost: map[string]bool{}, atOnce: map[string]int{},
 		refusals: map[refusalKey]*refusal{}, flushed: o.Clock.Now(),
 	}
 	defer func() {
