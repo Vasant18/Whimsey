@@ -51,7 +51,7 @@ packaging, demo, documentation
 | Slack | connector and fake | tools, bounds, golden tests | broker | 1 | not started |
 | Gmail and Calendar | connectors, fake, the sign-in flow | recipient invariants pass; MIME golden tests; refresh rotation handled | broker | 2 | not started |
 | generic OpenAPI | importer, connector, fake | refusals listed with reasons; the fuzzer finds no panic | broker | 1 | not started |
-| MCP | `/mcp` | a conformance test against the published revision; the same refusals as the HTTP API | broker | 1 | not started |
+| MCP | `/mcp` | a conformance test against the published revision; the same refusals as the HTTP API | broker | 1 | built |
 | export and import | the file, the approval path, import | export without approval is impossible; round trip into a new vault | broker | 1 | not started |
 | attack suite | `whimsey-attack`, fuzz targets, `selftest` | every scenario in [testing.md](testing.md) passes | the parts it attacks | 1 to 2 | not started |
 | real accounts | one run of every connector against throwaway GitHub, Slack and Google accounts, and an OpenAPI service, by the owner with their own test accounts; each connector's label set from `early` to `verified` only for what ran | every tool of every connector ran once for real, or is labelled `early` with the reason; no credential is kept after the run | the connectors, attack suite | 1 | not started |
