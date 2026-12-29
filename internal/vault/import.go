@@ -139,6 +139,10 @@ func OpenExport(data []byte, from ed25519.PublicKey, keyFile []byte, passphrase 
 	if err != nil {
 		return nil, err
 	}
+	// The command that imports has opened no vault yet.
+	if err := noCoreDumps(); err != nil {
+		return nil, err
+	}
 	if len(keyFile) > MaxKeyFile {
 		return nil, errors.New("vault: the recovery key file is too large")
 	}
@@ -149,6 +153,11 @@ func OpenExport(data []byte, from ed25519.PublicKey, keyFile []byte, passphrase 
 	if key.Scheme != suite.XWing {
 		return nil, errors.New("vault: the recovery key is not MLKEM768-X25519")
 	}
+	return openSealed(key, f, info)
+}
+
+// openSealed opens the frame of a verified export.
+func openSealed(key *kem.PrivateKey, f frame, info ExportInfo) (*Exported, error) {
 	if id := key.Public().ID().String(); id != info.RecipientKeyID {
 		return nil, fmt.Errorf("vault: the export is sealed to the key %s, and this is %s", info.RecipientKeyID, id)
 	}

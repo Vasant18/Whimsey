@@ -13,7 +13,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+
+	"github.com/Vasant18/krypt/keyfile"
 
 	"github.com/Vasant18/whimsey/internal/testkit/recovery"
 )
@@ -312,6 +315,18 @@ func TestTheHeaderIsBoundToWhatItSeals(t *testing.T) {
 	}
 }
 
+// An import runs in a process that has opened no vault when it opens a file.
+func TestOpeningAnExportTurnsCoreDumpsOff(t *testing.T) {
+	e := stocked(t)
+	file, from, key := exported(t, e)
+	real := setrlimit
+	t.Cleanup(func() { setrlimit = real })
+	setrlimit = func(int, *syscall.Rlimit) error { return errStopped }
+	if _, err := open(file, from, key); !errors.Is(err, errStopped) {
+		t.Fatal(err)
+	}
+}
+
 func TestImportNeedsTheRecipientKey(t *testing.T) {
 	e := stocked(t)
 	file, from, key := exported(t, e)
@@ -496,22 +511,31 @@ func TestWipeEmptiesAnExport(t *testing.T) {
 func FuzzOpenExport(f *testing.F) {
 	e := newEnv(f, SourceKeyFile)
 	e.add("tool", exportAPI)
-	file, from, _ := exported(f, e)
-	f.Add(file)
-	f.Add(file[:len(file)/2])
+	file, from, key := exported(f, e)
+	// Opened once: the passphrase of a key file is slow to stretch.
+	private, err := keyfile.OpenRecipient(key.Private, key.Passphrase)
+	must(f, err)
+	unsigned := file[:len(file)-ed25519.SignatureSize]
+	f.Add(unsigned)
+	f.Add(unsigned[:len(unsigned)/2])
 	f.Add([]byte(exportMagic))
 	f.Add([]byte(exportMagic + "\xff\xff\xff\xff"))
+	_, info, err := verified(file, from)
+	must(f, err)
 	f.Fuzz(func(t *testing.T, data []byte) {
-		info, err := CheckExport(data, from)
-		if err == nil && (!bytes.Equal(data, file) || info.Entries != 1) {
+		if _, err := CheckExport(data, from); err == nil && !bytes.Equal(data, file) {
 			t.Fatal("a file the vault did not sign was read")
 		}
 		// Past the signature, as whoever holds the signing key.
-		if len(data) > ed25519.SignatureSize {
-			_, _ = readFrame(data[:len(data)-ed25519.SignatureSize])
-		}
 		signed, public := signExport(t, e, data)
-		_, _ = CheckExport(signed, public)
+		fr, got, err := verified(signed, public)
+		if err != nil {
+			return
+		}
+		in, err := openSealed(private, fr, got)
+		if err == nil && (!bytes.Equal(data, unsigned) || got != info || len(in.List()) != 1) {
+			t.Fatal("a changed file opened")
+		}
 	})
 }
 

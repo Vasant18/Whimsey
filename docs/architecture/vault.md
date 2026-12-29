@@ -132,7 +132,10 @@ with `kem.Wrap` (info `"whimsey export v1" ‖ SHA-256(header)`), the entries wi
 their plaintext sealed in KRYPT's segmented stream under that data key, bound to
 the header hash, and an Ed25519 signature of all of that by the vault's
 checkpoint key. Anyone who has the recipient's public key can seal a file to it,
-so the signature is what says which vault made one.
+so the signature is what says which vault made one. The signature is classical:
+it does not stand against an attacker who can break Ed25519, as the chain does
+not. After `log rotate-key`, an earlier export still needs the key that was
+printed when it was made.
 
 It holds the version of each credential that is in use. A version that a
 rotation replaced and that was not yet confirmed is not in it. The checkpoint
