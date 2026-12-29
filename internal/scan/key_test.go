@@ -89,3 +89,20 @@ func TestTextAroundAKeyIsKnownToo(t *testing.T) {
 		}
 	}
 }
+
+// The skipped start is exactly what the layout fixes: less would report every
+// key of a kind, more would miss the first line of a short one.
+func TestOnlyTheFramingOfAKeyIsSkipped(t *testing.T) {
+	// Characters that hold any byte of the DER before the first that varies.
+	want := map[string]int{
+		"SEC1 P-256": 10, "SEC1 P-384": 11, "PKCS8 P-256": 48, "PKCS8 Ed25519": 22,
+		"PKCS1 RSA": 16, "PKCS8 RSA": 51,
+	}
+	for name, key := range keys(t) {
+		lines := strings.Split(strings.TrimSpace(key), "\n")
+		body := strings.Join(lines[1:len(lines)-1], "")
+		if got := framing([]byte(body)); got != want[name] {
+			t.Errorf("%s: %d", name, got)
+		}
+	}
+}

@@ -232,10 +232,13 @@ func TestASetPrintsNothing(t *testing.T) {
 // Deeply nested encodings cost work; past the budget the answer is an error.
 func TestTheWorkOfOneSearchIsBounded(t *testing.T) {
 	s := setWith(secretOf("", "budget", 30))
-	work := newWork(100)
-	work.left = 50
-	if err := work.walk([]byte(strings.Repeat("%41", 100)), nil, "plain", 0, func([]byte, []wall, string) {}); !errors.Is(err, ErrTooMuch) {
-		t.Errorf("%v", err)
+	// Text with nothing to decode, then text that is all encoding.
+	for _, text := range []string{strings.Repeat(". ", 100), strings.Repeat("%41", 100)} {
+		work := newWork(len(text))
+		work.left = 50
+		if err := work.walk([]byte(text), nil, "plain", 0, func([]byte, []wall, string) {}); !errors.Is(err, ErrTooMuch) {
+			t.Errorf("%q: %v", text[:6], err)
+		}
 	}
 	if _, err := s.Find(strings.Repeat(`\\%25`+filler("x", 40)+" ", 20000)); err != nil {
 		t.Errorf("ordinary escapes: %v", err)
@@ -319,7 +322,7 @@ func TestAPrivateKeyIsKnownHoweverItIsLaidOut(t *testing.T) {
 
 // A key too short to have a body of its own is fingerprinted as the text it is.
 func TestAShortKeyIsKnownAsText(t *testing.T) {
-	secret := "-----BEGIN " + "PRIVATE KEY-----" + filler("tiny", 12) + "-----END " + "PRIVATE KEY-----"
+	secret := "-----BEGIN " + "PRIVATE KEY-----" + filler("tiny", 6) + "-----END " + "PRIVATE KEY-----"
 	if found(t, setWith(secret), secret) == "" {
 		t.Error("not found")
 	}
@@ -352,6 +355,28 @@ func TestUnseenCharactersInsideANestedEncoding(t *testing.T) {
 		}
 		if found(t, s, "result: "+std.EncodeToString([]byte(broken.String()))) == "" {
 			t.Errorf("%s: not found", name)
+		}
+	}
+}
+
+// A form writes each space as "+", which would otherwise break every piece.
+func TestASecretOfShortWordsIsFoundInAForm(t *testing.T) {
+	secret := strings.Join(strings.Split(filler("words", 24), ""), " ")
+	if found(t, setWith(secret), "value="+url.QueryEscape(secret)) == "" {
+		t.Error("not found")
+	}
+}
+
+// The URL alphabet differs in two characters, which letters rarely reach.
+func TestTheURLFormOfBase64IsRead(t *testing.T) {
+	secret := filler("low", 9) + strings.Repeat("?>?~??", 4) + filler("high", 9)
+	encoded := base64.RawURLEncoding.EncodeToString([]byte(secret))
+	if !strings.Contains(encoded, "-") || !strings.Contains(encoded, "_") {
+		t.Fatalf("the form holds neither: %s", encoded)
+	}
+	for _, text := range []string{encoded, "key=" + encoded + "&"} {
+		if found(t, setWith(secret), text) == "" {
+			t.Errorf("%s: not found", text)
 		}
 	}
 }
