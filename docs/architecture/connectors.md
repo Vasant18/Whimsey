@@ -334,8 +334,8 @@ connection takes no bound, and lists at most 128 operations.
 - Risk is `read` for GET and HEAD, `write` for POST, PUT and PATCH,
   `irreversible` for DELETE. `risk` in the file may raise it, never lower it.
 - A GET or HEAD that reads as a change does not start until the connection sets
-  its `risk`: an operation ID that begins with a verb such as `delete`, `create`
-  or `send`, or a path segment such as `cancel` or `revoke`.
+  its `risk`: an operation ID that begins with a verb such as `create` or `send`,
+  or an ID or path holding one such as `delete`, `cancel` or `revoke`.
 - `external` defaults to true for writes, and says nothing about a read.
 - A listed operation that is missing or refused stops the connection. The error
   names every such operation and why (the first 20, then how many more).
@@ -371,8 +371,8 @@ operation has it. The effect holds `operation` (the ID), `endpoint` (method and
 path template) and what was given of `path`, `query` and `body`. Records keep
 `query` and `body` as a hash and a length.
 
-- A path value is 1 to 256 characters of `[A-Za-z0-9._~@+=-]` and does not end
-  in a dot. It may not be what another path of the document says at that place,
+- A path value is 1 to 256 characters of `[A-Za-z0-9._~@+=-]` with no dot at
+  either end. It may not be what another path of the document says at that place,
   listed or not, in any case and with or without a suffix: with `/users/export`
   in the document, `get_user` cannot be given `export`.
 - A query value is one line and not empty, and a query list is not empty: a
@@ -398,6 +398,8 @@ success. Every answer is marked untrusted, that of a write too.
   default, which the approver does not see.
 - A GET that changes something under a plain name is taken as a read. Raise its
   `risk`.
+- An empty list or string in a body is sent as given, and the approver sees it.
+  Whether the provider reads it as "all" is the provider's choice.
 - Only paths the document has are kept apart. A value the provider treats
   specially without saying, such as `me`, is sent; a `pattern` limit can hold
   values to a form.

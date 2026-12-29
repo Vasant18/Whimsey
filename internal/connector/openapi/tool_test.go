@@ -112,7 +112,7 @@ func TestPathValuesReachNoOtherOperation(t *testing.T) {
 		// Other paths of the document.
 		"export", "EXPORT", "Export", "5.csv", "x.CSV",
 		// As a server that drops a dot or a format suffix would read one.
-		"export.", "export.json", "Export.xml", "a.",
+		"export.", "export.json", "Export.xml", "a.", ".json", ".a",
 	} {
 		_, err := render(t, conn(), conn(), "get_invoice", id(v))
 		if code(err) != model.CodeBoundViolation {

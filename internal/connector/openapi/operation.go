@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/Vasant18/whimsey/internal/schema"
 )
@@ -96,16 +95,19 @@ var (
 	doing  = append([]string{"create", "update", "send", "set", "add", "run", "execute", "trigger", "reset", "approve", "publish"}, ending...)
 )
 
+// readsAsChange reports an ID that begins with a verb of change, or an ID or a
+// path that holds a verb of undoing.
 func readsAsChange(id string, segments []string) bool {
-	first := id
-	for i, r := range id {
-		if r == '_' || r == '-' || r == '.' || i > 0 && unicode.IsUpper(r) {
-			first = id[:i]
-			break
+	all := words(id)
+	if len(all) > 0 && slices.Contains(doing, all[0]) {
+		return true
+	}
+	for _, s := range segments {
+		if !placeholder.MatchString(s) {
+			all = append(all, words(s)...)
 		}
 	}
-	return slices.Contains(doing, strings.ToLower(first)) ||
-		slices.ContainsFunc(segments, func(s string) bool { return slices.Contains(ending, strings.ToLower(s)) })
+	return slices.ContainsFunc(all, func(w string) bool { return slices.Contains(ending, w) })
 }
 
 func template(path string) ([]string, error) {

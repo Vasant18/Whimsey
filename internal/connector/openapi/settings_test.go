@@ -114,13 +114,18 @@ func TestRiskAndExternal(t *testing.T) {
 // A GET that reads as a change starts only once the connection says what it is.
 func TestAReadThatReadsAsAChange(t *testing.T) {
 	get := func(path, id string, risk model.Risk) connector.Connection {
-		c := single(path, "get", `{"operationId":"`+id+`"}`, "")
+		var declared string
+		if strings.Contains(path, "{") {
+			declared = `,"parameters":[{"name":"remove","in":"path","required":true,"schema":{"type":"string"}}]`
+		}
+		c := single(path, "get", `{"operationId":"`+id+`"`+declared+`}`, "")
 		c.Operations[0].ID, c.Operations[0].Risk = id, risk
 		return c
 	}
 	for _, c := range []struct{ path, id string }{
 		{"/users/delete", "op"}, {"/a/Cancel/b", "op"}, {"/a", "deleteUser"}, {"/a", "send_invoice"}, {"/a", "remove-all"},
-		{"/a", "CreateToken"}, {"/revoke", "op"},
+		{"/a", "CreateToken"}, {"/revoke", "op"}, {"/a", "DELETE_USER"}, {"/a", "users.delete"}, {"/a", "invoiceCancel"},
+		{"/users/delete-all", "op"},
 	} {
 		if got := refused(t, get(c.path, c.id, "")); !strings.Contains(got, `risk = "read"`) {
 			t.Errorf("%v: %s", c, got)
@@ -133,7 +138,7 @@ func TestAReadThatReadsAsAChange(t *testing.T) {
 	}
 	for _, c := range []struct{ path, id string }{
 		{"/users/deleted", "getDeletedUsers"}, {"/refunds", "getRefund"}, {"/a/cancellations", "listCancellations"},
-		{"/a", "settings"}, {"/a", "address"},
+		{"/a", "settings"}, {"/a", "address"}, {"/a/{remove}", "getRunStatus"}, {"/a/update", "getUpdate"},
 	} {
 		tools(t, get(c.path, c.id, ""))
 	}

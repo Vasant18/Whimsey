@@ -101,9 +101,10 @@ func (t tool) walk(s *schema.Schema, v schema.Value, group, field string) (any, 
 }
 
 func (t tool) checkPath(text, field string) error {
-	// Some servers drop a dot at the end, which also makes "." and "..".
-	if !pathValue.MatchString(text) || strings.HasSuffix(text, ".") {
-		return bound(field, "a value in the path is 1 to 256 of letters, digits and ._~@+=- and does not end in a dot")
+	// Some servers drop a dot at the end, and some read one at the start as a
+	// format of the path before it.
+	if !pathValue.MatchString(text) || strings.HasPrefix(text, ".") || strings.HasSuffix(text, ".") {
+		return bound(field, "a value in the path is 1 to 256 of letters, digits and ._~@+=- with no dot at either end")
 	}
 	name := strings.TrimPrefix(field, "path.")
 	for _, pattern := range t.forbidden[name] {

@@ -257,23 +257,9 @@ func checkURLName(name string, s *schema.Schema) error {
 	if s.Type != schema.String {
 		return nil
 	}
-	var words []string
-	word, last := "", ' '
-	for _, r := range name + "_" {
-		if r == '_' || r == '-' || unicode.IsUpper(r) && unicode.IsLower(last) {
-			if word != "" {
-				words = append(words, strings.ToLower(word))
-			}
-			word = ""
-		}
-		if r != '_' && r != '-' {
-			word += string(r)
-		}
-		last = r
-	}
 	end := ""
-	if len(words) > 0 {
-		end = words[len(words)-1]
+	if all := words(name); len(all) > 0 {
+		end = all[len(all)-1]
 	}
 	lower := strings.TrimSuffix(strings.ToLower(name), "s")
 	if slices.Contains(places, strings.TrimSuffix(end, "s")) ||
@@ -281,6 +267,26 @@ func checkURLName(name string, s *schema.Schema) error {
 		return fmt.Errorf("%s is named as a URL, a host, a header or a path", quote(name))
 	}
 	return nil
+}
+
+// words splits a name or a path segment into its words, in lower case.
+func words(s string) []string {
+	var out []string
+	word, last := "", ' '
+	for _, r := range s + "_" {
+		letter := unicode.IsLetter(r) || unicode.IsDigit(r)
+		if !letter || unicode.IsUpper(r) && unicode.IsLower(last) {
+			if word != "" {
+				out = append(out, strings.ToLower(word))
+			}
+			word = ""
+		}
+		if letter {
+			word += string(r)
+		}
+		last = r
+	}
+	return out
 }
 
 // describe reads text that a model is shown. Line breaks and wide spaces become
