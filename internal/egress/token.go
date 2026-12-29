@@ -22,6 +22,12 @@ func SealedBy(c vault.Credential) Sealed {
 	return Sealed{slices.Clone(c.Origins), slices.Clone(c.AllowPrivate)}
 }
 
+// Allows reports whether a URL is https and of one of the sealed origins.
+func (s Sealed) Allows(url string) bool {
+	e, _, err := parseToken(url)
+	return err == nil && e.sealedFor(s.origins)
+}
+
 // Token is a minted credential together with where it may be sent. It cannot be
 // printed, logged or serialised.
 type Token struct {

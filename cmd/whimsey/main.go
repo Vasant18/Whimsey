@@ -67,6 +67,8 @@ const usage = `usage: whimsey [--config FILE] <command>
   serve
   status [--json]        unseal [--share]        seal
   cred add NAME --kind api-key|app-key|oauth-client --origin URL... [--allow-private CIDR] [--file F]
+  cred add NAME --kind oauth-refresh --origin URL... --account EMAIL --scope S... --file CLIENT.json
+       [--redirect-port N | --paste] [--ca-file F]     (cred rotate NAME takes the same, without --origin)
   cred list [--json]     cred rotate NAME [--file F] | --confirm     cred remove NAME
   revoke --connection NAME | --all
   connector enable CONNECTOR --connection NAME --file F
