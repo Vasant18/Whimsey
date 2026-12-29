@@ -131,6 +131,21 @@ func TestAnotherKindOfSpaceDoesNotHideAToken(t *testing.T) {
 	}
 }
 
+// The header is read as written once the space in it is made plain.
+func TestAKeyHeaderWithAnotherSpaceCutFromItsBodyIsRefused(t *testing.T) {
+	body1 := random("k1") + random("k2")
+	for _, space := range []string{"\u00a0", "\u2000", "\u3000", "\u2028", "\r"} {
+		header := "-----BEGIN" + space + "PRIVATE" + space + "KEY-----"
+		for _, limit := range []int{0, 150} {
+			with := reads("a", "b", "list")
+			with.info.MaxResult = limit
+			name := fmt.Sprintf("%q, cap %d", space, limit)
+			refused(t, name+", two fields", with, body(map[string]any{"a": strings.Repeat("x ", 200) + header, "b": body1}), body1)
+			refused(t, name+", two items", with, body(map[string]any{"list": []any{header, body1, strings.Repeat("x ", 200)}}), body1)
+		}
+	}
+}
+
 // A whole copy elsewhere is no excuse for the parts.
 func TestAWholeCopyDoesNotExcuseACutOne(t *testing.T) {
 	token := "ghp_" + random("copied")[:36]

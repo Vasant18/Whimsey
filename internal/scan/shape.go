@@ -29,7 +29,7 @@ var shapes = []struct {
 	with    []string
 	resume  func(match []byte) int
 }{
-	{regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY[A-Z0-9 ]*-----|\z)`), []string{"PRIVATE KEY"}, nearEnd},
+	{regexp.MustCompile(`(?s)-----BEGIN[A-Z0-9 ]*PRIVATE ?KEY[A-Z0-9 ]*-----.*?(?:-----END[A-Z0-9 ]*PRIVATE ?KEY[A-Z0-9 ]*-----|\z)`), []string{"PRIVATE"}, nearEnd},
 	{regexp.MustCompile(`gh[pousr]_[A-Za-z0-9._-]{16,}`), []string{"ghp_", "gho_", "ghu_", "ghs_", "ghr_"}, nearEnd},
 	{regexp.MustCompile(`github_pat_[A-Za-z0-9_]{20,}`), []string{"github_pat_"}, nearEnd},
 	{regexp.MustCompile(`(?:xox[abeoprs]|xapp)-[A-Za-z0-9-]{16,}`), []string{"xox", "xapp-"}, nearEnd},
