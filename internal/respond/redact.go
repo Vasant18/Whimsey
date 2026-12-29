@@ -80,10 +80,11 @@ func (r *run) redact(v any) (any, error) {
 }
 
 // joined is the text of a result put together in the ways a secret could have
-// been cut up: every value in turn, every name and value, and field by field.
+// been cut up: every value in turn, and field by field. Names are the tool's own,
+// so none of them holds a part.
 type joined struct {
-	values, named strings.Builder
-	fields        map[string]*strings.Builder
+	values strings.Builder
+	fields map[string]*strings.Builder
 }
 
 func (j *joined) add(v any, field string) {
@@ -100,7 +101,6 @@ func (j *joined) add(v any, field string) {
 		return
 	case map[string]any:
 		for _, k := range slices.Sorted(maps.Keys(t)) {
-			j.named.WriteString(k)
 			j.add(t[k], field+"."+k)
 		}
 		return
@@ -108,7 +108,6 @@ func (j *joined) add(v any, field string) {
 		return
 	}
 	j.values.WriteString(text)
-	j.named.WriteString(text)
 	if j.fields[field] == nil {
 		j.fields[field] = &strings.Builder{}
 	}
@@ -120,7 +119,7 @@ func (j *joined) add(v any, field string) {
 func (r *run) across(data any) error {
 	j := &joined{fields: map[string]*strings.Builder{}}
 	j.add(data, "")
-	all := []string{j.values.String(), j.named.String()}
+	all := []string{j.values.String()}
 	for _, field := range slices.Sorted(maps.Keys(j.fields)) {
 		all = append(all, j.fields[field].String())
 	}

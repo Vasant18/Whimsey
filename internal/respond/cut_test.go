@@ -7,6 +7,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/Vasant18/whimsey/internal/connector"
+	"github.com/Vasant18/whimsey/internal/model"
+	"github.com/Vasant18/whimsey/internal/scan"
 )
 
 func within(t *testing.T, r Result, limit int) {
@@ -112,15 +114,26 @@ func TestASecretAtTheCutIsNotHalfShown(t *testing.T) {
 	}
 }
 
-// Leaving a field out can bring two others together.
+// Leaving a field out can bring two others together: neither part alone holds a
+// whole piece of the secret, and both together do.
 func TestWhatTheCutBringsTogetherIsSearched(t *testing.T) {
 	with := reads("a", "b", "c")
 	with.info.MaxResult = 120
-	var fill []any
-	for range 50 {
-		fill = append(fill, "filler")
-	}
-	a := body(map[string]any{"a": stored[:9], "b": fill, "c": stored[9:18]})
+	a := body(map[string]any{"a": stored[:9], "b": strings.Repeat("x", 300), "c": stored[9:18]})
 	r, err := Process(with, a, known(t))
 	clean(t, r, err)
+	if code(err) != model.CodeUpstreamError || len(r.Leaks) == 0 {
+		t.Errorf("%v %+v", err, r)
+	}
+}
+
+func TestASearchThatCostsTooMuchIsARefusal(t *testing.T) {
+	for err, want := range map[error]model.Code{
+		scan.ErrTooMuch: model.CodeUpstreamError, scan.ErrClosed: model.CodeSealed,
+	} {
+		got := unreadable(fmt.Errorf("answer: %w", err))
+		if got.Code != want || got.Message == unusable {
+			t.Errorf("%v: %v", err, got)
+		}
+	}
 }

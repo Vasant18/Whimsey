@@ -257,7 +257,7 @@ func TestSecretsNeverReturned(t *testing.T) {
 		"halves far apart":      {map[string]any{"a": stored[half:], "b": "other", "list": []any{stored[:half]}}, "api", false},
 		"small parts":           {map[string]any{"list": split(stored, 6)}, "api", true},
 		"small parts, a field":  {map[string]any{"deep": map[string]any{"er": records(split(stored, 6))}}, "api", true},
-		"parts with their keys": {map[string]any{"a": stored[:8], "b": stored[8:16], "list": []any{stored[16:]}}, "api", true},
+		"parts in several fields": {map[string]any{"a": stored[:8], "b": stored[8:16], "list": []any{stored[16:]}}, "api", true},
 		"base64 in parts":       {map[string]any{"list": split(std([]byte(stored)), 9)}, "api", true},
 		"a key not listed":      {map[string]any{stored: "v"}, "api", false},
 		"a value not listed":    {map[string]any{"unlisted": stored}, "api", false},
