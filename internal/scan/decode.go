@@ -57,15 +57,19 @@ func (w *work) walk(text []byte, encoding string, level int, visit func([]byte, 
 		if len(decoded) == 0 || bytes.Equal(decoded, text) {
 			return nil
 		}
-		// What decodes to no text holds no further text: look, and stop.
-		if !isText(decoded) {
-			if w.left -= len(decoded); w.left < 0 {
-				return ErrTooMuch
-			}
-			visit(decoded, as)
-			return nil
+		if isText(decoded) {
+			return w.walk(decoded, as, level+1, visit)
 		}
-		return w.walk(decoded, as, level+1, visit)
+		// Noise may lie beside encoded text, so what reads as text is decoded
+		// further on its own. The whole is searched as it is.
+		if w.left -= len(decoded); w.left < 0 {
+			return ErrTooMuch
+		}
+		visit(decoded, as)
+		if rest := printable(decoded); len(rest) > 0 {
+			return w.walk(rest, as, level+1, visit)
+		}
+		return nil
 	}
 	if bytes.IndexByte(text, '%') >= 0 {
 		if err := next(percent(text), "url"); err != nil {
@@ -79,11 +83,7 @@ func (w *work) walk(text []byte, encoding string, level int, visit func([]byte, 
 	}
 	joined := compact(text)
 	for offset := range 4 {
-		readable, other := fromBase64(joined, offset)
-		if err := next(readable, "base64"); err != nil {
-			return err
-		}
-		if err := next(other, "base64"); err != nil {
+		if err := next(fromBase64(joined, offset), "base64"); err != nil {
 			return err
 		}
 	}
@@ -103,6 +103,14 @@ func isText(b []byte) bool {
 		}
 	}
 	return utf8.Valid(b) && odd*10 < len(b)
+}
+
+// printable is every stretch of the bytes that could spell an encoding.
+func printable(b []byte) []byte {
+	var out []byte
+	in := func(c byte) bool { return c >= ' ' && c <= '~' || c == '\n' || c == '\r' || c == '\t' }
+	runs(b, 6, in, func(run []byte) { out = append(append(out, run...), '\n') })
+	return out
 }
 
 // percent undoes %XX and leaves what is not that as it is.
@@ -187,9 +195,8 @@ func alnum(c byte) bool {
 }
 
 // fromBase64 decodes every run, of either alphabet, from an offset: what comes
-// before an encoded value often belongs to the same alphabet. The runs that
-// read as text come apart from the rest.
-func fromBase64(text []byte, offset int) (readable, other []byte) {
+// before an encoded value often belongs to the same alphabet.
+func fromBase64(text []byte, offset int) (decoded []byte) {
 	runs(text, 6, func(c byte) bool { return alnum(c) || c == '+' || c == '/' || c == '-' || c == '_' }, func(run []byte) {
 		if offset >= len(run) {
 			return
@@ -210,13 +217,9 @@ func fromBase64(text []byte, offset int) (readable, other []byte) {
 		if err != nil {
 			return
 		}
-		if isText(out) {
-			readable = append(append(readable, out...), '\n')
-		} else {
-			other = append(append(other, out...), '\n')
-		}
+		decoded = append(append(decoded, out...), '\n')
 	})
-	return readable, other
+	return decoded
 }
 
 func fromHex(text []byte, offset int) []byte {

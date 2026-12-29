@@ -236,3 +236,31 @@ func TestTheWorkOfOneSearchIsBounded(t *testing.T) {
 		t.Errorf("ordinary escapes: %v", err)
 	}
 }
+
+// Bytes that are no text must not stop the decoding of what lies beside them.
+func TestNoiseBesideAnEncodingDoesNotHideIt(t *testing.T) {
+	secret := secretOf("", "noise", 40)
+	s := setWith(secret)
+	std := base64.StdEncoding
+	hexed := func(s string) string { return hex.EncodeToString([]byte(s)) }
+	sum := sha256.Sum256([]byte("a commit"))
+	sha := hex.EncodeToString(sum[:20])
+	controls := strings.Repeat("\x01\x02\x03", 40)
+	for name, text := range map[string]string{
+		"url beside a byte":      "%ff" + url.QueryEscape(percentAll(secret, "%%%02X")),
+		"url beside controls":    url.QueryEscape(controls) + url.QueryEscape(percentAll(secret, "%%%02X")),
+		"url then base64":        "%ff%20" + url.QueryEscape(std.EncodeToString([]byte(secret))),
+		"json beside a byte":     `\xff` + strings.ReplaceAll(percentAll(secret, `\u%04x`), `\`, `\\`),
+		"json then base64":       `\xff ` + percentAll(std.EncodeToString([]byte(secret)), `\u%04x`),
+		"hex beside a byte":      "ff" + hexed(hexed(secret)),
+		"hex beside a commit":    sha + " " + hexed(hexed(secret)),
+		"hex then base64":        "ff" + hexed(" "+std.EncodeToString([]byte(secret))),
+		"base64 beside a commit": sha + " " + std.EncodeToString([]byte(std.EncodeToString([]byte(secret)))),
+		"base64 after words":     "see the notes of the last meeting here " + std.EncodeToString([]byte(std.EncodeToString([]byte(secret)))),
+		"base64 around a byte":   std.EncodeToString([]byte("\xff\xfe " + std.EncodeToString([]byte(secret)))),
+	} {
+		if found(t, s, text) == "" {
+			t.Errorf("%s: not found", name)
+		}
+	}
+}
