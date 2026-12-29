@@ -659,6 +659,19 @@ other statuses hold only Whimsey's own words.
 **Chosen:** `archtest` asks for the test of an `export` promise once `go.mod`
 requires KRYPT, which the export file cannot be written without.
 
+## One package may use unsafe
+
+**Chosen:** `internal/sys` makes two raw system calls: the peer's user ID on the
+admin socket, and turning terminal echo off while a passphrase or a share is
+typed. `archtest` allows `unsafe` there and nowhere else.
+
+**Alternatives:** `golang.org/x/sys` and `golang.org/x/term`; a passphrase that
+shows as it is typed.
+
+**Why:** the standard library has no form of either call for macOS, and two
+short functions are less to trust than two modules in the process that holds
+the keys.
+
 ## What changed from DESIGN.md
 
 | Design said | Architecture says |

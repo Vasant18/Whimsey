@@ -44,6 +44,7 @@ var layers = map[string]place{
 	"internal/egress": {netOrState, "net"}, "internal/mint": {netOrState, "net"}, "internal/shield": {netOrState, "net"},
 	"internal/vault": {netOrState, "state"}, "internal/chain": {netOrState, "state"},
 	"internal/held": {netOrState, "state"}, "internal/statefs": {netOrState, "state"},
+	"internal/sys":       {netOrState, "state"},
 	"internal/connector": {level: core}, "internal/connector/github": {level: core},
 	"internal/connector/slack": {level: core}, "internal/connector/gmail": {level: core},
 	"internal/connector/gcalendar": {level: core}, "internal/connector/openapi": {level: core},
@@ -84,6 +85,8 @@ var (
 	dialers          = append([]string{"internal/egress", "internal/shield", "internal/admin"}, helpers...)
 	listeners        = append([]string{"internal/server", "internal/admin"}, helpers...)
 	secretHolders    = []string{"internal/vault", "internal/mint", "internal/egress"}
+	// The one package that may use unsafe.
+	rawCalls = "internal/sys"
 )
 
 // Package names and types whose use means dialling, listening, starting a
@@ -304,7 +307,7 @@ func (c *checker) imports(rel string, p listed) {
 		if network(imp) && !mayImportNetwork(rel, imp) {
 			c.report("%s: may not import the network package %s", rel, imp)
 		}
-		if (imp == "os/exec" || imp == "plugin" || imp == "unsafe" || imp == "C") && !slices.Contains(helpers, rel) {
+		if (imp == "os/exec" || imp == "plugin" || imp == "unsafe" && rel != rawCalls || imp == "C") && !slices.Contains(helpers, rel) {
 			c.report("%s: may not import %s", rel, imp)
 		}
 	}
