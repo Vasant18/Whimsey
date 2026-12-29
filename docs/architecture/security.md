@@ -25,6 +25,9 @@ listed test does not exist in the repository once the part that owns it is in.
 | Whimsey has no endpoint or command that approves a call | `TestNoApprovalPath` | `server` |
 | A request with no valid token reaches nothing, the tool list included | `TestNoTokenNoCall` | `server` |
 | A token whose `aud` lacks this plane is refused | `TestWrongAudienceRefused` | `token` |
+| Only a pinned issuer key makes a token | `TestOnlyPinnedKeysSign` | `token` |
+| A call with no verified token is never sent to AgentShield | `TestWhatIsNeverSent` | `shield` |
+| An answer that is not whole, or not one Whimsey knows, is refused | `TestOnlyAWholeAnswerIsRead` | `shield` |
 | For any AgentShield answer, Whimsey never executes what the answer did not allow | `TestNeverLooserThanPolicy` | `broker` |
 | A tool with floor `ask` runs only on a spent approval | `TestFloorNeedsSpentApproval` | `broker` |
 | Every call with floor `ask` is sent to authorize with `require_approval` | `TestFloorAsksAgentShieldToRequireAPerson` | `shield` |
