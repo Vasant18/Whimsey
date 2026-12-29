@@ -146,3 +146,18 @@ func TestAFileThatIsNotAHeldCallStopsTheStart(t *testing.T) {
 		}
 	}
 }
+
+// other opens everything as some other bytes, as a fault in the seal would.
+type other struct{ Sealer }
+
+func (other) OpenPayload([]any, vault.Box, vault.Box) ([]byte, error) { return []byte(`{}`), nil }
+
+func TestOnlyTheTreeThatWasHeldIsGivenBack(t *testing.T) {
+	data, lock, v := setup(t)
+	s := open(t, data, lock)
+	c := call()
+	must(t, s.Add(c, tree, v))
+	if got, err := s.Tree(c.ID, other{v}); !errors.Is(err, ErrDamaged) {
+		t.Fatalf("%q %v", got, err)
+	}
+}

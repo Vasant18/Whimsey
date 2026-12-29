@@ -124,6 +124,20 @@ func TestRevokeTellsTheProviderAndErases(t *testing.T) {
 	_, err = w.call("mail", "peek", map[string]any{"text": "x"})
 	wantCode(t, err, model.CodeDenied)
 
+	// A provider that answers and refuses has not revoked anything.
+	w.links = w.links[:2]
+	must(t, w.b.SetConnections(w.links))
+	mailbox(w, true)
+	w.things.answer(func(rw http.ResponseWriter, r *http.Request) bool {
+		rw.WriteHeader(500)
+		return true
+	})
+	got, err = w.b.Revoke(context.Background(), "mail")
+	must(t, err)
+	if len(got) != 1 || got[0].Reached {
+		t.Fatalf("%+v", got)
+	}
+
 	// A provider that cannot be reached still loses the entry.
 	w.links = w.links[:2]
 	must(t, w.b.SetConnections(w.links))
@@ -140,7 +154,7 @@ func TestRevokeTellsTheProviderAndErases(t *testing.T) {
 	}
 	holds, err := w.b.vault.Held()
 	must(t, err)
-	if len(holds) != 0 || len(w.records(chain.KindCredRevoke)) != 4 {
+	if len(holds) != 0 || len(w.records(chain.KindCredRevoke)) != 5 {
 		t.Errorf("held %v", holds)
 	}
 }
