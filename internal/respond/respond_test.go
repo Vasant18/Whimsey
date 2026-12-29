@@ -186,9 +186,11 @@ func TestOnlyListedFieldsReturned(t *testing.T) {
 
 	// No list means nothing, whether it is missing or empty.
 	for _, fields := range [][]string{nil, {}} {
-		r = process(t, returns(reads(fields...), map[string]any{"id": "x"}), answer(200, `{}`))
-		if r.Data != nil || !noted(r, "no result fields") {
-			t.Errorf("%#v: %+v", fields, r)
+		for _, data := range []any{map[string]any{"id": "x"}, "a whole answer", []any{"x"}, int64(1)} {
+			r = process(t, returns(reads(fields...), data), answer(200, `{}`))
+			if r.Data != nil || !noted(r, "no result fields") || len(r.Notes) != 1 {
+				t.Errorf("%#v, %v: %+v", fields, data, r)
+			}
 		}
 	}
 }
