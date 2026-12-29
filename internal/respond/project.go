@@ -32,7 +32,7 @@ func listed(fields []string) node {
 
 // projection rebuilds a result from the listed fields alone, so that nothing is
 // carried along that was not asked for by name and kind.
-type projection struct{ wrong int }
+type projection struct{ seen, wrong int }
 
 func (p *projection) apply(data any, fields []string) any {
 	root := listed(fields)
@@ -46,6 +46,7 @@ func (p *projection) apply(data any, fields []string) any {
 
 // value reports false for what has no place in the result.
 func (p *projection) value(v any, want node, depth int) (any, bool) {
+	p.seen++
 	if depth <= maxDepth {
 		switch t := v.(type) {
 		case nil:

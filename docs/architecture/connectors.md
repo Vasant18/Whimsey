@@ -38,7 +38,9 @@ the policy. Whimsey never hands one out, so the narrowing that matters is here.
 - A tool lists its result fields. Responses are filtered to the listed fields. `untrusted` is true for every
   tool that returns text someone else could have written.
 - Only the content types a tool lists are read. A result over its cap (256 KiB
-  unless the tool says less) is cut and marked `truncated`.
+  unless the tool says less) is cut and marked `truncated`. An answer whose listed
+  fields hold over 100,000 values is refused with that count: every value is
+  searched, and millions of small ones would take the broker's memory.
 - Besides stored and minted secrets, `respond` replaces text shaped like a
   known token (GitHub, Slack, Google, AWS and Stripe prefixes, JWTs, private
   key blocks) and counts it in `redactions`.
