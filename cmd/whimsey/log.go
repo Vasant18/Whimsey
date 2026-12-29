@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -74,7 +75,9 @@ func (c *cli) logVerify(args []string) error {
 	fs := set("log verify")
 	keyFile := fs.String("key", "", "")
 	decisionFile := fs.String("decisions", "", "")
-	if _, err := exactly(fs, args, 0, "log verify [--key FILE] [--decisions FILE]"); err != nil {
+	var accepted spans
+	fs.Var(&accepted, "accept-unproven", "")
+	if _, err := exactly(fs, args, 0, "log verify [--key FILE] [--decisions FILE] [--accept-unproven FROM-TO]..."); err != nil {
 		return err
 	}
 	cfg, err := c.load()
@@ -137,8 +140,15 @@ func (c *cli) logVerify(args []string) error {
 	if report.Torn {
 		c.printf("the last line is cut short and was left out\n")
 	}
+	unaccepted := 0
 	for _, s := range report.Unproven {
-		c.printf("UNPROVEN: records %d to %d may have been written by someone else\n", s.From, s.To)
+		note := ""
+		if accepted.accepts(s) {
+			note = " (accepted)"
+		} else {
+			unaccepted++
+		}
+		c.printf("UNPROVEN: records %d to %d%s may have been written by someone else\n", s.From, s.To, note)
 	}
 	if options.Pinned == nil {
 		c.note("checked against the keys in the data directory, which proves nothing against someone who can write there")
@@ -152,7 +162,32 @@ func (c *cli) logVerify(args []string) error {
 			return fail(exitVerify, "log verify", errors.New(strconv.Itoa(len(unmatched))+" calls have no decision that allowed them"))
 		}
 	}
+	if unaccepted > 0 {
+		return fail(exitVerify, "log verify", fmt.Errorf("%d ranges of records are unproven; once they are understood, name each with --accept-unproven", unaccepted))
+	}
 	return nil
+}
+
+// spans is a list of ranges of records, each given as FROM-TO.
+type spans []chain.Span
+
+func (s *spans) String() string { return "" }
+
+func (s *spans) Set(v string) error {
+	from, to, ok := strings.Cut(v, "-")
+	a, errA := strconv.ParseInt(from, 10, 64)
+	b, errB := strconv.ParseInt(to, 10, 64)
+	if !ok || errA != nil || errB != nil || a < 1 || b < a {
+		return errors.New("a range of records is FROM-TO")
+	}
+	*s = append(*s, chain.Span{From: a, To: b})
+	return nil
+}
+
+// accepts reports a span that was named exactly, so that accepting one that is
+// known about never covers one that has grown.
+func (s spans) accepts(u chain.Span) bool {
+	return slices.ContainsFunc(s, func(a chain.Span) bool { return a.From == u.From && a.To == u.To })
 }
 
 // records runs each record of a chain that verifies past f. Nothing is shown

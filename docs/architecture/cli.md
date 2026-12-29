@@ -47,7 +47,7 @@ the others work on files.
 | `calls [--pending\|--unresolved]` | server | held calls, never their content | 4 |
 | `calls resolve ID --sent\|--not-sent` | server | closes an unknown outcome after checking at the provider | 1 |
 | `taint list`, `taint clear AGENT` | server | session taint | 4 |
-| `log verify [--key FILE] [--decisions FILE]` | | hashes, links, checkpoint signatures; matches calls to AgentShield decisions | 3 |
+| `log verify [--key FILE] [--decisions FILE] [--accept-unproven FROM-TO]` | | hashes, links, checkpoint signatures; matches calls to AgentShield decisions | 3 broken, unmatched or unproven |
 | `log show [--since T] [--call ID]`, `log export` | | records | 2 |
 | `log rotate-key` | server | new checkpoint key | 4 |
 | `vault export --agent-token-file F -out FILE [--resume ID]` | server | sealed export after approval | 6 held, 5 denied |
@@ -62,6 +62,12 @@ reads a secret back.
 
 `log verify` without `--key` checks signatures against the keys in the data
 directory and says that this proves nothing against someone who can write there.
+
+Records that were written while the vault was sealed and never signed by the
+same server are unproven: someone else may have written them. `log verify`
+exits 3 while there are any. A range that is understood, such as one a crash
+left, is named in full with `--accept-unproven FROM-TO`; it stays listed, and a
+range that has grown or moved is not covered.
 
 ## Configuration example
 
