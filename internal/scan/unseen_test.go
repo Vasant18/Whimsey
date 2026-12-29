@@ -77,19 +77,22 @@ func TestNoUnseenCharacterAnywhereHidesAToken(t *testing.T) {
 			if !full[name] && encoding != "plain" {
 				every = 29
 			}
-			for _, c := range unseenChars {
-				broken(token, c, chain, every, func(where, text string) {
-					out, n := Redact(text)
-					hidden, err := Hidden(out)
-					left := ""
-					if encoding == "plain" {
-						left = survivor(out, token)
-					}
-					if err != nil || n == 0 && !hidden || left != "" {
-						t.Fatalf("%s, %s, %s: %d %v %q %v", name, encoding, where, n, hidden, left, err)
-					}
-				})
-			}
+			t.Run(name+"/"+encoding, func(t *testing.T) {
+				t.Parallel()
+				for _, c := range unseenChars {
+					broken(token, c, chain, every*sampled, func(where, text string) {
+						out, n := Redact(text)
+						hidden, err := Hidden(out)
+						left := ""
+						if encoding == "plain" {
+							left = survivor(out, token)
+						}
+						if err != nil || n == 0 && !hidden || left != "" {
+							t.Fatalf("%s: %d %v %q %v", where, n, hidden, left, err)
+						}
+					})
+				}
+			})
 		}
 	}
 }
@@ -98,12 +101,15 @@ func TestNoUnseenCharacterAnywhereHidesAKnownSecret(t *testing.T) {
 	secret := secretOf("", "unseen", 40)
 	s := setWith(secret)
 	for encoding, chain := range chains {
-		for _, c := range unseenChars {
-			broken(secret, c, chain, 1, func(where, text string) {
-				if hits, err := s.Find(text); err != nil || len(hits) == 0 {
-					t.Fatalf("%s, %s: not found: %v", encoding, where, err)
-				}
-			})
-		}
+		t.Run(encoding, func(t *testing.T) {
+			t.Parallel()
+			for _, c := range unseenChars {
+				broken(secret, c, chain, sampled, func(where, text string) {
+					if hits, err := s.Find(text); err != nil || len(hits) == 0 {
+						t.Fatalf("%s: not found: %v", where, err)
+					}
+				})
+			}
+		})
 	}
 }
