@@ -59,3 +59,34 @@ func FuzzRedact(f *testing.F) {
 		}
 	})
 }
+
+func FuzzCrossing(f *testing.F) {
+	f.Add("", "", 17)
+	f.Add(`%\u`, "==+/", 3)
+	f.Add("-----BEGIN ", "\x00\u200b\xff", 30)
+	secret := secretOf("", "fuzz crossing", 40)
+	s := setWith(secret)
+	f.Fuzz(func(t *testing.T, a, b string, at int) {
+		if len(a+b) > 1<<12 {
+			return
+		}
+		// Any input, split anywhere, is searched without a fault.
+		text := a + b
+		at = min(max(at, 0), len(text))
+		if _, _, err := s.Crossing([]string{text[:at], text[at:], a}); err != nil {
+			t.Fatal(err)
+		}
+		if _, crossed, err := s.Crossing([]string{text}); err != nil || crossed {
+			t.Fatalf("one part is crossed: %v", err)
+		}
+		// A secret cut inside a piece is seen whatever surrounds it.
+		for _, spell := range []step{func(s string) string { return s }, b64, hexed, urled} {
+			spelled := spell(secret)
+			cut := len(spelled) * 3 / 8
+			left, right := a+"\x00;"+spelled[:cut], spelled[cut:]+";\x00"+b
+			if _, crossed, err := s.Crossing([]string{left, right}); err != nil || !crossed {
+				t.Fatalf("not seen between %q and %q: %v", left, right, err)
+			}
+		}
+	})
+}
