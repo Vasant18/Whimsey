@@ -84,6 +84,7 @@ type Broker struct {
 	minter *mint.Minter
 	taint  *taint
 	limits *limits
+	uses   *uses
 
 	// ready is true once the vault is unsealed and what that needs is done.
 	ready  atomic.Bool
@@ -166,6 +167,9 @@ func New(o Options) (_ *Broker, err error) {
 		return nil, err
 	}
 	if b.limits, err = openLimits(b.state, o.Clock, o.Limits); err != nil {
+		return nil, err
+	}
+	if b.uses, err = openUses(b.state, o.Clock); err != nil {
 		return nil, err
 	}
 	b.minter = mint.New(b.vault, b.net, o.Clock, b)

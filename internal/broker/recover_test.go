@@ -238,3 +238,37 @@ func TestARefusedInitCanBeTriedAgain(t *testing.T) {
 	_, err := Init(o, vault.KeyOptions{Source: vault.SourceKeyFile, KeyFile: w.keyFile + "-new"}, nil)
 	must(t, err)
 }
+
+func TestTheLastUseOfACredentialIsKept(t *testing.T) {
+	w := start(t)
+	used := func() map[string]int64 {
+		t.Helper()
+		got, err := LastUsed(w.data)
+		must(t, err)
+		return got
+	}
+	if len(used()) != 0 {
+		t.Fatal(used())
+	}
+	peek := func() {
+		t.Helper()
+		_, err := w.call("things", "peek", map[string]any{"text": "x"})
+		must(t, err)
+	}
+	peek()
+	first := w.clock.Now().UnixMilli()
+	if got := used(); got["tool-key"] != first || len(got) != 1 {
+		t.Fatal(got)
+	}
+	w.clock.Advance(30 * time.Second)
+	peek()
+	if used()["tool-key"] != first {
+		t.Error("written again within a minute")
+	}
+	w.clock.Advance(time.Hour)
+	w.restart()
+	peek()
+	if used()["tool-key"] != w.clock.Now().UnixMilli() {
+		t.Error("not updated")
+	}
+}

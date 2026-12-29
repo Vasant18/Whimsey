@@ -30,7 +30,7 @@ says what a schema cannot.
 | checkpoint | `whimsey.checkpoint/1` | [checkpoint](formats/checkpoint.schema.json) | chain |
 | public checkpoint keys `chain/keys.json` | `whimsey.keys/1` | [keys](formats/keys.schema.json) | chain |
 | held call | `whimsey.held/1` | [held](formats/held.schema.json) | broker |
-| taint and counters | `whimsey.taint/1`, `whimsey.limits/1` | [state](formats/state.schema.json) | broker |
+| taint, counters, last use | `whimsey.taint/1`, `whimsey.limits/1`, `whimsey.entries/1` | [state](formats/state.schema.json) | broker |
 | call tree sent to AgentShield | `tool_version` in the effect | [tree](formats/tree.schema.json) | broker |
 | HTTP API bodies | path prefix `/v1` | [api](formats/api.schema.json) | server |
 | export file | `whimsey.export/1` | [export](formats/export.schema.json) | vault |

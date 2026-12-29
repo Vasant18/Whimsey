@@ -299,11 +299,16 @@ func (c *cli) credList(args []string) error {
 	if err != nil {
 		return fail(exitUsage, "cred list", err)
 	}
+	used, err := broker.LastUsed(cfg.DataDir)
+	if err != nil {
+		return fail(exitFailed, "cred list", err)
+	}
 	if *asJSON {
 		out := []map[string]any{}
 		for _, e := range entries {
 			out = append(out, map[string]any{"name": e.Name, "kind": e.Kind, "version": e.Version, "state": e.State,
-				"origins": e.Origins, "allow_private": e.AllowPrivate, "created_ms": e.CreatedMs, "fingerprint": e.Fingerprint})
+				"origins": e.Origins, "allow_private": e.AllowPrivate, "created_ms": e.CreatedMs, "fingerprint": e.Fingerprint,
+				"last_used_ms": used[e.Name]})
 		}
 		return c.json(out)
 	}
@@ -312,8 +317,8 @@ func (c *cli) credList(args []string) error {
 		if len(e.AllowPrivate) > 0 {
 			private = "  private " + strings.Join(e.AllowPrivate, " ")
 		}
-		c.printf("%s  %s  version %d %s  created %s  fingerprint %s  origins %s%s\n",
-			e.Name, string(e.Kind), e.Version, e.State, when(e.CreatedMs), e.Fingerprint, e.Origins, private)
+		c.printf("%s  %s  version %d %s  created %s  last used %s  fingerprint %s  origins %s%s\n",
+			e.Name, string(e.Kind), e.Version, e.State, when(e.CreatedMs), when(used[e.Name]), e.Fingerprint, e.Origins, private)
 	}
 	return nil
 }

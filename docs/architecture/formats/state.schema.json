@@ -11,6 +11,15 @@
         "agents": { "type": "object", "additionalProperties": { "type": "integer" }, "description": "agent name to tainted_until_ms" }
       }
     },
+    "entries": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "used"],
+      "properties": {
+        "schema": { "const": "whimsey.entries/1" },
+        "used": { "type": "object", "additionalProperties": { "type": "integer" }, "description": "credential name to last_used_ms" }
+      }
+    },
     "limits": {
       "type": "object",
       "additionalProperties": false,

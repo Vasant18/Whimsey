@@ -59,6 +59,7 @@ func (b *Broker) send(ctx context.Context, j *job, d shield.Decision) (Outcome, 
 		return out, held.Failed, err
 	}
 	b.stop("intent recorded")
+	b.used(j.conn.Credential)
 
 	repository, _ := j.effect.Fields["repo"].(string)
 	if write {
@@ -188,4 +189,16 @@ func template(r model.Request) string {
 		}
 	}
 	return b.String()
+}
+
+// used notes a credential's use. It is for the operator, so a failure to write
+// it stops nothing.
+func (b *Broker) used(credential string) {
+	var known []string
+	for _, l := range *b.links.Load() {
+		known = append(known, l.conn.Credential)
+	}
+	if err := b.uses.mark(credential, known); err != nil {
+		b.logf("the use of %s was not written: %v", credential, err)
+	}
 }
