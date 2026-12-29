@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+
+	"github.com/Vasant18/whimsey/internal/scan"
 )
 
 const (
@@ -80,6 +82,21 @@ func (d *document) encodeRefresh() ([]byte, error) {
 	return append(out, `]}`...), nil
 }
 
+// watchable refuses a secret that no search of an answer could find.
+func (d *document) watchable() error {
+	for _, secret := range d.secrets() {
+		if len(secret) > 0 && !scan.Markable(secret) {
+			return d.fail("a secret is too short to be watched for: it needs 4 characters other than spaces")
+		}
+	}
+	return nil
+}
+
+// secrets are the values that must never be seen outside the vault.
+func (d *document) secrets() [][]byte {
+	return [][]byte{d.value, d.privateKey, d.clientSecret, d.refreshToken, d.seed}
+}
+
 // primary is the value the fingerprint is taken of.
 func (d *document) primary() []byte {
 	switch d.kind {
@@ -98,7 +115,7 @@ func (d *document) primary() []byte {
 }
 
 func (d *document) wipe() {
-	for _, b := range [][]byte{d.value, d.privateKey, d.clientSecret, d.refreshToken, d.seed} {
+	for _, b := range d.secrets() {
 		clear(b)
 	}
 }
@@ -198,7 +215,10 @@ func parseDocument(kind Kind, data []byte) (_ *document, err error) {
 			return nil, d.fail("missing " + name)
 		}
 	}
-	return d, d.check(seen)
+	if err := d.check(seen); err != nil {
+		return d, err
+	}
+	return d, d.watchable()
 }
 
 func readString(dec *jsontext.Decoder) ([]byte, error) {

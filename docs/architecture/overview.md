@@ -39,7 +39,7 @@ call itself. The agent gets the result, never a credential.
 | decide | `shield` | AgentShield's answer: trusted only if it parses fully | allow, ask or deny | plane token |
 | record intent | `chain` | — | a durable `call.intent` | checkpoint key |
 | mint and send | `mint`, `egress` | the provider: hostile | raw response, bounded | **yes, only here** |
-| filter | `respond` | provider bytes: hostile | allowlisted, scanned, marked result | fingerprints |
+| filter | `respond`, `scan` | provider bytes: hostile | allowlisted, scanned, marked result | fingerprints |
 | record result | `chain`, `taint` | — | `call.result`, taint | none |
 
 Everything before "record intent" works without touching a provider credential.
@@ -70,7 +70,8 @@ state     internal/vault     sealed entries, KEK sources, export
 
 core      internal/connector the Tool and Connector types and the registry
           internal/connector/github, slack, gmail, gcalendar, openapi
-          internal/respond   projection, secret scan, markers, size caps
+          internal/respond   projection, redaction, markers, size caps
+          internal/scan      fingerprints of held secrets and known token shapes
           internal/token     AgentShield token verification
           internal/schema    the argument schema subset
 

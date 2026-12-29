@@ -59,7 +59,7 @@ func TestAddListUse(t *testing.T) {
 						t.Error("refresh")
 					}
 				case KindOAuthClient:
-					if string(c.ClientSecret.Reveal()) != "x" || c.RefreshToken.Len() != 0 {
+					if string(c.ClientSecret.Reveal()) != docs[KindOAuthClient][0]["client_secret"] || c.RefreshToken.Len() != 0 {
 						t.Error("client")
 					}
 				}

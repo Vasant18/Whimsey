@@ -223,3 +223,27 @@ func TestOutboundTextPlain(t *testing.T) {
 		t.Errorf("the message must name the character and its place, and quote nothing: %v", err)
 	}
 }
+
+// The result fields are all an agent ever sees, so the list must read one way.
+func TestResultFieldsReadOneWay(t *testing.T) {
+	check := func(fields ...string) error {
+		i := info(t, "read_one", model.RiskRead)
+		i.ResultFields = fields
+		return CheckInfo(i)
+	}
+	for _, good := range [][]string{
+		nil, {}, {"id"}, {"id", "title", "customer.name", "customer.id", "labels"},
+	} {
+		if err := check(good...); err != nil {
+			t.Errorf("%q: %v", good, err)
+		}
+	}
+	for _, bad := range [][]string{
+		{""}, {"."}, {"a."}, {".a"}, {"a..b"}, {"id", "id"}, {"id", "ID"}, {"a.b", "A.c"}, {"a", "a.b"}, {"a.b", "a"},
+		{"a\nb"}, {"password"}, {"user.api_key"},
+	} {
+		if check(bad...) == nil {
+			t.Errorf("%q: allowed", bad)
+		}
+	}
+}

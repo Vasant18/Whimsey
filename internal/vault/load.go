@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/Vasant18/whimsey/internal/safeout"
+	"github.com/Vasant18/whimsey/internal/scan"
 	"github.com/Vasant18/whimsey/internal/statefs"
 )
 
@@ -118,18 +119,30 @@ func openEntry(e *entry, kek []byte, vaultID string) (*document, error) {
 }
 
 // load opens every entry, so that a damaged vault does not unseal and nothing is
-// removed on the word of one.
-func (v *Vault) load(h *header, kek []byte) (map[string]ref, error) {
+// removed on the word of one. It also fingerprints what it opened.
+func (v *Vault) load(h *header, kek []byte) (map[string]ref, []scan.Marks, error) {
 	groups, err := readGeneration(v.dir, h.Generation)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	index := map[string]ref{}
+	var marks []scan.Marks
 	for name, versions := range groups {
 		for _, e := range versions {
 			d, err := openEntry(e, kek, h.VaultID)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
+			}
+			for _, secret := range d.secrets() {
+				if len(secret) == 0 {
+					continue // this kind has no such value
+				}
+				m, err := v.known.Mark(name, secret)
+				if err != nil {
+					d.wipe()
+					return nil, nil, damaged(entryName(e.ID, e.Version), err)
+				}
+				marks = append(marks, m)
 			}
 			d.wipe()
 		}
@@ -137,9 +150,9 @@ func (v *Vault) load(h *header, kek []byte) (map[string]ref, error) {
 		index[name] = ref{live.ID, live.Version, live.Kind}
 	}
 	if _, ok := index[signingKeyName]; !ok {
-		return nil, damaged(generationName(h.Generation), "the checkpoint key is missing")
+		return nil, nil, damaged(generationName(h.Generation), "the checkpoint key is missing")
 	}
-	return index, nil
+	return index, marks, nil
 }
 
 // superseded lists the versions that nothing needs any more. A version waiting

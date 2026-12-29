@@ -29,7 +29,7 @@ Linux or macOS). A starting AgentShield policy is in
 | Research | done |
 | Design | done |
 | Architecture | done |
-| Build | started: core types, strict decoding, argument schemas, state files, connector interfaces, the sealed vault, the signed record chain, provider calls and token minting (against stubs only), token verification and the AgentShield client |
+| Build | started: core types, strict decoding, argument schemas, state files, connector interfaces, the sealed vault, the signed record chain, provider calls and token minting (against stubs only), token verification and the AgentShield client, filtering of provider answers |
 
 Planned first connectors: GitHub, Slack, Google (Gmail and Calendar), and any
 service described by an OpenAPI file.

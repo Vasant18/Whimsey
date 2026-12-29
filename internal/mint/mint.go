@@ -19,6 +19,7 @@ import (
 	"github.com/Vasant18/whimsey/internal/connector"
 	"github.com/Vasant18/whimsey/internal/egress"
 	"github.com/Vasant18/whimsey/internal/model"
+	"github.com/Vasant18/whimsey/internal/scan"
 	"github.com/Vasant18/whimsey/internal/vault"
 )
 
@@ -26,6 +27,8 @@ import (
 type Vault interface {
 	Use(name string, use func(vault.Credential) error) error
 	Replace(name string, from int64, refreshToken []byte) (vault.Info, error)
+	// Known is where every minted token goes, so that no answer can return one.
+	Known() *scan.Set
 }
 
 // Journal records each exchange of a refresh token. RefreshStart returns before
@@ -94,6 +97,7 @@ func unreached(what string, err error) *Error {
 
 type held struct {
 	token         egress.Token
+	marks         scan.Marks
 	minted, until time.Time
 }
 
@@ -243,12 +247,26 @@ func (m *Minter) cached(key string) (egress.Token, bool) {
 		delete(m.cache, key)
 		return egress.Token{}, false
 	}
+	// The vault may have sealed and been unsealed since the token was marked.
+	m.vault.Known().Keep(h.marks)
 	return h.token, true
+}
+
+// know tells the scanner of a value that must not come back in any answer. A
+// value it refuses is not to be used.
+func (m *Minter) know(credential string, value []byte) (scan.Marks, error) {
+	set := m.vault.Known()
+	marks, err := set.Mark(credential, value)
+	if err != nil {
+		return scan.Marks{}, refuse(model.CodeUpstreamError, "a token cannot be watched for in answers, so it is not used")
+	}
+	set.Keep(marks)
+	return marks, nil
 }
 
 // keep caches a token that expires at expires, unless Forget was called since
 // it was asked for.
-func (m *Minter) keep(generation uint64, key string, token egress.Token, expires time.Time) {
+func (m *Minter) keep(generation uint64, key string, token egress.Token, marks scan.Marks, expires time.Time) {
 	now := m.clock.Now()
 	if latest := now.Add(maxHold); expires.After(latest) {
 		expires = latest
@@ -262,7 +280,7 @@ func (m *Minter) keep(generation uint64, key string, token egress.Token, expires
 		}
 	}
 	if generation == m.forgotten && until.After(now) {
-		m.cache[key] = held{token, now, until}
+		m.cache[key] = held{token, marks, now, until}
 	}
 }
 

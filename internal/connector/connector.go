@@ -27,6 +27,11 @@ type Info struct {
 	EffectKeys  []string // every key Render may put in an effect, nested ones too
 	ContentKeys []string // of those, the ones recorded as a hash and a length
 
+	// ResultFields are all of a result that reaches the agent, as paths such as
+	// "title" or "customer.name". A list on the way applies to each element.
+	// None means nothing.
+	ResultFields []string
+
 	ContentTypes []string // response types that are read
 	MaxResult    int      // bytes; 0 means DefaultMaxResult
 
@@ -96,6 +101,35 @@ func CheckInfo(i Info) error {
 	for _, key := range i.ContentKeys {
 		if !slices.Contains(i.EffectKeys, key) {
 			return fmt.Errorf("tool %s: content key %q is not an effect key", i.Name, key)
+		}
+	}
+	if err := checkFields(i.ResultFields); err != nil {
+		return fmt.Errorf("tool %s: %w", i.Name, err)
+	}
+	return nil
+}
+
+// checkFields refuses a list that could mean two things: a path twice, a path
+// that is also the start of another, or two names that differ only in case.
+func checkFields(fields []string) error {
+	for n, field := range fields {
+		parts := strings.Split(field, ".")
+		if slices.ContainsFunc(parts, func(p string) bool { return !model.ValidKey(p) }) {
+			return fmt.Errorf("result field %q cannot be used", field)
+		}
+		for _, other := range fields[:n] {
+			theirs := strings.Split(other, ".")
+			for k := range min(len(parts), len(theirs)) {
+				if parts[k] != theirs[k] {
+					if strings.EqualFold(parts[k], theirs[k]) {
+						return fmt.Errorf("result fields %q and %q differ only in case", other, field)
+					}
+					break
+				}
+				if k == min(len(parts), len(theirs))-1 {
+					return fmt.Errorf("result fields %q and %q overlap", other, field)
+				}
+			}
 		}
 	}
 	return nil

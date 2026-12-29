@@ -70,6 +70,15 @@ listed test does not exist in the repository once the part that owns it is in.
 | Outbound text holds no control, bidirectional or zero-width character | `TestOutboundTextPlain` | `connector` |
 | A GitHub body holds no HTML, image or other markup that hides from a reader | `TestNoHiddenMarkup` | `github` |
 | A result holds only the listed fields | `TestOnlyListedFieldsReturned` | `respond` |
+| A held secret in an answer is replaced, or the answer is refused, and it is recorded | `TestSecretsNeverReturned` | `respond` |
+| A held secret is found in each encoding, with unseen characters anywhere in it | `TestNoUnseenCharacterAnywhereHidesAKnownSecret` | `scan` |
+| Text shaped like a known token is found, with unseen characters anywhere in it | `TestNoUnseenCharacterAnywhereHidesAToken` | `scan` |
+| A token shape cut over several values is not shown | `TestATokenShapeCutIntoPartsIsRefused` | `respond` |
+| Every secret the vault opens is searched for | `TestTheScannerKnowsWhatTheVaultHolds` | `vault` |
+| Every minted access token is searched for | `TestTheScannerKnowsEveryAccessToken` | `mint` |
+| A result over its cap is cut and says what was left out | `TestAResultOverItsCapIsCutAndSaysSo` | `respond` |
+| A provider's error body never reaches the agent | `TestErrorBodiesAreNotPassedThrough` | `respond` |
+| Text someone else wrote cannot close the markers around it | `TestMarkersCannotBeForged` | `respond` |
 | Terminal and log output is sanitised | `TestTerminalOutputSanitised` | `safeout` |
 
 ## Records and files
@@ -106,8 +115,14 @@ listed test does not exist in the repository once the part that owns it is in.
 - **A person approving an exfiltration that looks normal.** Taint asks; it does
   not judge.
 - **Data already returned to an agent.** Whimsey does not follow it.
-- **The secret scan** finds stored and minted secrets in a few encodings. It is
-  a last net, not a data loss product.
+- **The secret scan** finds stored and minted secrets in a few encodings
+  (base64, percent, backslash and hex, three inside one another). It is a last
+  net, not a data loss product: a provider that means to get a secret past it
+  can reverse, compress or encrypt it. A piece of 19 bytes or more is found
+  wherever it lies; shorter parts only where they follow one another. A token
+  shape is matched within one value and over values that follow one another,
+  and a space ends it. A minted token is
+  forgotten when the vault seals or the server stops.
 - **The chain's tail** after the last checkpoint can be cut by someone with the
   data directory, and the whole directory can be put back to an earlier state.
   Only a checkpoint saved outside the host shows either; anchoring comes later.

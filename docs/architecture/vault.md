@@ -74,7 +74,8 @@ so where the source is chosen.
 
 The server starts sealed. While sealed it answers `/healthz`, refuses calls with
 `sealed`, and serves the admin socket. `whimsey seal`, `SIGTERM` and a fatal
-signal drop the KEK, minted tokens and fingerprints.
+signal drop the KEK, minted tokens and fingerprints. Unsealing fingerprints
+every secret again.
 
 In memory: core dumps are off (`RLIMIT_CORE` 0), the KEK is held in a locked
 page (`mlock`) and overwritten on seal, and a decrypted secret is overwritten

@@ -15,6 +15,7 @@ import (
 
 	"github.com/Vasant18/whimsey/internal/clock"
 	"github.com/Vasant18/whimsey/internal/model"
+	"github.com/Vasant18/whimsey/internal/scan"
 	"github.com/Vasant18/whimsey/internal/statefs"
 )
 
@@ -41,6 +42,7 @@ type Vault struct {
 	// shares given so far; a pointer, so that printing the vault shows none
 	pending *[]share
 	seals   uint64 // counts Seal, so that what started before it cannot undo it
+	known   *scan.Set
 }
 
 // ref is the live version of a credential. It is kept while unsealed, so a file
@@ -204,7 +206,7 @@ func Open(dataDir string, lock *statefs.Lock, clk clock.Clock) (*Vault, error) {
 	}
 	// Room for every share there can be, so that growing leaves no copy behind.
 	pending := make([]share, 0, 255)
-	v := &Vault{dataDir: dataDir, dir: dir, clock: clk, pending: &pending}
+	v := &Vault{dataDir: dataDir, dir: dir, clock: clk, pending: &pending, known: scan.New()}
 	if _, err := readHeader(dir); err != nil {
 		dir.Close()
 		return nil, err
@@ -250,6 +252,10 @@ func (v *Vault) Sealed() bool {
 	return v.key == nil
 }
 
+// Known finds every secret this vault has opened since it was unsealed, and the
+// tokens minted from them that were added to it. It is closed while sealed.
+func (v *Vault) Known() *scan.Set { return v.known }
+
 // Seal drops the key. It does not wait for a passphrase to be stretched or for
 // shares to be handed out.
 func (v *Vault) Seal() {
@@ -265,6 +271,7 @@ func (v *Vault) sealLocked() {
 		v.key = nil
 	}
 	v.index, v.head = nil, nil
+	v.known.Close()
 	v.dropShares()
 }
 
@@ -376,7 +383,7 @@ func (v *Vault) unseal(h *header, kek []byte, seals uint64) error {
 	if !matches(h, kek) {
 		return ErrWrongKey
 	}
-	index, err := v.load(h, kek)
+	index, marks, err := v.load(h, kek)
 	if err != nil {
 		return err
 	}
@@ -394,5 +401,6 @@ func (v *Vault) unseal(h *header, kek []byte, seals uint64) error {
 		return ErrSealed
 	}
 	v.key, v.head, v.index = key, h, index
+	v.known.Open(marks...)
 	return nil
 }
