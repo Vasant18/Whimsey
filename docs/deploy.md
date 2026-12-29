@@ -139,10 +139,28 @@ Which key source:
 |---|---|---|
 | `passphrase` | a person runs `whimsey unseal` | one custodian |
 | `shamir --shares 3 --threshold 2` | two of three people unseal | no single person may open it |
-| `keyfile --key-file /etc/whimsey/secrets/kek` | starts by itself | unattended restarts matter more; the key file is as sensitive as the vault |
+| `keyfile --key-file F` | starts by itself | unattended restarts matter more; the key file is as sensitive as the vault |
 
-For `keyfile`, also uncomment `LoadCredential=kek:…` in the unit and set
-`[key] file = "/run/credentials/whimsey.service/kek"` in `whimsey.toml`.
+With shares, `init` prints them once, and each custodian runs
+`whimsey unseal --share`.
+
+For a key file, `init` as the `whimsey` user cannot write into the root-only
+`secrets` folder, so make the key aside and move it there:
+
+```
+sudo install -d -o whimsey -g whimsey -m 700 /run/whimsey-setup
+sudo -u whimsey whimsey init --key keyfile --key-file /run/whimsey-setup/kek
+sudo install -m 600 /run/whimsey-setup/kek /etc/whimsey/secrets/kek
+sudo rm -r /run/whimsey-setup
+```
+
+Then uncomment `LoadCredential=kek:…` in the unit and add to `whimsey.toml`
+(`init` also prints a note about this, naming the temporary path):
+
+```
+[key]
+file = "/run/credentials/whimsey.service/kek"
+```
 
 The unit file passes `systemd-analyze verify`. It has not been run under a
 booted systemd by us, so watch `journalctl -u whimsey` on the first start.
