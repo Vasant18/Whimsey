@@ -237,16 +237,17 @@ func TestControlPlaneFailureRefuses(t *testing.T) {
 		case "another agent":
 			io.WriteString(rw, `{"decision":"allow","step":"role","rule":"","agent":"admin-agent"}`)
 		case "stall":
-			time.Sleep(400 * time.Millisecond)
+			// The body is read, so that the server notices the caller leave.
+			io.Copy(io.Discard, r.Body)
+			<-r.Context().Done()
 		case "redirect":
 			http.Redirect(rw, r, "/elsewhere", http.StatusTemporaryRedirect)
 		}
 	}))
 	defer cp.Close()
-	client, err := shield.New(shield.Config{URL: cp.URL, PlaneToken: strings.Repeat("plane-", 4), Timeout: 100 * time.Millisecond})
+	client, err := shield.New(shield.Config{URL: cp.URL, PlaneToken: strings.Repeat("plane-", 4), Timeout: 2 * time.Second})
 	must(t, err)
 	w := start(t, func(o *Options) { o.Shield = client })
-	held := 0
 	for m, want := range map[string]model.Code{
 		"500": model.CodeControlPlaneUnavailable, "403": model.CodeControlPlaneRefused,
 		"garbage": model.CodeControlPlaneRefused, "extra": model.CodeControlPlaneRefused,
@@ -264,7 +265,7 @@ func TestControlPlaneFailureRefuses(t *testing.T) {
 	cp.Close()
 	_, err = w.call("things", "peek", map[string]any{"text": "gone"})
 	wantCode(t, err, model.CodeControlPlaneUnavailable)
-	if w.sent() != 0 || held != 0 || len(w.b.Calls(false, false)) != 0 {
+	if w.sent() != 0 || len(w.b.Calls(false, false)) != 0 {
 		t.Errorf("sent %d", w.sent())
 	}
 	if len(w.records(chain.KindCallRefused)) == 0 {
