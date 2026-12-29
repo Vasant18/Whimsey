@@ -217,6 +217,14 @@ func TestAPastedAddressIsHeldToTheSameRules(t *testing.T) {
 	}
 }
 
+func TestAnAnswerWithAnErrorGivesNoCode(t *testing.T) {
+	f, q := start(t, false)
+	code, err := f.Pasted(f.RedirectURI() + "?state=" + url.QueryEscape(q.Get("state")) + "&error=access_denied&code=4%2F0AbC")
+	if err == nil || code != nil {
+		t.Error(string(code), err)
+	}
+}
+
 func TestADeclinedSignInEnds(t *testing.T) {
 	for _, reason := range []string{"access_denied", "something\x1b[2Jelse"} {
 		f, q := start(t, false)

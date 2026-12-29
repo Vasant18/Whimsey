@@ -166,3 +166,17 @@ func TestCheckAppliesTheBoundsAgain(t *testing.T) {
 	change("a capital domain", func(f map[string]any, _ *model.Effect) { f["cc"] = []any{"lee@ACME.example"} })
 	change("a stranger", func(f map[string]any, _ *model.Effect) { f["to"] = []any{"e@evil.example"} })
 }
+
+// Without a footer, a body that ends like one is the agent's own text.
+func TestABodyThatEndsLikeAFooterStaysWhole(t *testing.T) {
+	c := conn()
+	c.Agent = "support-agent"
+	body := "Done." + connector.Footer(c.Agent)
+	e := rendered(t, "send_message", with(sample["send_message"], "body", body), c)
+	if e.Fields["body"] != body {
+		t.Fatal(e.Fields["body"])
+	}
+	if err := tools(t, conn())["send_message"].Check(e, c); err != nil {
+		t.Error(err)
+	}
+}
