@@ -1,0 +1,7 @@
+#!/bin/sh
+# veilctl as the person who administers AgentShield and approves calls.
+set -eu
+VEILCTL_TOKEN=$(cat /etc/operator/admin.token)
+VEILCTL_APPROVER_TOKEN=$(cat /etc/operator/approver.token)
+export VEILCTL_TOKEN VEILCTL_APPROVER_TOKEN
+exec veilctl "$@"

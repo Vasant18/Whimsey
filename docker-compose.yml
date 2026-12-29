@@ -1,0 +1,110 @@
+# The demo: Whimsey, an AgentShield control plane, fake GitHub, Slack and
+# Google, a person's shell and an agent's. No real account is used. Run it with
+# `make demo`, which also does the steps a person would do.
+#
+# Each container mounts only its own secrets. `setup` is the one exception: it
+# plays the installer, writes each program's files into that program's volume,
+# has no network and exits.
+name: whimsey-demo
+
+x-hardened: &hardened
+  user: "65532:65532"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+
+x-tools: &tools
+  <<: *hardened
+  image: whimsey-demo-tools
+  build: {context: ., target: demo}
+
+services:
+  setup:
+    <<: *tools
+    profiles: [setup]
+    network_mode: none
+    entrypoint: [demo-setup]
+    volumes:
+      - whimsey-etc:/demo/whimsey
+      - shield-etc:/demo/shield
+      - fake-github-etc:/demo/fake-github
+      - fake-slack-etc:/demo/fake-slack
+      - fake-google-etc:/demo/fake-google
+      - operator-etc:/demo/operator
+      - agent-etc:/demo/agent
+
+  shield:
+    <<: *tools
+    entrypoint: [demo-shield]
+    volumes:
+      - shield-etc:/etc/veilcp:ro
+      - shield-data:/var/lib/veilcp
+    ports: ["127.0.0.1:18107:18107"]
+
+  fake-github:
+    <<: *tools
+    entrypoint: [fakesaas, --only, github, --listen-base, "fake-github:18101",
+      --tls-cert, /etc/fake/cert.pem, --tls-key, /etc/fake/key.pem, --app-key-out, /tmp/app.pem]
+    volumes: ["fake-github-etc:/etc/fake:ro"]
+
+  fake-slack:
+    <<: *tools
+    entrypoint: [fakesaas, --only, slack, --listen-base, "fake-slack:18102",
+      --tls-cert, /etc/fake/cert.pem, --tls-key, /etc/fake/key.pem, --slack-token-out, /tmp/slack.token]
+    volumes: ["fake-slack-etc:/etc/fake:ro"]
+
+  fake-google:
+    <<: *tools
+    entrypoint: [fakesaas, --only, google, --listen-base, "fake-google:18103",
+      --tls-cert, /etc/fake/cert.pem, --tls-key, /etc/fake/key.pem, --google-client-out, /tmp/client.json]
+    volumes: ["fake-google-etc:/etc/fake:ro"]
+
+  whimsey:
+    <<: *hardened
+    image: whimsey:demo
+    build:
+      context: .
+      target: whimsey
+      args:
+        VERSION: ${VERSION:-v0.1.0}
+        COMMIT: ${COMMIT:-unknown}
+        DATE: ${DATE:-unknown}
+    volumes:
+      - whimsey-etc:/etc/whimsey:ro
+      - whimsey-data:/var/lib/whimsey
+    ports: ["127.0.0.1:18100:18100"]
+
+  operator:
+    <<: *tools
+    entrypoint: [sleep, infinity]
+    environment:
+      VEILCTL_URL: https://shield:18107
+      SSL_CERT_FILE: /etc/operator/ca.pem
+    volumes: ["operator-etc:/etc/operator:ro"]
+
+  agent:
+    <<: *tools
+    entrypoint: [sleep, infinity]
+    environment:
+      VEILCTL_URL: https://shield:18107
+      SSL_CERT_FILE: /etc/agent/ca.pem
+    volumes: ["agent-etc:/etc/agent:ro"]
+
+volumes:
+  whimsey-etc:
+  whimsey-data:
+  shield-etc:
+  shield-data:
+  fake-github-etc:
+  fake-slack-etc:
+  fake-google-etc:
+  operator-etc:
+  agent-etc:
+
+networks:
+  default:
+    # A fixed range, so that each credential can name it: the fakes are on
+    # private addresses, which Whimsey refuses to dial unless told.
+    ipam:
+      config: [{subnet: 10.181.57.0/24}]

@@ -1,0 +1,52 @@
+# syntax=docker/dockerfile:1
+#
+#   docker build -t whimsey:0.1.0 .          the broker alone (the default)
+#   docker build --target demo .             tools and fakes for the compose demo
+ARG GO_VERSION=1.27.4
+ARG ALPINE_VERSION=3.22
+
+FROM golang:${GO_VERSION}-alpine AS build
+ARG VERSION=v0.1.0
+ARG COMMIT=unknown
+ARG DATE=unknown
+WORKDIR /src
+ENV CGO_ENABLED=0
+COPY go.mod go.sum ./
+RUN go mod download && go mod verify
+COPY cmd ./cmd
+COPY internal ./internal
+COPY policy ./policy
+RUN go build -trimpath -buildvcs=false \
+	-ldflags "-s -w -buildid= -X main.version=${VERSION#v} -X main.commit=$COMMIT -X main.date=$DATE" \
+	-o /out/whimsey ./cmd/whimsey
+
+FROM build AS fakes
+RUN go build -trimpath -buildvcs=false -o /out/fakesaas ./cmd/fakesaas
+
+# AgentShield's control plane, at the version contracttest/go.mod pins.
+FROM golang:${GO_VERSION}-alpine AS shield
+WORKDIR /src/contracttest
+ENV CGO_ENABLED=0 GOWORK=off
+COPY contracttest/go.mod contracttest/go.sum ./
+RUN go build -trimpath -ldflags "-s -w -X main.version=0.1.2" -o /out/ \
+	github.com/Vasant18/veil/controlplane/cmd/veilcp github.com/Vasant18/veil/controlplane/cmd/veilctl
+
+FROM alpine:${ALPINE_VERSION} AS demo
+RUN apk add --no-cache curl jq openssl
+COPY --from=shield /out/veilcp /out/veilctl /usr/local/bin/
+COPY --from=fakes /out/fakesaas /usr/local/bin/
+COPY --chmod=755 examples/demo/bin/ /usr/local/bin/
+# A new volume takes the owner of the folder it is mounted on.
+RUN for d in /demo/whimsey /demo/shield /demo/fake-github /demo/fake-slack /demo/fake-google \
+		/demo/operator /demo/agent /var/lib/veilcp /etc/veilcp /etc/fake /etc/operator /etc/agent; do \
+		install -d -o 65532 -g 65532 -m 700 "$d"; done
+USER 65532:65532
+
+FROM alpine:${ALPINE_VERSION} AS whimsey
+COPY --from=build /out/whimsey /usr/local/bin/whimsey
+COPY policy/whimsey.toml /usr/share/whimsey/policy.toml
+RUN install -d -o 65532 -g 65532 -m 700 /var/lib/whimsey /etc/whimsey
+USER 65532:65532
+ENV WHIMSEY_CONFIG=/etc/whimsey/whimsey.toml
+ENTRYPOINT ["whimsey"]
+CMD ["serve"]

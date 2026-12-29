@@ -1,0 +1,13 @@
+#!/bin/sh
+# One request to Whimsey as the demo agent: agent-call METHOD PATH [BODY [JQ]].
+# It asks AgentShield for a short token with the agent's own key, and prints the
+# HTTP status and the answer, or the part of it that JQ picks.
+set -eu
+token=$(veilctl agent token -agent support-agent -key /etc/agent/agent.key -aud whimsey -ttl 5m 2>/dev/null)
+method=$1 path=$2 body=${3:-} pick=${4:-.}
+set --
+if [ -n "$body" ]; then set -- -H 'Content-Type: application/json' --data-binary "$body"; fi
+code=$(curl -sS --cacert /etc/agent/ca.pem -o /tmp/answer -w '%{http_code}' \
+	-H "Authorization: Bearer $token" -X "$method" "$@" "https://whimsey:18100$path")
+printf 'HTTP %s  ' "$code"
+jq -c "$pick" /tmp/answer

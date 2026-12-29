@@ -1,0 +1,9 @@
+#!/bin/sh
+# The control plane, with its admin token read from its own volume.
+set -eu
+VEILCP_ADMIN_TOKEN=$(cat /etc/veilcp/admin.token)
+export VEILCP_ADMIN_TOKEN
+exec veilcp -listen 0.0.0.0:18107 -db /var/lib/veilcp/veilcp.db \
+	-tls-cert /etc/veilcp/cert.pem -tls-key /etc/veilcp/key.pem \
+	-planes /etc/veilcp/planes.txt -approvers /etc/veilcp/approvers.txt \
+	-issuer-key /var/lib/veilcp/issuer.key

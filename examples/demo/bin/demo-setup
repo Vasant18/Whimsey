@@ -1,0 +1,116 @@
+#!/bin/sh
+# Plays the person who installs the demo. `init` makes a certificate authority,
+# certificates and tokens, and puts each program's files in its own volume.
+# `config PIN` writes Whimsey's configuration once the control plane's issuer
+# key is known.
+set -eu
+umask 077
+demo=/demo
+
+random() { openssl rand -hex 24; }
+curve="-newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes"
+
+init() {
+	work=$(mktemp -d)
+	trap 'rm -rf "$work"' EXIT
+	cd "$work"
+	# The authority's key is made here, in memory, and thrown away.
+	openssl req -x509 $curve -keyout ca.key -out ca.pem -days 30 -subj "/CN=whimsey demo CA" \
+		-addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" 2>/dev/null
+	for name in whimsey shield fake-github fake-slack fake-google; do
+		printf 'basicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:%s,DNS:localhost,IP:127.0.0.1\n' \
+			"$name" >ext
+		openssl req $curve -keyout "$demo/$name/key.pem" -out csr -subj "/CN=$name" 2>/dev/null
+		openssl x509 -req -in csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 30 -extfile ext \
+			-out "$demo/$name/cert.pem" 2>/dev/null
+	done
+	for name in whimsey operator agent; do cp ca.pem "$demo/$name/ca.pem"; done
+
+	admin=admin-$(random) approver=approver-$(random) plane=plane-$(random)
+	printf '%s\n' "$admin" >$demo/shield/admin.token
+	printf 'whimsey %s\n' "$plane" >$demo/shield/planes.txt
+	printf 'carol %s\n' "$approver" >$demo/shield/approvers.txt
+	printf '%s\n' "$plane" >$demo/whimsey/plane-token
+	printf '%s\n' "$admin" >$demo/operator/admin.token
+	printf '%s\n' "$approver" >$demo/operator/approver.token
+	printf 'demo passphrase %s\n' "$(random)" >$demo/operator/passphrase
+	veilctl agent keygen -out $demo/agent/agent.key >/dev/null
+	cp $demo/agent/agent.key.pub $demo/operator/agent.key.pub
+	echo "certificates, tokens and the agent's key made"
+}
+
+config() {
+	cd $demo/whimsey
+	mkdir -p connections
+	cat >whimsey.toml <<TOML
+schema = "whimsey.config/1"
+data_dir = "/var/lib/whimsey"
+connections_dir = "connections"
+listen = "0.0.0.0:18100"
+
+[tls]
+cert = "cert.pem"
+key = "key.pem"
+
+[agentshield]
+url = "https://shield:18107"
+plane_token_file = "plane-token"
+issuer_keys = ["sha256:$1"]
+ca_file = "ca.pem"
+TOML
+	cat >connections/github.toml <<'TOML'
+schema = "whimsey.connection/1"
+connector = "github"
+credential = "github-app"
+mode = "shared"
+app_id = 123456
+installation_id = 7654321
+base_url = "https://fake-github:18101"
+ca_file = "../ca.pem"
+
+[bounds]
+repos = ["acme/support", "acme/docs"]
+internal_repos = ["acme/support"]
+permissions_max = { issues = "write" }
+
+[selftest]
+target = "acme/support"
+TOML
+	cat >connections/slack.toml <<'TOML'
+schema = "whimsey.connection/1"
+connector = "slack"
+credential = "slack-bot"
+mode = "shared"
+base_url = "https://fake-slack:18102"
+ca_file = "../ca.pem"
+
+[bounds]
+channels = ["C0SUPPORT01"]
+internal_channels = ["C0SUPPORT01"]
+TOML
+	cat >connections/gmail.toml <<'TOML'
+schema = "whimsey.connection/1"
+connector = "gmail"
+credential = "google-support"
+mode = "user"
+user = "support@acme.example"
+agents = ["support-agent"]
+base_url = "https://fake-google:18103"
+ca_file = "../ca.pem"
+
+[bounds]
+internal_domains = ["acme.example"]
+send_to_domains = ["acme.example", "customer.example"]
+search_from_labels = ["Label_100"]
+TOML
+	echo "whimsey.toml and three connection files written"
+}
+
+case "${1:-}" in
+init) init ;;
+config) config "${2:?the issuer key fingerprint}" ;;
+*)
+	echo "usage: demo-setup init | config PIN" >&2
+	exit 2
+	;;
+esac
