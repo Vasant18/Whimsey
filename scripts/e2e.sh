@@ -73,6 +73,7 @@ openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out s
 
 admin_token=admin-$(openssl rand -hex 24)
 approver_token=approver-$(openssl rand -hex 24)
+second_token=approver-$(openssl rand -hex 24)
 plane_token=plane-$(openssl rand -hex 24)
 passphrase="e2e passphrase $(openssl rand -hex 12)"
 
@@ -98,7 +99,7 @@ pids+=($!)
 	--tls-cert server.pem --tls-key server.key --api-key-out billing.key >fakeapi.log 2>&1 &
 pids+=($!)
 printf 'whimsey %s\n' "$plane_token" >planes.txt
-printf 'carol %s\n' "$approver_token" >approvers.txt
+printf 'carol %s\ndan %s\n' "$approver_token" "$second_token" >approvers.txt
 VEILCP_ADMIN_TOKEN=$admin_token "$bin/veilcp" -listen "127.0.0.1:$shield_port" -db veilcp.db \
 	-tls-cert server.pem -tls-key server.key -planes planes.txt -approvers approvers.txt \
 	-issuer-key issuer.key >veilcp.log 2>&1 &
@@ -577,7 +578,18 @@ api "$support" POST "/v1/calls/$call/resume"
 is "a resume after a restart" "$code $(field .error.code)" "409 already_run"
 is "no comment after the restart" "$(comments docs)" 2
 
-step "exporting the vault: held, approved, written once"
+step "exporting the vault: held, approved by two people, written once"
+# Only now, with two approvers, does a role get to ask for an export.
+{
+	sed 's/^approvers = 1$/approvers = 2/' policy.toml
+	printf '\n[[role]]\nname = "operations"\nask = ["whimsey:vault_export"]\n'
+} >export-policy.toml
+whimsey policy check export-policy.toml >/dev/null 2>&1 || die "policy check of the export policy"
+status=0
+sed 's/^approvers = 2$/approvers = 1/' export-policy.toml >one.toml
+whimsey policy check one.toml >/dev/null 2>&1 || status=$?
+is "one approver for an export" "$status" 3
+veilctl authz push export-policy.toml -activate >/dev/null
 token ops-agent >ops.token
 export_vault() { # [--resume ID]: the exit code in $status
 	status=0
@@ -597,6 +609,9 @@ is "the agent API cannot take an export" "$code $(field .error.code)" "404 not_f
 export_vault --resume "$exporting"
 is "a resume before approval" "$status" 6
 approver approve "$asked" >/dev/null
+export_vault --resume "$exporting"
+is "a resume with one approval of two" "$status" 6
+VEILCTL_APPROVER_TOKEN=$second_token veilctl approve "$asked" >/dev/null
 export_vault --resume "$exporting"
 is "the export" "$status" 0
 [ -s vault.wxp ] || die "no file"

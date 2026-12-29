@@ -233,7 +233,7 @@ func TestPolicyCheck(t *testing.T) {
 	}
 	floor := "[[rule]]\nname = \"f\"\nwhen = 'call.args.ctx.floor == \"ask\"'\neffect = \"ask\"\n"
 	role := func(allow string) string {
-		return "anonymous = \"deny\"\n[[role]]\nname = \"a\"\nallow = [" + allow + "]\n" + floor
+		return "anonymous = \"deny\"\napprovers = 2\n[[role]]\nname = \"a\"\nallow = [" + allow + "]\n" + floor
 	}
 	for name, c := range map[string]struct {
 		text  string

@@ -891,3 +891,20 @@ canonical number.
 
 **Consequence:** a client with floating point numbers may round what it reads.
 The limits keep such a number finite there, but not exact.
+
+## One person cannot release the vault
+
+**Chosen:** the shipped policy carries the `operations` role, which may ask for
+`whimsey:vault_export`, only as comments. `whimsey policy check` reports every
+role that may ask for or allow the export while `approvers` is under 2.
+
+**Alternatives:** ship `approvers = 2` for the whole policy; have Whimsey count
+the approvals itself.
+
+**Why:** with one approver, one person, who may be the agent's own owner, can
+approve giving out every secret. Two approvers for every other call would be
+friction nobody asked for, and Whimsey does not decide who may approve.
+
+**Consequence:** an operator who wants exports raises `approvers`, which then
+holds for every approval of that policy. Whimsey cannot see the number a
+control plane was given: the check reads the file.

@@ -11,10 +11,11 @@ allow = ["gmail-support:search_messages", "gmail-support:get_message"]
 ask   = ["gmail-support:create_draft"]
 
 # The agent the operator runs `vault export` as. An export holds every secret:
-# set approvers = 2 or more, so that the agent's owner cannot be one of them.
-[[role]]
-name = "operations"
-ask  = ["whimsey:vault_export"]
+# take these lines in only with approvers = 2 or more above, so that no one
+# person, the agent's owner least of all, can give it out.
+# [[role]]
+# name = "operations"
+# ask  = ["whimsey:vault_export"]
 
 # Whimsey also sends require_approval for these calls; the rule keeps the
 # floor visible in the policy and covers a control plane without the field.

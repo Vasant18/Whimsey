@@ -18,6 +18,7 @@ import (
 // What is well formed is for veilctl to say.
 type policyFile struct {
 	Anonymous string `toml:"anonymous"`
+	Approvers int    `toml:"approvers"`
 	Role      []struct {
 		Name  string   `toml:"name"`
 		Allow []string `toml:"allow"`
@@ -82,6 +83,11 @@ func CheckPolicy(data []byte, links []broker.Link, registry *connector.Registry)
 				// Whimsey's own tool is there whatever is connected.
 				if match(server, model.ReservedConnection) && match(tool, model.ExportTool) {
 					servers, known = 1, 1
+					// AgentShield reads none as one.
+					if p.Approvers < 2 {
+						find("role %s: %q lets one person approve %s:%s, which gives out every secret; set approvers = 2 or more",
+							role.Name, permission, model.ReservedConnection, model.ExportTool)
+					}
 					if outright {
 						find("role %s: %q allows %s:%s, which cannot be undone, without a person",
 							role.Name, permission, model.ReservedConnection, model.ExportTool)

@@ -43,7 +43,7 @@ the others work on files.
 | `connector tools NAME` | | tools, risk, permissions, arguments | 2 |
 | `reload` | server | reads connection files again; all or none | 2 |
 | `policy print` | | the shipped AgentShield policy | |
-| `policy check FILE` | | the floor rule is there, anonymous is deny, no permission names an unknown tool, no irreversible tool is allowed outright | 3 findings |
+| `policy check FILE` | | the floor rule is there, anonymous is deny, no permission names an unknown tool, no irreversible tool is allowed outright, and no role may ask for `whimsey:vault_export` with `approvers` under 2 | 3 findings |
 | `calls [--pending\|--unresolved]` | server | held calls, never their content | 4 |
 | `calls resolve ID --sent\|--not-sent` | server | closes an unknown outcome after checking at the provider | 1 |
 | `taint list`, `taint clear AGENT` | server | session taint | 4 |

@@ -21,6 +21,7 @@ listed test does not exist in the repository once the part that owns it is in.
 | A token is kept only for the named account and exactly the scopes asked | `TestASignInThatDoesNotSayWhoOrWhatIsRefused` | `mint` |
 | A token is used only by a connection of the account that consented | `TestATokenActsForTheAccountThatConsented` | `mint` |
 | An export needs a spent approval and opens only with the recipient key | `TestExportNeedsSpentApproval` | `export` |
+| The shipped policy grants no export, and a policy under which one person can approve it is reported | `TestOneApproverCannotReleaseTheVault` | `config` |
 | What a person approved is the recipient and exactly the credentials that are sealed | `TestAnExportIsBoundToWhatWasApproved` | `export` |
 | An export is sealed to and opened with MLKEM768-X25519 keys only | `TestExportRefusesClassicalKeys` | `vault` |
 | Only a whole file signed by the named source vault is imported | `TestImportNeedsTheSourceSignature` | `vault` |

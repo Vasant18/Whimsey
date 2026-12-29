@@ -113,7 +113,8 @@ starts and refuses one whose key has another ID. The public checkpoint key that
 3. The approvers compare the key ID with the one they wrote down at set-up, so a
    changed configuration is noticed, and answer with `veilctl`. Set
    `approvers = 2` or more: AgentShield then does not let the agent's owner be one
-   of them.
+   of them. The shipped policy grants the export to no role until then, and
+   `whimsey policy check` reports a policy that grants it with one approver.
 4. The operator runs the command again with `--resume ID`. Whimsey builds the
    call anew and offers the approval only if it is byte for byte the one that
    was held: a changed recipient, or a credential added, removed or rotated,

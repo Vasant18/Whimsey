@@ -43,6 +43,7 @@ type plane struct {
 	issuer  *veiltoken.Issuer
 	admin   string
 	carol   string
+	dan     string
 	whimsey string
 	laptop  string
 	client  *shield.Client
@@ -71,7 +72,7 @@ func startBare(t testing.TB) *plane {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := &plane{t: t, admin: secret("admin"), carol: secret("carol"), whimsey: secret("plane"), laptop: secret("laptop"),
+	p := &plane{t: t, admin: secret("admin"), carol: secret("carol"), dan: secret("dan"), whimsey: secret("plane"), laptop: secret("laptop"),
 		keys: map[string]ed25519.PrivateKey{}}
 	srv, err := server.New(st, p.admin, map[string]string{"whimsey": p.whimsey, "laptop": p.laptop})
 	if err != nil {
@@ -86,7 +87,7 @@ func startBare(t testing.TB) *plane {
 		t.Fatal(err)
 	}
 	srv.SetSealer(sealer)
-	if err := srv.SetApprovers(map[string]string{"carol": p.carol}); err != nil {
+	if err := srv.SetApprovers(map[string]string{"carol": p.carol, "dan": p.dan}); err != nil {
 		t.Fatal(err)
 	}
 	p.server = httptest.NewUnstartedServer(srv.Handler())
