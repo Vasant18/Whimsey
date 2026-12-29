@@ -38,8 +38,8 @@ type place struct {
 // layers is the table of overview.md. A new package is added here.
 var layers = map[string]place{
 	"cmd/whimsey": {level: command}, "cmd/fakesaas": {level: command}, "cmd/whimsey-attack": {level: command},
-	"internal/fakegithub": {level: edge},
-	"internal/server":     {level: edge}, "internal/admin": {level: edge}, "internal/config": {level: edge},
+	"internal/fakegithub": {level: edge}, "internal/fakeslack": {level: edge},
+	"internal/server": {level: edge}, "internal/admin": {level: edge}, "internal/config": {level: edge},
 	"internal/broker": {level: flow},
 	"internal/egress": {netOrState, "net"}, "internal/mint": {netOrState, "net"}, "internal/shield": {netOrState, "net"},
 	"internal/vault": {netOrState, "state"}, "internal/chain": {netOrState, "state"},
@@ -78,7 +78,7 @@ var dependencies = map[string]string{
 
 // helpers are not the broker: the fakes and the attack suite. Only another
 // helper imports one, outside tests.
-var helpers = []string{"cmd/fakesaas", "cmd/whimsey-attack", "internal/fakegithub"}
+var helpers = []string{"cmd/fakesaas", "cmd/whimsey-attack", "internal/fakegithub", "internal/fakeslack"}
 
 var (
 	networkImporters = []string{"internal/egress", "internal/shield", "internal/server", "internal/admin"}

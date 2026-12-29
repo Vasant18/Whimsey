@@ -54,6 +54,7 @@ listed test does not exist in the repository once the part that owns it is in.
 | A GitHub effect is checked again on the connection as it is when it runs | `TestCheckAppliesTheBoundsAgain` | `github` |
 | A Slack call names only a channel its connection lists, by its ID, and never a user or a direct message | `TestOnlyListedChannels` | `slack` |
 | A Slack message is sent so that no mention, disguised link or date in it is read as one | `TestNothingIsAControlSequence` | `slack` |
+| What Slack shows of a posted message is what was approved; it notifies nobody and fetches no address | `TestSlackShowsWhatWasApproved` | `fakeslack` |
 | A write that the provider may have done is kept as unresolved, not as failed | `TestAnAnswerThatDoesNotSayWhatBecameOfAWrite` | `broker` |
 
 ## The MCP endpoint
