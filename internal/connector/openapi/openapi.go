@@ -193,6 +193,10 @@ func (im *importer) tool(o connector.Operation, paths map[string]any, at []place
 		if err := im.tighten(s, o.Limits[key]); err != nil {
 			return none, fmt.Errorf("limit %s: %w", quote(key), err)
 		}
+		// What is left out takes the provider's default, which no limit holds.
+		if l := o.Limits[key]; l.Maximum != nil || l.Minimum != nil || l.Pattern != nil || l.Enum != nil {
+			require(t.root, key)
+		}
 	}
 	if t.args, err = schema.Compile(*t.root); err != nil {
 		return none, err

@@ -456,7 +456,9 @@ path template) and what was given of `path`, `query` and `body`. Records keep
 `minimum`, `maxLength`, `pattern` and `enum` can only tighten: where the
 document is stricter, it holds. A limit that names no argument, sets nothing,
 leaves no value or adds a second pattern stops the connection. A pattern must
-match the whole value.
+match the whole value. An argument with a `maximum`, `minimum`, `pattern` or
+`enum` has to be given, and a list on the way to it has to hold an item: left
+out, it would take the provider's default, which the limit does not hold.
 
 **Answers.** `application/json`, and the `+json` types the document lists for a
 success. Every answer is marked untrusted, that of a write too.

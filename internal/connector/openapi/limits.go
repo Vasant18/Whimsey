@@ -32,6 +32,22 @@ func argument(root *schema.Schema, key string) *schema.Schema {
 	return s
 }
 
+// require makes what a limit names part of every call, each list on the way
+// holding at least one item.
+func require(root *schema.Schema, key string) {
+	s := root
+	for _, part := range strings.Split(key, ".") {
+		if !slices.Contains(s.Required, part) {
+			s.Required = append(s.Required, part)
+		}
+		for s = s.Properties[part]; s.Type == schema.Array; s = s.Items {
+			if s.MinItems == nil || *s.MinItems < 1 {
+				s.MinItems = new(1)
+			}
+		}
+	}
+}
+
 // tighten applies one limit of a connection. The stricter of the document's
 // bound and the operator's holds, so no limit can loosen one.
 func (im *importer) tighten(s *schema.Schema, l connector.Limit) error {
