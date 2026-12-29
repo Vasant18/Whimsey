@@ -82,6 +82,8 @@ base      internal/model     IDs, names, Effect, Request, error codes
 
           internal/archtest  the import-rule tests
           internal/testkit   helpers imported only by tests
+          internal/fakegithub  a fake GitHub; only fakes, the attack suite and
+                               tests import it
 contracttest/            sibling module: a real AgentShield control plane
 ```
 

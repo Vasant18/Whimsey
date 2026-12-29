@@ -38,7 +38,8 @@ type place struct {
 // layers is the table of overview.md. A new package is added here.
 var layers = map[string]place{
 	"cmd/whimsey": {level: command}, "cmd/fakesaas": {level: command}, "cmd/whimsey-attack": {level: command},
-	"internal/server": {level: edge}, "internal/admin": {level: edge}, "internal/config": {level: edge},
+	"internal/fakegithub": {level: edge},
+	"internal/server":     {level: edge}, "internal/admin": {level: edge}, "internal/config": {level: edge},
 	"internal/broker": {level: flow},
 	"internal/egress": {netOrState, "net"}, "internal/mint": {netOrState, "net"}, "internal/shield": {netOrState, "net"},
 	"internal/vault": {netOrState, "state"}, "internal/chain": {netOrState, "state"},
@@ -73,8 +74,9 @@ var dependencies = map[string]string{
 	"github.com/Vasant18/krypt":       "internal/vault",
 }
 
-// helpers are programs that are not the broker: fakes and the attack suite.
-var helpers = []string{"cmd/fakesaas", "cmd/whimsey-attack"}
+// helpers are not the broker: the fakes and the attack suite. Only another
+// helper imports one, outside tests.
+var helpers = []string{"cmd/fakesaas", "cmd/whimsey-attack", "internal/fakegithub"}
 
 var (
 	networkImporters = []string{"internal/egress", "internal/shield", "internal/server", "internal/admin"}
@@ -237,6 +239,8 @@ func (c *checker) mayImport(from, to string) bool {
 	a, b := layers[from], layers[to]
 	switch {
 	case a.level == 0 || b.level == 0:
+		return false
+	case slices.Contains(helpers, to) && !slices.Contains(helpers, from):
 		return false
 	case a.level == base:
 		return slices.Contains(baseImports[from], to)

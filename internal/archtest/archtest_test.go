@@ -72,6 +72,7 @@ func TestPlantedViolationsAreCaught(t *testing.T) {
 		"internal/strictjson: may not import unsafe",
 		"internal/weird: not in the layer table",
 		"internal/statefs/hidden.go: not built for linux or darwin",
+		"internal/server: may not import internal/fakegithub",
 	})
 	for _, g := range got {
 		// A type that names itself and holds no secret is not one.

@@ -26,7 +26,9 @@ all of the first four).
 `cmd/fakesaas` serves GitHub, Slack, Google and a small REST service, each on its
 own port, from the documented shapes. It checks what a provider would check: the
 App JWT signature, the token's repositories and permissions, the OAuth scopes,
-the client secret.
+the client secret. Each fake is a package of its own, such as
+`internal/fakegithub`, so that tests can run it in process; outside tests only
+`cmd/fakesaas` and the attack suite may import one.
 
 It keeps a **ledger** of every request it received. Tests assert on the ledger,
 not on what Whimsey says it did: a refused call leaves the ledger unchanged.
