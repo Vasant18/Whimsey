@@ -18,10 +18,11 @@ Whimsey per customer.
 
 ## Status
 
-Early. The core packages exist and are tested; there is no program to run yet,
-and nothing has been run against a real service. `make check` runs the tests and
-`make contract` runs the AgentShield client against a real control plane (Go 1.27,
-Linux or macOS). A starting AgentShield policy is in
+Early. GitHub works end to end: the broker, its HTTP API and the `whimsey`
+command are built and tested against a real AgentShield control plane and a
+fake GitHub. Nothing has been run against a real service. The other
+connectors, the MCP endpoint, break-glass export and release packaging are not
+built yet. A starting AgentShield policy is in
 [policy/whimsey.toml](policy/whimsey.toml).
 
 | Part | Status |
@@ -29,10 +30,26 @@ Linux or macOS). A starting AgentShield policy is in
 | Research | done |
 | Design | done |
 | Architecture | done |
-| Build | started: core types, strict decoding, argument schemas, state files, connector interfaces, the sealed vault, the signed record chain, provider calls and token minting (against stubs only), token verification and the AgentShield client, filtering of provider answers, the GitHub connector (against a fake GitHub only) |
+| Build | started: the sealed vault, the signed record chain, token minting, token verification and the AgentShield client, filtering of provider answers, the GitHub connector, the call pipeline with held calls, taint and limits, the agent API, the operator socket and the command |
 
-Planned first connectors: GitHub, Slack, Google (Gmail and Calendar), and any
-service described by an OpenAPI file.
+## Try it
+
+Go 1.27 on Linux or macOS.
+
+```
+make check      # tests, with the race detector
+make contract   # against a real AgentShield control plane
+make e2e        # the built programs, over TLS: read, held write, approval, resume, log verify
+go build ./cmd/whimsey
+```
+
+`scripts/e2e.sh` is a working example of the whole setup: the configuration, a
+connection file, the policy, and each command in order. An agent calls
+`POST /v1/call` with its AgentShield token; a person approves a held call with
+`veilctl approve`; `whimsey log verify` checks the record.
+
+First connectors: GitHub now; Slack, Google (Gmail and Calendar) and any service
+described by an OpenAPI file next.
 
 ## Read more
 
@@ -43,3 +60,4 @@ service described by an OpenAPI file.
 - [Formats](docs/architecture/formats.md), [API](docs/architecture/api.md) and [CLI](docs/architecture/cli.md).
 - [Vault and keys](docs/architecture/vault.md), [connectors](docs/architecture/connectors.md) and [policy with AgentShield](docs/architecture/policy.md).
 - [Security invariants](docs/architecture/security.md), [testing](docs/architecture/testing.md) and the [build plan](docs/architecture/build-plan.md).
+- [RUNNING.md](RUNNING.md): the test commands and ports.

@@ -672,6 +672,17 @@ shows as it is typed.
 short functions are less to trust than two modules in the process that holds
 the keys.
 
+## The command installs a connection file and the server reads it
+
+**Chosen:** `connector enable` and `disable` change files in `connections_dir`
+themselves and then call `reload`. No admin call takes a file or a path to
+write.
+
+**Alternatives:** send the file to the server to install.
+
+**Why:** the operator who may edit the directory can already change the files,
+and the server then has no way to be made to write outside it.
+
 ## What changed from DESIGN.md
 
 | Design said | Architecture says |

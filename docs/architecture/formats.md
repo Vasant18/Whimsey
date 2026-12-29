@@ -140,8 +140,8 @@ follows a clean shutdown, where the server leaves nothing behind it.
 
 | Kind | Body |
 |---|---|
-| `call.intent` | call_id, agent, jti, connection, tool, args_sha256, effect_sha256, step, rule, approval, approver_count, tainted, floor, connection_version, effect (redacted) |
-| `call.result` | call_id, status, host, method, path_template, bytes_in, bytes_out, response_sha256, redactions, duration_ms, undo |
+| `call.intent` | call_id, agent, jti, connection, tool, args_sha256, effect_sha256, step, rule, approval, tainted, floor, connection_version, effect (redacted) |
+| `call.result` | call_id, outcome (`done`, `failed`, `outcome_unknown`), code, status, host, method, path_template, bytes_in, bytes_out, response_sha256, redactions, duration_ms |
 | `call.refused` | call_id, agent, jti, connection, tool, code, step, rule, effect_sha256 |
 | `call.held` | call_id, agent, connection, tool, effect_sha256, approval, expires_ms |
 | `call.cancelled` | call_id, reason |
@@ -163,10 +163,15 @@ entry's ID; `cred.add`, `cred.rotate`, `cred.confirm` and `cred.revoke` also
 `to_version`. One without them is refused. The entry and version they add up to
 for each name are compared with the vault's after unsealing.
 
+A held call keeps no hash of the arguments it came from, so `args_sha256` is
+empty in the intent of a resume. AgentShield's answer does not say how many
+approvers there were; its own log does. No connector records an `undo` yet.
+
 The redacted effect in `call.intent` replaces `body`, `text` and other fields a
 tool marks as content with `{"sha256": …, "bytes": …}`. A connection with
-`record_content = true` also keeps the whole tree, sealed, under
-`chain/content/<effect hash>`.
+`record_content = true`, which would also keep the whole tree sealed, is not
+built yet and is refused when the connection is loaded. An effect too large for
+a record is recorded as the hash and length of its tree.
 
 Requests with no valid token are counted in memory and summarised in
 `refused.summary`, so they cannot fill the disk.

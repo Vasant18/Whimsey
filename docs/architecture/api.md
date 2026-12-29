@@ -128,13 +128,17 @@ admin in v0.1.
 | `GET /admin/credentials`, `POST /admin/credentials` | `cred list`, `cred add` |
 | `POST /admin/credentials/{name}/rotate`, `…/confirm` | `cred rotate` |
 | `DELETE /admin/credentials/{name}` | `cred remove` |
-| `POST /admin/oauth/exchange` | `cred add --kind oauth-refresh` |
+| `POST /admin/oauth/exchange` | `cred add --kind oauth-refresh`; not built yet |
 | `POST /admin/revoke` | `revoke` |
 | `POST /admin/reload` | `reload`, `connector enable`, `connector disable` |
 | `GET /admin/calls`, `POST /admin/calls/{id}/resolve` | `calls` |
 | `GET /admin/taint`, `DELETE /admin/taint/{agent}` | `taint` |
 | `POST /admin/vault/rekey` | `vault rekey` |
-| `POST /admin/vault/export` | `vault export` |
+| `POST /admin/vault/export` | `vault export`; not built yet |
 | `POST /admin/log/rotate-key` | `log rotate-key` |
 
-No admin endpoint returns a secret, and none approves a call.
+No admin endpoint returns a stored secret, and none approves a call. The one
+answer that holds key material is a rekey to Shamir shares: the new shares are
+sent once, before the rekey takes effect.
+
+`/mcp` is not built yet.

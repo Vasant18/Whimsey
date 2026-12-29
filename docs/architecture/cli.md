@@ -79,6 +79,34 @@ Each recorded call needs an `allow` of its own for the same agent, token,
 connection, tool, effect hash and step. The export's signatures are checked by
 `veilctl decisions verify`, not here.
 
+## What is read as a secret
+
+A secret comes from `--file` or from standard input, never from an argument. A
+terminal does not show what is typed.
+
+| `--kind` | What is read |
+|---|---|
+| `api-key` | the key itself |
+| `app-key` | the GitHub App's private key in PEM |
+| `oauth-client` | a JSON object with `client_id`, `client_secret`, `token_url` and `scopes` |
+| `oauth-refresh` | not built yet: its sign-in comes with the Google connectors |
+
+The newline at the end is not part of the secret. A passphrase or a share is one
+line.
+
+## Connection files
+
+`connector enable` and `connector disable` change the file in `connections_dir`
+and then have the server read the directory again; what the server refuses is
+put back as it was. So does `reload` after an edit by hand: all or none. The
+server records `connector.enable` or `connector.disable` for what changed.
+
+## Not built yet
+
+`vault export`, `vault import` and `selftest` answer that they are not built and
+exit 2. An `[export]` table in the configuration and `record_content = true` in
+a connection are refused for the same reason.
+
 ## Configuration example
 
 ```toml
