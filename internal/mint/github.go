@@ -126,7 +126,9 @@ func (m *Minter) installation(ctx context.Context, c Call, t egress.Target) (tok
 			return refuse(model.CodeInternal, "the app key cannot sign")
 		}
 		defer clear(jwt)
-		m.know(cred.Name, jwt)
+		if _, err := m.know(cred.Name, jwt); err != nil {
+			return err
+		}
 		url, err := egress.Join(t.BaseURL, "app", "installations", strconv.FormatInt(conn.InstallationID, 10), "access_tokens")
 		if err != nil {
 			return unreached("the token request", err)
@@ -164,8 +166,12 @@ func (m *Minter) installation(ctx context.Context, c Call, t egress.Target) (tok
 			return refuse(model.CodeUpstreamError, "GitHub's token is not used: "+err.Error())
 		}
 		defer clear(value)
+		marks, err := m.know(cred.Name, value)
+		if err != nil {
+			return err
+		}
 		token = egress.NewToken(value, egress.SealedBy(cred))
-		m.keep(generation, key, token, m.know(cred.Name, value), expires)
+		m.keep(generation, key, token, marks, expires)
 		return nil
 	})
 	return token, key, err

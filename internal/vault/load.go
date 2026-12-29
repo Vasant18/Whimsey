@@ -134,7 +134,15 @@ func (v *Vault) load(h *header, kek []byte) (map[string]ref, []scan.Marks, error
 				return nil, nil, err
 			}
 			for _, secret := range d.secrets() {
-				marks = append(marks, v.known.Mark(name, secret))
+				if len(secret) == 0 {
+					continue // this kind has no such value
+				}
+				m, err := v.known.Mark(name, secret)
+				if err != nil {
+					d.wipe()
+					return nil, nil, damaged(entryName(e.ID, e.Version), err)
+				}
+				marks = append(marks, m)
 			}
 			d.wipe()
 		}

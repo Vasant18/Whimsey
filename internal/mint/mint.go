@@ -252,12 +252,16 @@ func (m *Minter) cached(key string) (egress.Token, bool) {
 	return h.token, true
 }
 
-// know tells the scanner of a value that must not come back in any answer.
-func (m *Minter) know(credential string, value []byte) scan.Marks {
+// know tells the scanner of a value that must not come back in any answer. A
+// value it refuses is not to be used.
+func (m *Minter) know(credential string, value []byte) (scan.Marks, error) {
 	set := m.vault.Known()
-	marks := set.Mark(credential, value)
+	marks, err := set.Mark(credential, value)
+	if err != nil {
+		return scan.Marks{}, refuse(model.CodeUpstreamError, "a token cannot be watched for in answers, so it is not used")
+	}
 	set.Keep(marks)
-	return marks
+	return marks, nil
 }
 
 // keep caches a token that expires at expires, unless Forget was called since

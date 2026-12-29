@@ -109,3 +109,30 @@ func TestAFailedUnsealLeavesTheScannerClosed(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// A secret the scanner cannot know is refused before it is written: stored, it
+// would leave a vault that cannot be opened and searched.
+func TestASecretTooShortToWatchIsNotStored(t *testing.T) {
+	e := newEnv(t, SourceKeyFile)
+	for name, document := range map[string]map[string]any{
+		"client secret": {"client_id": "id", "client_secret": "abc", "token_url": "https://api.example/token"},
+		"two letters":   {"client_id": "id", "client_secret": "a      b", "token_url": "https://api.example/token"},
+	} {
+		if _, err := e.Add("short", KindOAuthClient, testOrigins, nil, doc(t, document)); err == nil {
+			t.Errorf("%s: stored", name)
+		}
+	}
+	if _, err := e.Add("spaced", KindAPIKey, testOrigins, nil, apiDoc("a      b")); err == nil {
+		t.Error("an api key of two letters was stored")
+	}
+	refresh := map[string]any{
+		"client_id": "id", "client_secret": random("secret"), "refresh_token": random("refresh"),
+		"token_url": "https://api.example/token", "scopes": []string{},
+	}
+	info, err := e.Add("google", KindOAuthRefresh, testOrigins, nil, doc(t, refresh))
+	must(t, err)
+	if _, err := e.Replace("google", info.Version, []byte("ab")); err == nil {
+		t.Error("a new refresh token of two letters was stored")
+	}
+	must(t, e.restart())
+}

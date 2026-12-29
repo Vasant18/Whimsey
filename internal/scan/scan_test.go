@@ -32,7 +32,8 @@ func setWith(secrets ...string) *Set {
 	s := New()
 	s.Open()
 	for i, secret := range secrets {
-		s.Add(fmt.Sprintf("entry-%d", i), []byte(secret))
+		// Some tests hand over what is too short to mark.
+		_ = s.Add(fmt.Sprintf("entry-%d", i), []byte(secret))
 	}
 	return s
 }
@@ -178,7 +179,11 @@ func TestAClosedSetRefusesToSearch(t *testing.T) {
 	if _, err := s.Find("text"); !errors.Is(err, ErrClosed) {
 		t.Errorf("adding opened it: %v", err)
 	}
-	s.Open(s.Mark("b", []byte(secretOf("", "b", 30))))
+	marks, err := s.Mark("b", []byte(secretOf("", "b", 30)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Open(marks)
 	if found(t, s, secret) == "" || found(t, s, secretOf("", "b", 30)) == "" {
 		t.Error("opening lost an entry")
 	}
@@ -282,5 +287,54 @@ func TestALoneSurrogateDoesNotHideWhatFollows(t *testing.T) {
 	}
 	if got := string(unescape([]byte(`\ud83d\ude00 \ud800\u0041`))); got != "\U0001F600 \ufffdA" {
 		t.Errorf("%q", got)
+	}
+}
+
+// A key is often stored with its breaks written out, or on one line.
+func TestAPrivateKeyIsKnownHoweverItIsLaidOut(t *testing.T) {
+	begin, end := "-----BEGIN "+"PRIVATE KEY-----", "-----END "+"PRIVATE KEY-----"
+	lines := []string{begin, filler("k0", 64), filler("k1", 64), filler("k2", 64), end}
+	for name, laid := range map[string]string{
+		"lines":           strings.Join(lines, "\n"),
+		"written out":     strings.Join(lines, `\n`),
+		"written out crs": strings.Join(lines, `\r\n`),
+		"one line":        strings.Join(lines, ""),
+		"spaced":          strings.Join(lines, " "),
+		"indented":        "  " + strings.Join(lines, "\n  "),
+		"inside json":     `{"private_key":"` + strings.Join(lines, `\n`) + `"}`,
+	} {
+		s := setWith(laid)
+		for what, text := range map[string]string{"a line": lines[2], "the body": strings.Join(lines[1:4], "\n")} {
+			if found(t, s, text) == "" {
+				t.Errorf("%s: %s not found", name, what)
+			}
+		}
+		for _, armor := range []string{begin, end, begin + "\n" + end} {
+			if found(t, s, armor) != "" {
+				t.Errorf("%s: the armor alone matched", name)
+			}
+		}
+	}
+}
+
+// A key too short to have a body of its own is fingerprinted as the text it is.
+func TestAShortKeyIsKnownAsText(t *testing.T) {
+	secret := "-----BEGIN " + "PRIVATE KEY-----" + filler("tiny", 12) + "-----END " + "PRIVATE KEY-----"
+	if found(t, setWith(secret), secret) == "" {
+		t.Error("not found")
+	}
+}
+
+func TestASecretThatCannotBeKnownIsAnError(t *testing.T) {
+	s := New()
+	s.Open()
+	for _, secret := range []string{"", "abc", "   ", "a      b", "\r\n\r\n\r\n"} {
+		_, err := s.Mark("x", []byte(secret))
+		if !errors.Is(err, ErrNoMarks) || !errors.Is(s.Add("x", []byte(secret)), ErrNoMarks) || Markable([]byte(secret)) {
+			t.Errorf("%q: %v", secret, err)
+		}
+	}
+	if err := s.Add("x", []byte("abcd")); err != nil || !Markable([]byte("abcd")) {
+		t.Errorf("four bytes: %v", err)
 	}
 }

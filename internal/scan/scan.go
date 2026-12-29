@@ -3,21 +3,22 @@
 package scan
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
-	"strings"
 	"sync"
 )
 
 const (
 	piece  = 10 // bytes of a secret that one fingerprint covers
 	least  = 4  // a shorter secret would match ordinary text
-	header = 32 // characters at the start of a private key that every key shares
+	header = 64 // characters at the start of a private key that other keys share
 )
 
 var (
@@ -26,6 +27,9 @@ var (
 	ErrClosed = errors.New("scan: the secrets are not loaded")
 	// ErrTooMuch is text that costs more to decode than one search may spend.
 	ErrTooMuch = errors.New("scan: too much to decode")
+	// ErrNoMarks is a secret too short to tell from ordinary text, which no
+	// search would find.
+	ErrNoMarks = errors.New("scan: a secret is too short to be watched for")
 )
 
 // Hit is a stored or minted secret, or a piece of one, seen in text.
@@ -82,9 +86,23 @@ func (s *Set) sum(window []byte) [sha256.Size]byte {
 	return [sha256.Size]byte(h.Sum(nil))
 }
 
+// Markable reports whether a secret can be fingerprinted. One that cannot must
+// not be stored or used.
+func Markable(secret []byte) bool {
+	found := false
+	for i, body := range bodies(secret) {
+		found = found || i == 0 && len(body) >= least
+		clear(body)
+	}
+	return found
+}
+
 // Mark fingerprints a secret without adding it.
-func (s *Set) Mark(label string, secret []byte) Marks {
+func (s *Set) Mark(label string, secret []byte) (Marks, error) {
 	out := Marks{label: label}
+	if !Markable(secret) {
+		return Marks{}, ErrNoMarks
+	}
 	for _, body := range bodies(secret) {
 		if len(body) < least {
 			continue
@@ -102,7 +120,7 @@ func (s *Set) Mark(label string, secret []byte) Marks {
 		}
 		clear(body)
 	}
-	return out
+	return out, nil
 }
 
 // bodies are the parts of a secret that tell it from any other, with no white
@@ -126,19 +144,26 @@ func bodies(secret []byte) [][]byte {
 	return out
 }
 
+var armor = regexp.MustCompile(`-----(?:BEGIN|END)[A-Za-z0-9 ]*-----`)
+
+// pemBody is what a private key holds between and around its markers, whether
+// its breaks are real, written out or missing. A body too short to tell from the
+// start of any key is not used.
 func pemBody(secret []byte) ([]byte, bool) {
-	text := string(secret)
-	if !strings.Contains(text, "PRIVATE KEY-----") {
+	if !bytes.Contains(secret, []byte("PRIVATE KEY")) || !armor.Match(secret) {
 		return nil, false
 	}
-	var body []byte
-	for line := range strings.Lines(text) {
-		if !strings.HasPrefix(line, "-----") {
-			body = append(body, compact([]byte(line))...)
-		}
+	text := armor.ReplaceAll(secret, []byte(" "))
+	defer clear(text)
+	for _, written := range []string{`\r`, `\n`} {
+		spaced := bytes.ReplaceAll(text, []byte(written), []byte(" "))
+		clear(text)
+		text = spaced
 	}
-	if len(body) <= header+piece {
-		return body, true
+	body := compact(text)
+	if len(body) < header+piece {
+		clear(body)
+		return nil, false
 	}
 	return body[header:], true
 }
@@ -191,7 +216,13 @@ func (s *Set) keep(all []Marks) {
 }
 
 // Add marks a secret and keeps it.
-func (s *Set) Add(label string, secret []byte) { s.Keep(s.Mark(label, secret)) }
+func (s *Set) Add(label string, secret []byte) error {
+	marks, err := s.Mark(label, secret)
+	if err == nil {
+		s.Keep(marks)
+	}
+	return err
+}
 
 // Open adds fingerprints and lets the set be searched.
 func (s *Set) Open(all ...Marks) {

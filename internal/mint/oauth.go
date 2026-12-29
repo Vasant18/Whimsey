@@ -41,8 +41,11 @@ func (m *Minter) refreshed(ctx context.Context, c Call) (token egress.Token, key
 		}
 		defer clear(grant.access)
 		key = digest([]byte(next), c.CA)
+		marks, err := m.know(cred.Name, grant.access)
+		if err != nil {
+			return err
+		}
 		token = egress.NewToken(grant.access, egress.SealedBy(cred))
-		marks := m.know(cred.Name, grant.access)
 		if grant.lifetime > 0 {
 			m.keep(generation, key, token, marks, m.clock.Now().Add(grant.lifetime))
 		}
@@ -128,13 +131,17 @@ func (m *Minter) exchangeRefresh(ctx context.Context, c Call, cred vault.Credent
 	if present && (!ok || len(next) == 0) {
 		return fail(m.spent(current))
 	}
-	m.know(name, next)
-	// Known even if it is never used: it is live at the provider.
-	access, _, ok := answer.text("access_token")
-	if ok {
-		m.know(name, access)
+	// Known even if it is never used: it is live at the provider. One too short
+	// to know is refused where it is used.
+	if access, _, ok := answer.text("access_token"); ok {
+		_, _ = m.know(name, access)
+		clear(access)
 	}
-	clear(access)
+	if present {
+		if _, err := m.know(name, next); err != nil {
+			return fail(m.spent(current))
+		}
+	}
 	// The new token is stored before anything else in the answer is looked at.
 	stored, to := current, from
 	if present && !bytes.Equal(next, cred.RefreshToken.Reveal()) {
@@ -203,8 +210,11 @@ func (m *Minter) client(ctx context.Context, c Call) (token egress.Token, key st
 			return refuse(model.CodeUpstreamError, "the access token is not used: "+err.Error())
 		}
 		defer clear(g.access)
+		marks, err := m.know(cred.Name, g.access)
+		if err != nil {
+			return err
+		}
 		token = egress.NewToken(g.access, egress.SealedBy(cred))
-		marks := m.know(cred.Name, g.access)
 		if g.lifetime > 0 {
 			m.keep(generation, key, token, marks, m.clock.Now().Add(g.lifetime))
 		}

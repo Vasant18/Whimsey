@@ -64,8 +64,8 @@ func goodDocuments(t testing.TB) map[Kind][]map[string]any {
 		KindAPIKey:       {{"value": filler("k-", 4)}},
 		KindAppKey:       {{"pem": rsaPEM()}, {"pem": pkcs8(t, testRSA())}},
 		KindOAuthRefresh: {refresh, full},
-		KindOAuthClient: {{"client_id": "cid", "client_secret": "x", "token_url": "https://a.example/t"},
-			{"client_id": "cid", "client_secret": "x", "token_url": "https://a.example/t", "scopes": []string{}}},
+		KindOAuthClient: {{"client_id": "cid", "client_secret": filler("cs-", 4), "token_url": "https://a.example/t"},
+			{"client_id": "cid", "client_secret": filler("cs-", 4), "token_url": "https://a.example/t", "scopes": []string{}}},
 		KindSigningKey: {{"seed": b64(make([]byte, ed25519.SeedSize))}},
 	}
 }
