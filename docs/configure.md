@@ -1,0 +1,131 @@
+# Configure
+
+Whimsey reads `whimsey.toml`, one file per connection, and nothing else. A key
+it does not know, spelled exactly, stops the load. A relative path is taken from
+the folder of the file that names it.
+
+The file is `/etc/whimsey/whimsey.toml`, or the one named by `--config FILE` or
+the `WHIMSEY_CONFIG` environment variable.
+
+## whimsey.toml
+
+| Key | Default | Meaning |
+|---|---|---|
+| `schema` | required | `"whimsey.config/1"` |
+| `data_dir` | required | the vault, the record chain and held calls; a short path, because the operator's socket is inside it |
+| `connections_dir` | required | the folder of connection files |
+| `listen` | required | IP address and port for agents, such as `127.0.0.1:18100` |
+| `public_url` | none | the `https` URL agents use, named in the OAuth resource metadata |
+| `[tls] cert`, `key` | none | without them only a loopback address is served |
+| `[agentshield] url` | required | the control plane, `https` |
+| `[agentshield] plane` | `"whimsey"` | this data plane's name: a token's `aud` must hold it |
+| `[agentshield] plane_token_file` | required | the token this plane proves itself with; others must not be able to read it |
+| `[agentshield] issuer_keys` | required | `sha256:` fingerprints of the issuer keys that may sign agent tokens |
+| `[agentshield] ca_file` | system roots | authority of the control plane's certificate |
+| `[agentshield] timeout` | `"5s"` | 100ms to 1m; no answer in time means refusal |
+| `[key] file` | none | the key file, for a vault made with `init --key keyfile` |
+| `[taint] window` | `"1h"` | how long after reading others' content an agent's writes wait; 15m to 720h |
+| `[limits] calls_per_minute` | 60 | per agent and connection, 1 to 100000 |
+| `[limits] external_writes_per_day` | 20 | per agent, 0 to 100000 |
+| `[limits] held_per_agent` | 20 | calls waiting for a person, 1 to 100000 |
+| `[limits] held_total` | 200 | the same, over all agents |
+| `[export] recipient_file` | none | the KRYPT public key `vault export` seals to; with no `[export]`, exports are refused |
+| `[export] fingerprint` | none | that key's ID, 32 hex characters |
+
+The JSON Schema is
+[config.schema.json](architecture/formats/config.schema.json).
+
+`reload` reads the connection files again. A change in `whimsey.toml` needs a
+restart, and after a restart the vault is sealed unless it has a key file.
+
+## Connection files
+
+`connections/<name>.toml`. The name is `[a-z][a-z0-9-]{0,31}` and is what the
+policy and the agent call it; `whimsey` is reserved. At most 100.
+
+| Key | Meaning |
+|---|---|
+| `schema` | `"whimsey.connection/1"` |
+| `connector` | `github`, `slack`, `gmail`, `gcalendar` or `openapi` |
+| `credential` | the name given to `whimsey cred add` |
+| `mode` | `shared`, or `user` for one person's account |
+| `user` | that person's address, for `user` mode |
+| `agents` | the agents that may use it; left out means any agent the policy allows |
+| `base_url` | the provider's address, for a self-hosted or test server; its origin must be one the credential was added with |
+| `ca_file` | authority for that address |
+| `unattended` | irreversible tools that may run without a person, if the policy allows them; leave it out |
+| `[selftest] target` | the repository, channel, label or calendar that `selftest --live` reads |
+
+`record_content = true` is not built and is refused.
+
+### github
+
+`app_id` and `installation_id`, and in `[bounds]`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `repos` | required | `owner/name`, all of one owner |
+| `internal_repos` | none | private repositories: a write there is internal; every other write asks a person |
+| `permissions_max` | required | the most a token may ask: `issues`, `contents`, `pull_requests`, each `read` or `write` |
+| `max_title`, `max_body` | 256, 16000 | characters |
+| `footer` | false | "Sent by agent NAME through Whimsey" on what is written |
+
+### slack
+
+| Key | Default | Meaning |
+|---|---|---|
+| `channels` | required | channel IDs, not names |
+| `internal_channels` | none | a write there is internal; every other write asks |
+| `max_text` | 4000 | characters, never more |
+| `footer` | false | as above |
+
+### gmail and gcalendar
+
+`mode = "user"`, `user` and `agents` are needed.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `send_to_domains` | none | domains mail and invitations may go to; `["*"]` means everyone |
+| `send_to_addresses` | none | single addresses; one of the two must name someone |
+| `internal_domains` | none | recipients here do not count as external |
+| `max_recipients` | 5 | `to`, `cc` and `bcc` together, 1 to 100 |
+| `search_from_labels` (gmail) | none | only mail with one of these labels is searched and read |
+| `labels` (gmail) | none | labels that may be put on or taken off |
+| `calendars` (gcalendar) | required | calendar IDs; `primary` is the user's own |
+| `max_subject` (gmail), `max_title` (gcalendar) | 200 | characters |
+| `max_body` | 16000 | characters |
+| `footer` | false | as above |
+
+### openapi
+
+`base_url` and `document` (an OpenAPI 3.0 or 3.1 file in JSON) are needed, and
+`auth`: `{ kind = "bearer" }`, `{ kind = "header", name = "X-Api-Key" }`,
+`{ kind = "basic", username = "…" }` or `{ kind = "client-credentials" }`. Each
+`[[operation]]` has:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `id` | required | the operationId in the document |
+| `tool` | required | the name the agent sees |
+| `fields` | required | the answer fields the agent may see; `[]` shows nothing |
+| `risk` | by method | `read`, `write` or `irreversible`; may only raise |
+| `external` | true for writes | whether a write leaves the organisation |
+| `limits` | none | tighter bounds on arguments, such as `{ "body.amount_cents" = { maximum = 5000 } }` |
+
+What the importer refuses is listed in
+[connectors](architecture/connectors.md#generic-rest-openapi).
+
+## Fixed limits
+
+These are not settings: a request body of 256 KiB; 64 requests and 32 long
+polls at once, of which one agent has 8 and 4; 8 calls under way per
+connection, 4 per agent; a result of 256 KiB, cut and marked `truncated`;
+30 seconds for a provider to answer.
+
+## The AgentShield policy
+
+Whimsey has no policy of its own. Start from `whimsey policy print`, give each
+agent's role the permissions it needs as `<connection>:<tool>`, and run
+`whimsey policy check FILE` before you load it. It reports a policy that lets
+an irreversible tool run unasked, that lacks the floor rule, or that lets one
+person release the vault. See [policy](architecture/policy.md).
