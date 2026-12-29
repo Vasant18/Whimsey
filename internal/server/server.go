@@ -366,20 +366,23 @@ func (s *Server) resume(w http.ResponseWriter, r *http.Request, claims token.Cla
 // status takes a place among the long polls if it waits, so that waiting agents
 // leave room for calls.
 func (s *Server) status(w http.ResponseWriter, r *http.Request) {
-	seconds := 0
+	seconds, bad := 0, false
 	if values, ok := r.URL.Query()["wait"]; ok {
 		n, err := strconv.Atoi(values[0])
-		if err != nil || len(values) != 1 || n < 0 || n > maxWait {
-			fail(w, &model.Error{Code: model.CodeBadRequest, Message: "wait is a number of seconds from 0 to 60", Field: "wait"})
-			return
+		bad = err != nil || len(values) != 1 || n < 0 || n > maxWait
+		if !bad {
+			seconds = n
 		}
-		seconds = n
 	}
 	places := s.requests
 	if seconds > 0 {
 		places = s.waits
 	}
 	s.agent(places, func(w http.ResponseWriter, r *http.Request, claims token.Claims, _ []byte) {
+		if bad {
+			fail(w, &model.Error{Code: model.CodeBadRequest, Message: "wait is a number of seconds from 0 to 60", Field: "wait"})
+			return
+		}
 		got, err := s.o.Broker.Status(r.Context(), claims, r.PathValue("id"), time.Duration(seconds)*time.Second)
 		if err != nil {
 			fail(w, err)

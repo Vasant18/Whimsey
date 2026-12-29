@@ -185,6 +185,10 @@ func TestNoTokenNoCall(t *testing.T) {
 			}
 		}
 	}
+	// Who asks is settled before what is asked.
+	if got := a.do("", "GET", paths[2][1]+"?wait=99", ""); got.status != 401 {
+		t.Errorf("a bad wait without a token: %d %s", got.status, got.body)
+	}
 	for _, p := range paths {
 		if got := a.do("", p[0], p[1]+"?access_token="+good, p[2]); got.status != 401 {
 			t.Errorf("a token in the query was read: %s %d", p[1], got.status)
