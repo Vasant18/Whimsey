@@ -16,8 +16,9 @@ var (
 	tag = regexp.MustCompile(`<[A-Za-z!/?]`)
 	// "&#8203;" is read as letters and shown as nothing.
 	entity = regexp.MustCompile(`&(#[0-9]+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);`)
-	// The text of this link shows as nothing, so only its address is left.
-	emptyLink = regexp.MustCompile(`\[(\s|\p{Zs}|\\\n)*\][(\[]`)
+	// The text of this link shows as nothing, so only its address is left. A
+	// quote marker on a following line is not part of the text.
+	emptyLink = regexp.MustCompile(`\[(\s|\p{Zs}|>|\\\n)*\][(\[]`)
 
 	// What may stand before the start of a block: quote and list markers.
 	container = regexp.MustCompile(`^([ \t>]|[-+*][ \t]|[0-9]{1,9}[.)][ \t])*`)

@@ -68,7 +68,7 @@ func FuzzArguments(f *testing.F) {
 func FuzzBody(f *testing.F) {
 	for _, s := range []string{
 		"text", "<!-- x -->", "![a](b)", "[](x)", "[a]: b", "&#8203;", "$\\phantom{x}$", "```mermaid", "|a|\n|-|\n|b|c|",
-		"- > [\nx]: y", "```a b```", "> 1. ~~~ x",
+		"- > [\nx]: y", "```a b```", "> 1. ~~~ x", "> [\n> ](x)", `[a](b "c")`,
 	} {
 		f.Add(s)
 	}
@@ -81,8 +81,14 @@ func FuzzBody(f *testing.F) {
 				t.Fatalf("%q may hold HTML", body)
 			}
 		}
-		for _, hidden := range []string{"<!--", "[](", "&#8203;", "&zwj;", "\n```mermaid\n"} {
-			if strings.Contains(body, hidden) {
+		// Without the quote markers, as a reader of a quoted block has it.
+		var lines []string
+		for line := range strings.SplitSeq(body, "\n") {
+			lines = append(lines, strings.TrimLeft(line, " \t>"))
+		}
+		unquoted := strings.Join(lines, "\n")
+		for _, hidden := range []string{"<!--", "[](", "[\n](", "[\n\n](", "[\\\n](", "&#8203;", "&zwj;", "\n```mermaid\n"} {
+			if strings.Contains(body, hidden) || strings.Contains(unquoted, hidden) {
 				t.Fatalf("%q holds %q", body, hidden)
 			}
 		}
