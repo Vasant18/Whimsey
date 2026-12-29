@@ -1,7 +1,7 @@
 GO       ?= go
 FUZZTIME ?= 10s
 
-.PHONY: check fmt vet test contract e2e fuzz build
+.PHONY: check fmt vet test contract e2e attack fuzz build
 
 check: fmt vet test
 
@@ -27,6 +27,15 @@ contract:
 # on the ports in RUNNING.md.
 e2e:
 	./scripts/e2e.sh
+
+# A hostile agent, provider and disk against the built broker, on the ports in
+# RUNNING.md. ATTACK passes flags, such as ATTACK="--scenario browser".
+attack:
+	@set -e; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
+		$(GO) build -o "$$dir/" ./cmd/whimsey ./cmd/whimsey-attack github.com/Vasant18/krypt/cmd/krypt; \
+		(cd "$(CURDIR)/contracttest" && GOWORK=off $(GO) build -o "$$dir/" \
+			github.com/Vasant18/veil/controlplane/cmd/veilcp github.com/Vasant18/veil/controlplane/cmd/veilctl); \
+		"$$dir/whimsey-attack" $(ATTACK)
 
 # go test runs one fuzz target per invocation.
 fuzz:

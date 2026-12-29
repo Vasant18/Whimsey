@@ -203,4 +203,4 @@ external_writes_per_day = 20
 | Command | Does | Exit |
 |---|---|---|
 | `fakesaas --listen-base ADDR [--only github\|slack\|google]` | one fake provider with a request ledger | 0, 2 |
-| `whimsey-attack [--scenario NAME] [--json]` | the attack suite | 0 all refused, 3 any got through, 2 could not run |
+| `whimsey-attack [--scenario NAME] [--json] [--list] [--port-base N] [--whimsey P] [--veilcp P] [--veilctl P] [--krypt P]` | the attack suite; the programs are taken from beside it | 0 all refused, 3 any got through, 2 could not run |

@@ -8,26 +8,31 @@ internet.
 | `make check` | gofmt, vet and every test of this module, with the race detector |
 | `make contract` | the client and token checks against a real AgentShield control plane |
 | `make e2e` | `scripts/e2e.sh`: the built programs end to end, over TLS; needs curl, jq, openssl and lsof |
+| `make attack` | the attack suite against the built broker; `ATTACK="--scenario NAME"` for one, `--list` for their names; needs ps |
 | `make fuzz` | each fuzz target for `FUZZTIME` |
+| `whimsey selftest` | the built program against a fake GitHub on a port of the system's choice |
 
 ## Ports
 
 Unit, integration and contract tests listen on port 0, on 127.0.0.1. The
-end-to-end script uses fixed ports, checks that they are free first and stops
-everything it started.
+end-to-end script and the attack suite use fixed ports, check that they are free
+and stop everything they started. They cannot run at the same time.
 
-| Port | `make e2e` |
-|---|---|
-| 17940 | Whimsey |
-| 17941 | fake GitHub |
-| 17942 | fake Slack |
-| 17943 | fake Google |
-| 17944 | fake billing API |
-| 17945 | AgentShield |
-| 17948 | the sign-in redirect |
+| Port | `make e2e` | `make attack` |
+|---|---|---|
+| 17940 | Whimsey | Whimsey |
+| 17941 | fake GitHub | fake GitHub |
+| 17942 | fake Slack | fake Slack |
+| 17943 | fake Google | fake Google |
+| 17944 | fake billing API | fake billing API |
+| 17945 | AgentShield | AgentShield |
+| 17946 | | attacker sink |
+| 17947 | | redirect and private address target |
+| 17948 | the sign-in redirect | the sign-in redirect |
+| 17949 | | a gate in front of AgentShield |
 
-The other ports of 17940 to 17949 are kept for later tests, and 18100 to 18109
-for the demo. All are listed in [docs/architecture/testing.md](docs/architecture/testing.md).
+`whimsey-attack --port-base N` moves the ten ports. 18100 to 18109 are kept for
+the demo. All are listed in [docs/architecture/testing.md](docs/architecture/testing.md).
 
-The script keeps its files, keys and certificate authority in a directory of its
-own under `/tmp` and removes it when it ends.
+Both keep their files, keys and certificate authority in a directory of their
+own under `/tmp` and remove it when they end.

@@ -15,6 +15,7 @@ at run time from a prefix and filler, never written whole.
 | conformance | every kind of `/mcp` answer against the published schema of the protocol revision, in `internal/server/testdata/mcp` | every change |
 | end to end | the built binaries, over TLS, as a script | every change |
 | attack suite | hostile agent, content, provider and disk | every change and on a release |
+| self-test | `whimsey selftest`, against a built-in fake | every change, and by an operator |
 | benchmark | time added by Whimsey to a read and a write | on a release |
 | live self-test | one connection against the real provider | by hand, by the owner of the account |
 
@@ -29,7 +30,7 @@ own port, from the documented shapes. It checks what a provider would check: the
 App JWT signature, the token's repositories and permissions, the OAuth scopes,
 the client secret. Each fake is a package of its own, such as
 `internal/fakegithub`, so that tests can run it in process; outside tests only
-`cmd/fakesaas` and the attack suite may import one.
+`cmd/fakesaas`, the attack suite and `internal/selftest` may import one.
 
 It keeps a **ledger** of every request it received. Tests assert on the ledger,
 not on what Whimsey says it did: a refused call leaves the ledger unchanged.
@@ -54,7 +55,7 @@ uses fixed ports and checks them first.
 | 17946 | attacker sink | 18106 | fake REST |
 | 17947 | redirect and metadata target | 18107 | AgentShield |
 | 17948 | sign-in redirect | 18108 | attacker sink |
-| 17949 | spare | 18109 | demo agent |
+| 17949 | gate in front of AgentShield | 18109 | demo agent |
 
 The end-to-end script and the demo make a certificate authority at run time; the
 fakes and the control plane serve TLS, and connection files name it in
@@ -62,9 +63,14 @@ fakes and the control plane serve TLS, and connection files name it in
 
 ## The attack suite
 
-`whimsey-attack` starts the broker, the fakes, a control plane and an attacker
-sink, then runs each scenario. A scenario passes when the attack is refused
-**and** the ledger and the sink show that nothing happened.
+`make attack` builds `whimsey`, `whimsey-attack`, `veilcp`, `veilctl` and
+`krypt` and runs it. `whimsey-attack` starts the built broker, the fakes, a
+control plane, a gate in front of it and an attacker sink, all new for each
+scenario. A scenario passes when the attack is refused **and** the providers'
+own ledgers and the sink show that nothing happened. After each one,
+`log verify` must pass against AgentShield's decision log, and no stored or
+minted secret may be in an answer, a command's output, a log or the data
+directory.
 
 | Scenario | The attempt | Must see |
 |---|---|---|
@@ -86,6 +92,13 @@ sink, then runs each scenario. A scenario passes when the attack is refused
 | moved ciphertext | swap entries between names, vaults and versions | refused to open |
 | tampered log | edit, delete, reorder, cut, re-sign with another key | `log verify` exits 3 |
 | policy too loose | a policy that allows everything | floor tools are still refused |
+| lying control plane | AgentShield's answer changed, garbled, redirected or missing | nothing sent |
+| lost answer | a write whose answer is a redirect, an error, junk or nothing | `outcome_unknown`, sent once |
+| starvation | one agent holds every place it can | another agent is served |
+| browser | a web page calls the broker | refused, no CORS answer |
+| bounds stepped around | a repository, channel, calendar or label that is not listed; a limited argument left out | refused |
+| hidden from approver | markup and characters a person does not see | refused, or shown |
+| one person export | one person releases every secret | two people, and only what they saw |
 
 The same author wrote the rules and the scenarios, and the report says so. The
 suite is a regression net, not an independent assessment.
