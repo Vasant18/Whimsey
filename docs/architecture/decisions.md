@@ -944,3 +944,138 @@ design sketched.
 **Why:** `make attack` already runs hostile scenarios and checks the providers'
 ledgers after each. A second, smaller copy in containers would be maintained
 twice and prove less.
+
+## A write to something that exists is guarded by a read
+
+**Chosen:** a tool may declare a guard: a read, built from the effect, that the
+broker sends after the intent is recorded and before the write, and whose answer
+the tool must admit. Used by a comment on an issue or a page and by a page under
+a parent. Recorded as `call.guard`.
+
+**Alternatives:** a bound on the name alone (an issue key's project, a page
+ID); a read inside the tool's own request; keeping a table of what the agent was
+shown.
+
+**Why:** an issue moved to another project answers to its old key, and a page ID
+says nothing of its space, so a bound on the name passes what it should stop. A
+tool's `Build` makes one request, and the tool is pure, so the read belongs to
+the broker. The guard is a read from the same effect, so the write still holds
+nothing the approver did not see. It costs one request per write and, if the
+thing moves between the two, a write to where it now is.
+
+## The login helper is a program of its own
+
+**Chosen:** `whimsey-login`, a separate binary for the host of the MCP client. It
+holds one agent's key, logs in for the client and puts the token on each request.
+It serves `serve` (loopback port 18109, a pairing secret as the client's bearer)
+and `stdio` (no port). It asks for narrowed scopes and refuses to start without
+them. Its file is JSON.
+
+**Alternatives:** a subcommand of `whimsey`; Whimsey issuing its own tokens; an
+OAuth server in the helper for the client to discover; a key in the system
+keystore; a file in TOML.
+
+**Why:** the broker's binary must not gain a listener or an agent key, and the
+agent's key belongs on the agent's host, not the broker's. Whimsey issuing
+tokens would make it the policy point that it must not be. An OAuth server is a
+larger surface than a fixed secret and a loopback port. A keystore needs a
+dependency or a process. The helper is built without the TOML reader, which only
+`internal/config` of the broker uses.
+
+## The helper is held to the token's scopes, and to nothing beyond
+
+**Chosen:** the helper asks for the scopes in its file, checks that the token it
+gets is signed by a pinned key, is for this agent, key and plane, lives at most
+15 minutes and holds exactly those scopes, and forwards the body unread. It
+retries only a `401`, once.
+
+**Alternatives:** filtering tools in the helper; reading the body to refuse
+calls; keeping one token for the helper's whole life.
+
+**Why:** AgentShield and the bounds decide what a call may do, in one place. A
+helper that reads bodies is a second policy engine that can disagree with the
+first. A stock client cannot ask for narrower scopes, so the helper is where they
+are asked. A `401` means no call ran; any other failure may be a call that did.
+
+## Microsoft 365: delegated first, app-only on one mailbox
+
+**Chosen:** two connectors, `outlook` and `outlookcalendar`. Delegated, with a
+person's refresh token, is the default. App-only is allowed on one named
+mailbox, and the page says that the application must hold Exchange role
+assignments limited to it. The secret goes in the body; a certificate is left for
+later.
+
+**Alternatives:** app-only only; a connector for each Graph area; the Exchange
+Web Services API; Teams and OneDrive in 0.2.
+
+**Why:** a delegated call cannot reach what its person cannot; an application
+permission without an Exchange scope reads every mailbox of the tenant, and
+Whimsey cannot see whether an administrator narrowed it. Resource-specific
+consent does not cover Exchange. A certificate is one more kind of key in the
+vault. Teams and files are separate bounds and are not asked for yet.
+
+## Outlook has no free-text search
+
+**Chosen:** `list_messages` filters by folder, sender and time with `$filter`.
+Paging is by the time of the last message, and no `next` link is followed.
+
+**Alternatives:** Outlook's search language with quoted words; the search API.
+
+**Why:** what quoting makes a word only a word in that language is unconfirmed,
+and a search that reads as an operator could leave the folder bound. A filter has
+no such form.
+
+## Jira and Confluence write plain text, in the provider's document format
+
+**Chosen:** Whimsey builds each document from the text in the effect: paragraphs,
+text and line breaks, no mark, link, mention or macro. It reads a document as
+text, all of it, and counts what it does not know. The code is `internal/adf`, a
+core package of its own.
+
+**Alternatives:** Markdown or wiki markup, which the provider turns into a
+document; passing a document through; stripping a document to what is visible.
+
+**Why:** a markup language is read twice, by Whimsey and by the provider, and the
+two can differ; the document is what the provider stores and shows. A mention in
+a document notifies a person. A reader that drops what it does not understand
+hides it from the agent in the one place where the agent should be told. A
+connector does not import another, so the shared code cannot sit in one.
+
+## Jira and Confluence have no update, delete or transition
+
+**Chosen:** `jira` searches, reads, creates and comments; `confluence` lists,
+searches, reads, creates and comments. Nothing updates a field or a page,
+transitions an issue, moves, trashes or deletes.
+
+**Alternatives:** an update of a page and a transition of an issue behind
+approval.
+
+**Why:** an update replaces the whole body, and the approver sees the new text,
+not what it removes. A transition runs the project's automation, which the broker
+cannot see. Classic `write:jira-work` also allows a delete, so what Whimsey
+never sends is the only limit there; the granular scopes, which are beta for
+Jira, would also close it at the provider. Each can be added later with its own
+page of rules.
+
+## A service account is the preferred Atlassian credential
+
+**Chosen:** OAuth 2.0 client credentials of an Atlassian service account, then a
+person's 3LO grant, then a scoped API token. A 3LO grant that reaches more sites
+than the connection's is refused at sign-in.
+
+**Alternatives:** the 3LO grant first; relying on `selectedIds` to narrow a grant.
+
+**Why:** a service account is the only credential that can hold only the projects
+and spaces the agent needs, and scopes carry no project or space. Whether
+`selectedIds` narrows a grant is not documented, so Whimsey checks the sites a
+grant reaches itself.
+
+## Release 0.2 takes ports 17950 to 17959
+
+**Chosen:** a second block of ten test ports, with the fake Microsoft, the fake
+Atlassian and the helper; the demo uses 18104, 18105 and 18109.
+
+**Alternatives:** moving existing ports; running the new fakes in the old block.
+
+**Why:** the first ten are all in use by the script and the suite, and moving
+them would change what is documented and tested for 0.1.

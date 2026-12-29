@@ -91,9 +91,32 @@ tests), reviewed before any code, in the same form as [connectors.md](connectors
 
 | Release | Adds |
 |---|---|
-| 0.2 | Microsoft 365, Jira and Confluence; a signed-login helper for MCP clients |
+| 0.2 | Microsoft 365, Jira and Confluence; a signed-login helper for MCP clients. Architecture: [connectors-microsoft.md](connectors-microsoft.md), [connectors-atlassian.md](connectors-atlassian.md), [login-helper.md](login-helper.md). Parts below. |
 | 0.3 | AWS and Cloudflare; short leases for tools that cannot go through a broker |
 | later | KMS key source, chain anchoring, tenants, a web page for connecting accounts |
+
+### Whimsey 0.2
+
+The architecture is written and reviewed first. Every code part below is not
+started. Each part's tests are the ones named on its architecture page.
+
+| Part | Builds | Done when | Needs | Sessions | Status |
+|---|---|---|---|---|---|
+| 0.2 architecture | the three pages, the four schema files, the connector table rows, the decisions, the layer and port additions | the pages are reviewed; the schemas parse; the existing tests still pass | 0.1 | 1 | built |
+| Connector groundwork | the guard read (`Guarded`, the `call.guard` record), sign-in and token-request forms with a JSON body and a client-authentication choice, `internal/adf`, the 0.2 connection and secret fields merged into their schemas, the new owners in the security tables | the guard invariants pass; the merged schemas match the Go types; GitHub, Slack and Google still pass unchanged | 0.1 | 1 to 2 | not started |
+| Microsoft 365 | `outlook`, `outlookcalendar`, `fakemicrosoft` | every tool has golden effects and requests; the fake enforces mailbox, folder and tenant narrowing; the Microsoft invariants pass | groundwork | 1 to 2 | not started |
+| Jira and Confluence | `jira`, `confluence`, `fakeatlassian` | every tool has golden effects and requests; the fake enforces site, project and space narrowing; the Atlassian invariants pass | groundwork | 2 | not started |
+| Login helper | `internal/agentkey`, `internal/agentlogin`, `internal/login`, `cmd/whimsey-login` | the helper tests in [login-helper.md](login-helper.md) pass against a real AgentShield control plane; the helper holds no provider credential | 0.1 | 1 to 2 | not started |
+| Attack suite additions | the scenarios on the three pages, added to `whimsey-attack` and the fuzz targets | every new scenario passes; the suite is written by someone who did not write the part it attacks | connectors, helper | 1 | not started |
+| Packaging and docs | Makefile and archive targets for `whimsey-login`, demo ports, README, configure and operate pages, example client configurations, RUNNING.md ports, redrawn diagrams | the quick start with the helper runs from a clean clone | all above | 1 | not started |
+| Real accounts for 0.2 | one run of each new connector against throwaway Microsoft 365, Jira and Confluence accounts, by the owner; labels move from `early` to `verified` only for what ran | every tool ran once for real, or stays `early` with the reason | the connectors | 1 | not started |
+
+These run together: the login helper, with the groundwork and then the
+connectors, because the helper touches no connector code. Microsoft 365 and
+Jira with Confluence run together once the groundwork is merged. The attack
+suite follows the connectors and the helper. Packaging comes last. The longest
+chain is the groundwork, one connector part, the attack suite and packaging:
+4 to 6 sessions.
 
 ## Ready to sell (1.0)
 
@@ -114,7 +137,8 @@ Several parts need the owner, an outside reviewer or a customer.
 
 - **MCP clients and short tokens.** AgentShield tokens live at most 15 minutes
   and stock MCP clients cannot sign a new login. v0.1 serves clients that can
-  set the header per request. A small local helper would close the gap.
+  set the header per request. The helper in [login-helper.md](login-helper.md)
+  closes the gap in release 0.2; it is not built yet.
 - **Approval size.** Settled: AgentShield shows a long call in pages and the
   person approves the hash of the whole text. The limit is now 1 MiB of text.
 - **A data plane cannot force an ask.** Settled: AgentShield takes

@@ -103,6 +103,47 @@ directory.
 The same author wrote the rules and the scenarios, and the report says so. The
 suite is a regression net, not an independent assessment.
 
+## Release 0.2
+
+Not built yet. What 0.2 adds to the layers above; the rows of the attack suite
+join the table above, and the scenario list of `whimsey-attack`, with the part
+that adds them, because the test of the suite holds the two to each other.
+
+| Layer | Addition |
+|---|---|
+| fake providers | `internal/fakemicrosoft` and `internal/fakeatlassian`, served by `cmd/fakesaas`; each narrows as its provider does, with a permission table of its own, and keeps a ledger |
+| fuzz | the reader and builder of `internal/adf`; the query builders of `jira` and `confluence`; the helper's request checks; the login answer reader |
+| integration | the helper against a stub control plane and a fake Whimsey that keeps a ledger |
+| contract | the helper against a real control plane in `contracttest/`: a key removed, a token held to its scopes |
+| end to end | `scripts/e2e.sh` runs the helper in `serve` and in `stdio` mode against the built broker |
+| attack suite | the scenarios of the three pages named below |
+
+The attack scenarios are defined on their pages, with what each must see:
+
+| Scenarios | Defined in |
+|---|---|
+| mailbox swap, role assignment, tenant swap, html mail, invitation fan-out, next link | [connectors-microsoft.md](connectors-microsoft.md) |
+| moved issue, query escape, document hiding, outbound document, site swap, service project | [connectors-atlassian.md](connectors-atlassian.md) |
+| helper other caller, helper lying control plane, helper key removed, helper slow and large, helper stolen token | [login-helper.md](login-helper.md) |
+
+### Ports of 0.2
+
+The ten ports of the end-to-end script and the attack suite are all taken, so
+0.2 takes a block next to them, 17950 to 17959, which no other product uses.
+`whimsey-attack --port-base N` moves the ten of the first block, and the 0.2
+ports with it, at the same offsets plus ten. The demo uses two of its ports
+that were not used.
+
+| Port | Test | Port | Demo |
+|---|---|---|---|
+| 17950 | fake Microsoft | 18104 | fake Microsoft |
+| 17951 | fake Atlassian | 18105 | fake Atlassian |
+| 17952 | the login helper | 18109 | the login helper |
+| 17953 to 17959 | not used | | |
+
+All are on 127.0.0.1. Unit, integration and contract tests listen on port 0.
+RUNNING.md lists them when the parts that use them are built.
+
 ## What cannot be verified without real accounts
 
 The documentation lists these, and each connector stays `early` until a live run:
@@ -112,4 +153,8 @@ The documentation lists these, and each connector stays `early` until a live run
 - how long a revocation takes to apply;
 - the behaviour of Google's consent screen for an internal app;
 - refresh token rotation and its edge cases;
-- provider rate limits.
+- provider rate limits;
+- for Microsoft 365: that a role assignment of Exchange limits an application as
+  its page says, how long a change takes, and what an ID token holds;
+- for Jira and Confluence: whether a token is tied to a site, which scope each
+  operation needs, how a moved issue answers, and the rate limits.

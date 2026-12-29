@@ -13,6 +13,8 @@ differences are listed at the end of [decisions.md](decisions.md).
 | [cli.md](cli.md) | commands, flags, exit codes, environment |
 | [vault.md](vault.md) | sealing, the external key, break-glass export, rotation |
 | [connectors.md](connectors.md) | tools, bounds, and what each provider can narrow |
+| [connectors-microsoft.md](connectors-microsoft.md), [connectors-atlassian.md](connectors-atlassian.md) | release 0.2: Outlook mail and calendar, Jira, Confluence; not built yet |
+| [login-helper.md](login-helper.md) | release 0.2: the helper that logs in for a stock MCP client; not built yet |
 | [policy.md](policy.md) | tokens, decisions, approvals, session taint |
 | [security.md](security.md) | invariants, each tied to a named test |
 | [testing.md](testing.md) | test layers, fake providers, the attack suite |
@@ -117,6 +119,51 @@ Linux and macOS:
 
 The fake providers and the attack suite are not the broker: they may dial,
 listen and start processes.
+
+### Release 0.2 additions
+
+Not built yet. Each package below goes into the layer table of
+`internal/archtest` when it is built, and the test fails if one is missing.
+
+```
+cmd/whimsey-login        the login helper's command: flags, wiring
+cmd/fakesaas             also serves the fake Microsoft and the fake Atlassian
+
+edge      internal/login        the helper: its listener, standard-input mode, checks, journal
+          internal/fakemicrosoft, fakeatlassian    fake providers, as the others
+
+net       internal/agentlogin   the helper's dialer: the login to AgentShield, the forward to Whimsey
+
+state     internal/agentkey     the helper's key file; signs, never shows the key
+
+core      internal/connector/outlook, outlookcalendar, jira, confluence
+          internal/adf          Atlassian documents: plain text out, text only in
+```
+
+What changes in the rules above, and nothing else:
+
+- **Rule 1.** `internal/adf` is a core package that two connectors import. It is
+  not a connector, so the rule that a connector does not import another is
+  unchanged. `internal/agentkey` is a state package and `internal/agentlogin` a
+  net one; they do not import each other's group, except that the second takes
+  the first's signing interface.
+- **Rule 4.** `internal/agentlogin` is a dialer and `internal/login` a listener,
+  of the helper binary only. `egress` stays the only dialer to a provider: the
+  helper dials AgentShield and one Whimsey, both named in its file, and no
+  provider.
+- **Rule 3.** The type that holds the helper's agent key may be named only by
+  `agentkey` and `agentlogin`, with the same shape as `vault.Secret`.
+- **A new rule for the helper.** `login`, `agentlogin` and `agentkey` import none
+  of `vault`, `mint`, `egress`, `broker`, `chain`, `held`, `config`, `admin`,
+  `server` and the connectors, and no package of the `whimsey` binary imports
+  them. See [login-helper.md](login-helper.md).
+- **The guard.** A guarded tool's read is sent by the broker through `egress`,
+  after the intent is recorded and before the write; see
+  [connectors.md](connectors.md). The table of one call gains a stage between
+  "record intent" and "mint and send": **guard**, in `broker`, with a provider
+  answer as hostile input, and the credential only in `mint` and `egress` as for
+  the write. "Everything before record intent works without touching a provider
+  credential" stays true.
 
 ## Core types (the contract between parts)
 

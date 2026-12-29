@@ -210,7 +210,7 @@ destinations, so it cannot be moved. Every call is a signed, hash-chained record
 | Gmail and Google Calendar, one user's account | early |
 | Any REST API with an OpenAPI document, listed operations only | early |
 | Release archives, container image, systemd unit, Docker demo | early |
-| Microsoft 365, Jira, Confluence, a login helper for MCP clients | planned |
+| Microsoft 365, Jira, Confluence, a login helper for MCP clients | planned (architecture written in `docs/architecture`, no code yet) |
 | Backup and restore commands, signed releases, SBOM, support policy | planned |
 | AWS and Cloudflare, short leases | planned |
 

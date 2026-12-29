@@ -35,9 +35,20 @@ says what a schema cannot.
 | HTTP API bodies | path prefix `/v1` | [api](formats/api.schema.json) | server |
 | export file | `whimsey.export/1` | [export](formats/export.schema.json) | vault |
 | Shamir share | `whimsey-share-1` | below | `init`, `rekey` |
+| login helper configuration `whimsey-login.json` (0.2, not built) | `whimsey.login/1` | [login](formats/login.schema.json) | operator |
+| login helper journal `journal.jsonl` (0.2, not built) | `whimsey.login.journal/1` | [login-journal](formats/login-journal.schema.json) | helper |
+| connection keys added by 0.2 (not built) | `whimsey.connection/1` | [connection-0.2](formats/connection-0.2.schema.json) | operator |
+| sealed plaintext keys added by 0.2 (not built) | by `kind` | [secret-0.2](formats/secret-0.2.schema.json) | vault |
 
 `whimsey.toml` and connection files are TOML; their schemas describe the same
 data as JSON.
+
+The two files marked 0.2 are contracts, not yet the schemas that the loaders are
+tested against: the part that builds the first connector merges them into
+`connection.schema.json` and `secret.schema.json` in the commit that adds the
+fields, and the helper's two schemas are tested against its reader and writer.
+`call.guard` is the one record kind that 0.2 adds to the chain; see
+[connectors.md](connectors.md).
 
 ## Data directory
 
@@ -144,6 +155,7 @@ follows a clean shutdown, where the server leaves nothing behind it.
 | `call.result` | call_id, outcome (`done`, `failed`, `outcome_unknown`), code, status, host, method, path_template, bytes_in, bytes_out, response_sha256, redactions, duration_ms |
 | `call.refused` | call_id, agent, jti, connection, tool, code, step, rule, effect_sha256 |
 | `call.held` | call_id, agent, connection, tool, effect_sha256, approval, expires_ms |
+| `call.guard` (0.2, not built) | call_id, host, method, path_template, status, outcome (`admitted`, `refused`, `failed`), response_sha256, bytes_in |
 | `call.cancelled` | call_id, reason |
 | `call.resolved` | call_id, outcome, by |
 | `refused.summary` | agent, code, count, since_ms |

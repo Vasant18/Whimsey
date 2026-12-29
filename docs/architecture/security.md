@@ -134,6 +134,17 @@ listed test does not exist in the repository once the part that owns it is in.
 | State files are created private and refused if they are not | `TestStateFilesPrivate` | `statefs` |
 | The import rules in [overview.md](overview.md) hold | `TestImportRules` | `archtest` |
 
+## Release 0.2
+
+The invariants of the connectors for Microsoft 365, Jira and Confluence, of the
+guard read, and of the login helper are written, each with its test, on
+[connectors.md](connectors.md), [connectors-microsoft.md](connectors-microsoft.md),
+[connectors-atlassian.md](connectors-atlassian.md) and
+[login-helper.md](login-helper.md). They move into the tables above when the
+packages that own them exist, together with the entries that name those packages
+in `internal/archtest`: the check of this page reads the owners from there, and a
+row for a package that is not yet in it would fail.
+
 ## Who is defended against
 
 | Attacker | Holds | Gets at most |
