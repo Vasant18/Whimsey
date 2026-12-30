@@ -426,6 +426,24 @@ func (w *writer) render(n *node) {
 	}
 }
 
+// Add folds the counts of another reading into r, for a result that holds
+// several documents. The text of o is not added.
+func (r *Reading) Add(o Reading) {
+	r.Nodes += o.Nodes
+	r.UnknownNodes += o.UnknownNodes
+	r.Media += o.Media
+	r.Links += o.Links
+	r.WrongKind += o.WrongKind
+	r.Cut += o.Cut
+	if r.names == nil {
+		r.names = map[string]int{}
+	}
+	for name, n := range o.names {
+		r.names[name] += n
+	}
+	r.UnknownTypes = len(r.names)
+}
+
 // count notes a node of a type that is not known.
 func (w *writer) count(name string) { w.out.names[name]++ }
 
