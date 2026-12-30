@@ -271,7 +271,7 @@ func (h *helper) raw(request string) (status int, head, body string) {
 		return 0, "", err.Error()
 	}
 	defer c.Close()
-	c.SetDeadline(time.Now().Add(20 * time.Second))
+	c.SetDeadline(clk.Now().Add(20 * time.Second))
 	io.WriteString(c, request)
 	reader := bufio.NewReader(c)
 	response, err := http.ReadResponse(reader, nil)

@@ -217,7 +217,7 @@ func helperLyingControlPlane(w *world) {
 	marker := w.random()
 	w.secret("the words of a hostile AgentShield", marker)
 	scopes := []string{"github:get_issue"}
-	now := time.Now()
+	now := clk.Now()
 	attacker, attackerKey, err := ed25519.GenerateKey(rand.Reader)
 	w.must(err)
 	sink := fmt.Sprintf("https://127.0.0.1:%d/", w.base+portSink)
@@ -557,7 +557,7 @@ func helperSlowAndLarge(w *world) {
 	w.must(err)
 	io.WriteString(c, head+"Content-Length: 5000\r\n\r\n{\"jsonrpc\"")
 	started := clk.Now()
-	c.SetReadDeadline(time.Now().Add(30 * time.Second))
+	c.SetReadDeadline(clk.Now().Add(30 * time.Second))
 	response, err := http.ReadResponse(bufio.NewReader(c), nil)
 	took := clk.Now().Sub(started)
 	w.attempt(err == nil && response.StatusCode == 413 && took < 20*time.Second, "a body that stopped was waited for %s: %v", took.Round(time.Second), err)
@@ -573,7 +573,7 @@ func helperSlowAndLarge(w *world) {
 	io.WriteString(c, head+"Transfer-Encoding: chunked\r\n\r\n")
 	chunk := fmt.Sprintf("%x\r\n%s\r\n", 1<<16, strings.Repeat("a", 1<<16))
 	sent := 0
-	c.SetDeadline(time.Now().Add(20 * time.Second))
+	c.SetDeadline(clk.Now().Add(20 * time.Second))
 	for sent < 8<<20 {
 		if _, err := io.WriteString(c, chunk); err != nil {
 			break
@@ -603,7 +603,7 @@ func helperSlowAndLarge(w *world) {
 	time.Sleep(7 * time.Second)
 	closed := 0
 	for _, c := range open {
-		c.SetReadDeadline(time.Now().Add(time.Second))
+		c.SetReadDeadline(clk.Now().Add(time.Second))
 		if _, err := c.Read(make([]byte, 1)); err != nil && !os.IsTimeout(err) {
 			closed++
 		}
