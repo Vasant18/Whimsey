@@ -18,6 +18,12 @@
 - `whimsey backup` and `whimsey restore`: one file with the sealed vault, the
   chain and the connection files, which holds no key and no plain secret, and
   its restore into an empty home after every digest and the chain are checked.
+- `whimsey-login`, a separate program for MCP clients that cannot sign a login
+  or renew a token. It holds the agent's key, logs in to AgentShield, checks the
+  token, and puts it on each request to Whimsey. It serves one loopback port
+  behind a pairing secret, or standard input and output with no port. It holds
+  no provider credential. Which stock MCP clients work with it is not yet
+  confirmed.
 
 ### Changed
 

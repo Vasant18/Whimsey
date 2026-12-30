@@ -1,7 +1,9 @@
 # The login helper for MCP clients
 
-Not built yet. This page is the contract for it. Release 0.2 builds it from
-this page.
+Built in release 0.2 from this page. Where the built helper is more exact than
+the text, the text says so. Which stock MCP clients work with it is
+**unconfirmed**: it has been tested against its own stand-ins and a real
+AgentShield control plane, not against a stock client.
 
 An AgentShield token lives at most 15 minutes, and 5 by default. To get one an
 agent signs a login with its own key. A stock MCP client can do neither: it
@@ -57,6 +59,10 @@ the one in its file, and never on an address that is not `127.0.0.1`.
 |---|---|---|
 | `whimsey-login serve --config F` | a client that can connect to a URL and send one fixed header | connects to `http://127.0.0.1:18109/mcp` with `Authorization: Bearer <pairing secret>` in its configuration |
 | `whimsey-login stdio --config F` | a client that starts a program and talks to it | starts the program; the helper reads one JSON-RPC message a line on standard input and writes one answer a line on standard output; no port is opened |
+
+In `stdio` mode the helper makes the `Content-Type` and `Mcp-*` headers from the
+message, since no HTTP headers come with a line; the request checks that need
+HTTP do not apply, and the size, count and long-wait limits do.
 
 `stdio` is the safer of the two and the one to prefer where the client allows
 it: only the process that started the helper can talk to it. `serve` is for the
@@ -123,8 +129,10 @@ A token that fails is not used and is not kept. The login is not repeated until
 the back-off below has passed.
 
 **Renewal.** The helper renews at two thirds of the token's life, and does not
-use a token that has less than 30 seconds left. One login runs at a time: all
-requests that wait share it. After a failed login the helper waits 1, 2, 4, 8,
+use a token that has less than 30 seconds left. The helper logs in when a
+request needs a token, not on a timer, so an idle helper makes no login. One
+login runs at a time: all requests that wait share it. A clock that AgentShield
+refuses is waited out for 60 seconds. After a failed login the helper waits 1, 2, 4, 8,
 16, 32 and then 60 seconds between tries, and answers requests meanwhile with
 `control_plane_unavailable` and no wait. AgentShield allows a key 2,000 logins
 in two minutes; this never gets near it.
@@ -155,19 +163,26 @@ counted in the journal.
 
 | Refusal | HTTP | Code |
 |---|---|---|
-| no `Authorization`, or one that is not the pairing secret | 401 | `unauthenticated` |
+| no `Authorization`, more than one, or one that is not the pairing secret | 401 | `unauthenticated` |
 | an `Origin` header, whatever its value | 403 | `denied` |
-| a `Host` header that is not the helper's own address | 400 | `bad_request` |
+| a `Host` header that is not exactly the helper's own address, `127.0.0.1:` and the port (`localhost` is not) | 400 | `bad_request` |
 | a path other than `/mcp` | 404 | `not_found` |
 | a method other than `POST` | 405 | `bad_request` |
-| a content type other than `application/json` | 400 | `bad_request` |
+| a content type other than `application/json`, or a `Content-Encoding` | 400 | `bad_request` |
 | a body over 256 KiB, or not arrived in 10 seconds | 413 | `too_large` |
-| more than 8 requests at once, or 4 long ones | 503 | `busy` |
+| more than 8 requests at once (counted before the body is read), or 4 long ones | 503 | `busy` |
 | a header sent twice that Whimsey requires once | 400 | `bad_request` |
 | AgentShield cannot be reached or refuses the login | 503 or 502 | `control_plane_unavailable`, `control_plane_refused` |
+| Whimsey cannot be reached, answers with more than 2 MiB or a status that is not served, or the connection ends after the request was sent | 502 | `upstream_error`, `outcome_unknown` |
 
 The long ones are `whimsey.wait` with a time above 0; the helper reads this in
-the body only to count them, and forwards the body as it came. The limits are
+the body only to count them, and forwards the body as it came. A body it cannot
+read counts as a long one. If Whimsey answers `401` the helper logs in again at
+most once in 5 seconds, so a Whimsey that always says `401` cannot make it
+log in without end. The helper holds at most 128 connections open at once, and
+closes one that has sent no request line and headers in 5 seconds; further
+connections wait in the system's queue. In `stdio` mode a line is not read until
+an earlier one has been answered, once 16 are in flight. The limits are
 below Whimsey's own, so a client of the helper meets the helper's `busy` before
 Whimsey's.
 
@@ -183,6 +198,8 @@ Whimsey's.
 
 A key file that others can read, that is a link, that is not a file or that is
 the wrong size is refused at start, and the refusal is written to the journal.
+So is a start where the key cannot be kept in locked memory or core dumps cannot
+be turned off (`memory`).
 
 **Keep the key of a helper apart.** Make it its own agent at AgentShield, with
 its own key (`veilctl agent keygen`, then `veilctl agent add`), and give that
@@ -209,12 +226,16 @@ read roles can read; and anything it can write waits for a person.
   memory. The helper makes a stolen file less useful, not safe: keep the key
   separate, narrow, and removable.
 - **Root on the host.**
+- **A process that takes the port first.** It gets the pairing secret from the
+  client, which is no use without the helper, and the helper does not start
+  (exit 1). A process of the same user can also use up the 128 connections for a
+  few seconds at a time.
 - **A client that sends a call it should not**, within the token's scopes: the
   approvers and the bounds decide.
 - **A long-lived token.** Whimsey does not make a token single-use, so a copied
   token works until it expires, 15 minutes at most; a shorter `ttl_s` shortens it.
-- **A helper left running** after the client is gone: it keeps logging in
-  (once, at two thirds of each token) and serving anyone with the secret. Stop it
+- **A helper left running** after the client is gone: it serves anyone with the
+  secret, and logs in again for the next request after a token runs out. Stop it
   with the client. In `stdio` mode it ends when standard input closes.
 - **An approver who does not read**, and the rest of
   [security.md](security.md).
@@ -275,6 +296,10 @@ what the helper did. It is not chained or signed, and the user who runs the
 helper can change it, so it is an account and not evidence. Requests are not one
 line each: they are summarised once a minute, like `refused.summary` in the
 chain, so that a caller that floods the port cannot fill the disk.
+`seq` counts from 1 at each start, `since_ms` is the Unix time in milliseconds
+of the first request of a summary, and `listen` is the address the helper
+really listens on. The file has no size limit of its own; at its worst it grows
+by about 13 lines a minute.
 
 | Kind | Body |
 |---|---|
@@ -288,7 +313,8 @@ chain, so that a caller that floods the port cannot fill the disk.
 | `key.refused` | reason |
 
 The reasons are fixed words. No record holds text from a request, an answer or
-AgentShield's error.
+AgentShield's error. A call that Whimsey could not answer, or answered wrongly, is
+counted as `upstream_error`.
 
 ## Packages and layers
 
@@ -297,7 +323,7 @@ AgentShield's error.
 | `cmd/whimsey-login` | command | flags, wiring | `login`, `agentkey`, `agentlogin`, `safeout`, `clock` |
 | `internal/login` | edge | the listener, the standard-input mode, the checks, the journal | `agentlogin`, `agentkey`, `statefs`, `model`, `strictjson`, `safeout`, `clock` |
 | `internal/agentlogin` | net | signs and sends the login; reads the token; forwards one request to Whimsey | `agentkey`, `token`, `model`, `strictjson`, `clock` |
-| `internal/agentkey` | state | reads the key file, signs, never shows the key | `statefs`, `sys`, `model` |
+| `internal/agentkey` | state | reads the key file, signs, never shows the key | `statefs` |
 
 Changes to the rules of [overview.md](overview.md) that this needs:
 

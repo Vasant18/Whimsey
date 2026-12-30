@@ -116,7 +116,7 @@
             "additionalProperties": false,
             "required": ["reason", "count", "since_ms"],
             "properties": {
-              "reason": { "enum": ["no_secret", "wrong_secret", "origin", "host", "method", "path", "too_large", "not_json", "busy", "header", "own_authorization", "login_unavailable"] },
+              "reason": { "enum": ["no_secret", "wrong_secret", "origin", "host", "method", "path", "too_large", "not_json", "busy", "header", "own_authorization", "login_unavailable", "upstream_error"] },
               "count": { "type": "integer", "minimum": 1 },
               "since_ms": { "type": "integer" }
             }
@@ -151,7 +151,7 @@
             "type": "object",
             "additionalProperties": false,
             "required": ["reason"],
-            "properties": { "reason": { "enum": ["not_regular", "link", "others_can_read", "wrong_size", "wrong_encoding", "unreadable"] } }
+            "properties": { "reason": { "enum": ["not_regular", "link", "others_can_read", "wrong_size", "wrong_encoding", "unreadable", "memory"] } }
           }
         }
       }

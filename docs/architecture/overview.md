@@ -15,7 +15,7 @@ differences are listed at the end of [decisions.md](decisions.md).
 | [backup.md](backup.md) | the backup file, restore into a new host, what a backup never holds |
 | [connectors.md](connectors.md) | tools, bounds, and what each provider can narrow |
 | [connectors-microsoft.md](connectors-microsoft.md), [connectors-atlassian.md](connectors-atlassian.md) | release 0.2: Outlook mail and calendar, Jira, Confluence; not built yet |
-| [login-helper.md](login-helper.md) | release 0.2: the helper that logs in for a stock MCP client; not built yet |
+| [login-helper.md](login-helper.md) | release 0.2: the helper that logs in for a stock MCP client |
 | [policy.md](policy.md) | tokens, decisions, approvals, session taint |
 | [security.md](security.md) | invariants, each tied to a named test |
 | [testing.md](testing.md) | test layers, fake providers, the attack suite |

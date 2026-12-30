@@ -206,4 +206,4 @@ external_writes_per_day = 20
 |---|---|---|
 | `fakesaas --listen-base ADDR [--only github\|slack\|google\|openapi]` | one fake provider with a request ledger | 0, 2 |
 | `whimsey-attack [--scenario NAME] [--json] [--list] [--port-base N] [--whimsey P] [--veilcp P] [--veilctl P] [--krypt P]` | the attack suite; the programs are taken from beside it | 0 all refused, 3 any got through, 2 could not run |
-| `whimsey-login serve\|stdio\|pair\|check --config F` (0.2, not built) | the login helper for MCP clients; see [login-helper.md](login-helper.md) | 0, 1, 2, 3, 4 |
+| `whimsey-login serve\|stdio\|pair\|check --config F` (0.2) | the login helper for MCP clients; see [login-helper.md](login-helper.md) | 0, 1, 2, 3, 4 |

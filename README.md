@@ -210,7 +210,8 @@ destinations, so it cannot be moved. Every call is a signed, hash-chained record
 | Gmail and Google Calendar, one user's account | early |
 | Any REST API with an OpenAPI document, listed operations only | early |
 | Release archives, container image, systemd unit, Docker demo | early |
-| Microsoft 365, Jira, Confluence, a login helper for MCP clients | planned (architecture written in `docs/architecture`, no code yet) |
+| `whimsey-login`, a helper that logs in for MCP clients that cannot renew a token | early (not yet run with a stock MCP client) |
+| Microsoft 365, Jira, Confluence | planned (architecture written in `docs/architecture`, no code yet) |
 | `whimsey backup` and `whimsey restore`, with a restore drill | ready |
 | Signed releases, SBOM, support policy | planned |
 | AWS and Cloudflare, short leases | planned |
