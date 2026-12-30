@@ -11,7 +11,7 @@
     "time_ms": { "type": "integer" },
     "kind": {
       "enum": [
-        "call.intent", "call.result", "call.refused", "call.held", "call.cancelled", "call.resolved", "refused.summary",
+        "call.intent", "call.result", "call.refused", "call.held", "call.guard", "call.cancelled", "call.resolved", "refused.summary",
         "cred.add", "cred.rotate", "cred.confirm", "cred.revoke", "cred.refresh.start", "cred.refresh.done",
         "vault.init", "vault.unseal", "vault.seal", "vault.rekey", "vault.export",
         "connector.enable", "connector.disable", "taint.clear", "leak.response", "leak.effect",

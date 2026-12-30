@@ -27,6 +27,7 @@ const (
 	KindCallResult       Kind = "call.result"
 	KindCallRefused      Kind = "call.refused"
 	KindCallHeld         Kind = "call.held"
+	KindCallGuard        Kind = "call.guard"
 	KindCallCancelled    Kind = "call.cancelled"
 	KindCallResolved     Kind = "call.resolved"
 	KindRefusedSummary   Kind = "refused.summary"
@@ -53,7 +54,7 @@ const (
 )
 
 var kinds = map[Kind]bool{
-	KindCallIntent: true, KindCallResult: true, KindCallRefused: true, KindCallHeld: true, KindCallCancelled: true,
+	KindCallIntent: true, KindCallResult: true, KindCallRefused: true, KindCallHeld: true, KindCallGuard: true, KindCallCancelled: true,
 	KindCallResolved: true, KindRefusedSummary: true, KindCredAdd: true, KindCredRotate: true, KindCredConfirm: true,
 	KindCredRevoke: true, KindCredRefreshStart: true, KindCredRefreshDone: true, KindVaultInit: true,
 	KindVaultUnseal: true, KindVaultSeal: true, KindVaultRekey: true, KindVaultExport: true,

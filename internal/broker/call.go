@@ -251,6 +251,19 @@ func (b *Broker) vet(j *job) error {
 	if err != nil {
 		return err
 	}
+	if guard, ok, err := b.guardOf(j); err != nil {
+		return err
+	} else if ok {
+		more, err := b.holdsSecret(j.effect, j.info.ContentKeys, guard)
+		if err != nil {
+			return err
+		}
+		for _, h := range more {
+			if !slices.Contains(hits, h) {
+				hits = append(hits, h)
+			}
+		}
+	}
 	if len(hits) == 0 {
 		return nil
 	}

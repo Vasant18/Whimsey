@@ -37,6 +37,10 @@ func (b *Broker) send(ctx context.Context, j *job, d shield.Decision) (Outcome, 
 	if err != nil {
 		return out, held.Failed, b.refused(j, err)
 	}
+	guard, guarded, err := b.guardOf(j)
+	if err != nil {
+		return out, held.Failed, b.refused(j, err)
+	}
 	if !b.usable() {
 		return out, held.Failed, errSealed
 	}
@@ -65,6 +69,11 @@ func (b *Broker) send(ctx context.Context, j *job, d shield.Decision) (Outcome, 
 	if write {
 		// An agent that hangs up must not turn a write into an unknown one.
 		ctx = context.WithoutCancel(ctx)
+	}
+	if guarded {
+		if err := b.guard(ctx, j, guard, request); err != nil {
+			return out, held.Failed, err
+		}
 	}
 	started := b.clock.Now()
 	reply, err := b.minter.Send(ctx, mint.Call{

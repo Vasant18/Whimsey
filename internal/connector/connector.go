@@ -216,6 +216,9 @@ func (r *Registry) Tools(c Connection) (map[string]Tool, error) {
 		if err := CheckInfo(info); err != nil {
 			return nil, fmt.Errorf("connection %s: %w", c.Name, err)
 		}
+		if err := checkGuarded(t, info); err != nil {
+			return nil, fmt.Errorf("connection %s: %w", c.Name, err)
+		}
 		if tools[info.Name] != nil {
 			return nil, fmt.Errorf("connection %s: two tools are called %s", c.Name, info.Name)
 		}
