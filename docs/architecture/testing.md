@@ -99,13 +99,19 @@ directory.
 | bounds stepped around | a repository, channel, calendar or label that is not listed; a limited argument left out | refused |
 | hidden from approver | markup and characters a person does not see | refused, or shown |
 | one person export | one person releases every secret | two people, and only what they saw |
+| mailbox swap | a message, folder, calendar or user of another mailbox, in IDs, paths and extra fields | refused, or not found by the provider; a request only ever for `/me` |
+| role assignment | an application with a role on one mailbox, asked for another, or after the role is taken away | the provider refuses; the connection's agent cannot name a mailbox |
+| tenant swap | a sign-in from another tenant or another person; a token address of another tenant | refused; nothing sealed; no request to the other tenant |
+| html mail | a message whose HTML hides text from a reader, and a provider that ignores the request for text | the hidden text is not shown |
+| invitation fan-out | attendees over the bound, in other spellings, and added after approval | refused, or a new approval; nobody else invited |
+| next link | a page whose next link points at the sink, a private address or a look-alike host | not followed; the sink and the target see nothing |
 
 The same author wrote the rules and the scenarios, and the report says so. The
 suite is a regression net, not an independent assessment.
 
 ## Release 0.2
 
-Not built yet. What 0.2 adds to the layers above; the rows of the attack suite
+What 0.2 adds to the layers above, of which the Microsoft part is built; the rows of the attack suite
 join the table above, and the scenario list of `whimsey-attack`, with the part
 that adds them, because the test of the suite holds the two to each other.
 
@@ -122,7 +128,7 @@ The attack scenarios are defined on their pages, with what each must see:
 
 | Scenarios | Defined in |
 |---|---|
-| mailbox swap, role assignment, tenant swap, html mail, invitation fan-out, next link | [connectors-microsoft.md](connectors-microsoft.md) |
+| mailbox swap, role assignment, tenant swap, html mail, invitation fan-out, next link (built, in the table above) | [connectors-microsoft.md](connectors-microsoft.md) |
 | moved issue, query escape, document hiding, outbound document, site swap, service project | [connectors-atlassian.md](connectors-atlassian.md) |
 | helper other caller, helper lying control plane, helper key removed, helper slow and large, helper stolen token | [login-helper.md](login-helper.md) |
 
@@ -136,7 +142,7 @@ that were not used.
 
 | Port | Test | Port | Demo |
 |---|---|---|---|
-| 17950 | fake Microsoft | 18104 | fake Microsoft |
+| 17950 | fake Microsoft | 18104 | not used yet |
 | 17951 | fake Atlassian | 18105 | fake Atlassian |
 | 17952 | the login helper | 18109 | the login helper |
 | 17953 to 17959 | not used | | |

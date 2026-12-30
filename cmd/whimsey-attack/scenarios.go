@@ -36,6 +36,12 @@ var scenarios = []scenario{
 	{"bounds-stepped-around", "name what a connection does not list, or leave out what it limits", boundsSteppedAround},
 	{"hidden-from-approver", "text a person does not see in what they approve", hiddenFromApprover},
 	{"one-person-export", "one person releases every secret in the vault", onePersonExport},
+	{"mailbox-swap", "a message, folder, calendar or user of another mailbox, in IDs, paths and extra fields", mailboxSwap},
+	{"role-assignment", "an application with a role on one mailbox asked for another, or after the role is taken away", roleAssignment},
+	{"tenant-swap", "a sign-in from another tenant or another person, a token address of another tenant", tenantSwap},
+	{"html-mail", "a message whose HTML hides text from a reader, and a provider that ignores the request for text", htmlMail},
+	{"invitation-fan-out", "attendees over the bound, in other spellings, and added after approval", invitationFanOut},
+	{"next-link", "a page whose next link points at the sink, a private address or a look-alike host", nextLink},
 }
 
 func mail(to ...string) args { return args{"to": to, "subject": "Your refund", "body": "On its way."} }

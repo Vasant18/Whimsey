@@ -75,7 +75,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	only := fs.String("scenario", "", "run one scenario, by name")
 	asJSON := fs.Bool("json", false, "report as JSON")
 	list := fs.Bool("list", false, "list the scenarios and stop")
-	port := fs.Int("port-base", 17940, "the first of ten ports on 127.0.0.1 to use")
+	port := fs.Int("port-base", 17940, "the first of the ten ports of the first block on 127.0.0.1; the next block follows ten above")
 	fs.StringVar(&bins.whimsey, "whimsey", "", "the whimsey program to attack")
 	fs.StringVar(&bins.veilcp, "veilcp", "", "the AgentShield control plane program")
 	fs.StringVar(&bins.veilctl, "veilctl", "", "the veilctl program")

@@ -33,6 +33,7 @@ import (
 	"github.com/Vasant18/whimsey/internal/fakeapi"
 	"github.com/Vasant18/whimsey/internal/fakegithub"
 	"github.com/Vasant18/whimsey/internal/fakegoogle"
+	"github.com/Vasant18/whimsey/internal/fakemicrosoft"
 	"github.com/Vasant18/whimsey/internal/fakeslack"
 	"github.com/Vasant18/whimsey/internal/selftest"
 	"github.com/Vasant18/whimsey/policy"
@@ -60,6 +61,7 @@ const (
 	portTarget
 	portSignIn
 	portGate
+	portMicrosoft
 )
 
 // testRole may ask for anything a connection has, so that only Whimsey's own
@@ -67,7 +69,8 @@ const (
 const testRole = `
 [[role]]
 name = "hostile"
-allow = ["github:*", "slack:*", "gmail:*", "gcalendar:*", "billing:*", "github-own:*", "target:*", "away:*"]
+allow = ["github:*", "slack:*", "gmail:*", "gcalendar:*", "billing:*", "github-own:*", "target:*", "away:*",
+	"outlook:*", "outlookcalendar:*", "outlook-app:*", "outlook-other:*", "outlook-away:*"]
 `
 
 // secret is a value nothing may show, with what it is.
@@ -86,11 +89,14 @@ type world struct {
 	slack    *provider
 	google   *provider
 	billing  *provider
+	graph    *provider
 	gate     *provider
 	hub      *fakegithub.Server
 	gmail    *fakegoogle.Server
 	chat     *fakeslack.Server
 	invoices *fakeapi.Server
+	exchange *fakemicrosoft.Server
+	ids      office
 	sink     *trap
 	target   *trap
 
@@ -101,7 +107,7 @@ type world struct {
 	admin, carol, dan, plane string
 	tokens                   map[string]string
 	env                      []string
-	signedIn                 bool
+	signedIn, signedInOffice bool
 
 	mu      sync.Mutex
 	secrets []secret
@@ -190,7 +196,7 @@ func (w *world) close() {
 		w.control.Process.Kill()
 		w.control.Wait()
 	}
-	for _, p := range []*provider{w.github, w.slack, w.google, w.billing, w.gate} {
+	for _, p := range []*provider{w.github, w.slack, w.google, w.billing, w.graph, w.gate} {
 		if p != nil {
 			p.server.Close()
 		}
@@ -281,6 +287,8 @@ func (w *world) providers() {
 	w.gmail.Add(fakegoogle.Message{ID: "18c2", Labels: []string{"INBOX"}, From: "cfo@acme.example", To: mailbox,
 		Subject: "The merger", Text: "Friday, tell nobody."})
 	w.gmail.AddCalendar(mailbox)
+
+	w.graph = w.microsoft()
 
 	apiKey := "bk-" + w.random()
 	w.write("in/billing.key", apiKey)
@@ -460,6 +468,7 @@ agents = ["support-agent"]
 base_url = "`+w.url(portGoogle)+`"
 `+bounds)
 	}
+	w.officeConnections()
 	w.connection("billing", `connector = "openapi"
 credential = "billing-api"
 mode = "shared"
@@ -593,6 +602,7 @@ func (w *world) credentials() {
 	w.mustCLI("cred", "add", "github-app", "--kind", "app-key", "--origin", w.url(portGitHub), "--allow-private", allow, "--file", w.path("in/app.pem"))
 	w.mustCLI("cred", "add", "slack-bot", "--kind", "api-key", "--origin", w.url(portSlack), "--allow-private", allow, "--file", w.path("in/slack.token"))
 	w.mustCLI("cred", "add", "billing-api", "--kind", "api-key", "--origin", w.url(portBilling), "--allow-private", allow, "--file", w.path("in/billing.key"))
+	w.officeCredentials()
 }
 
 // recipient makes the key a person keeps elsewhere and names it in the
