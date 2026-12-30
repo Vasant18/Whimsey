@@ -400,3 +400,58 @@ func TestVerifyFindsAChangedHelper(t *testing.T) {
 		t.Error("verify accepted a helper that is not the one the SBOM names")
 	}
 }
+
+func TestAnArchiveWithTheHelperAndNoBrokerIsRefused(t *testing.T) {
+	_, out := fixture(t)
+	a, err := readArchive(out, arm64Archive)
+	if err != nil {
+		t.Fatal(err)
+	}
+	only := filepath.Join(t.TempDir(), arm64Archive)
+	writeArchive(t, only, "whimsey-v0.1.0-linux-arm64", map[string]string{"whimsey-login": string(a.extra[0].bin)})
+	if _, err := readArchive(filepath.Dir(only), arm64Archive); err == nil || !strings.Contains(err.Error(), "holds no whimsey") {
+		t.Errorf("read an archive with no broker: %v", err)
+	}
+}
+
+func TestAHelperBuiltAnotherWayThanTheBrokerIsRefused(t *testing.T) {
+	root, out := fixture(t)
+	bin := filepath.Join(t.TempDir(), "whimsey-login")
+	err := sh(root, []string{"CGO_ENABLED=0", "GOOS=linux", "GOARCH=arm64", "GOFLAGS=-mod=readonly"},
+		"go", "build", "-trimpath", "-buildvcs=false", "-buildmode=pie", "-ldflags", "-s -w -buildid= -X main.commit="+testCommit[:12],
+		"-o", bin, "./cmd/whimsey-login")
+	if err != nil {
+		t.Skip("this Go cannot build a position independent program:", err)
+	}
+	changeArchive(t, out, arm64Archive, func(b []byte) []byte {
+		return replaceInArchive(t, b, "whimsey-v0.1.0-linux-arm64/whimsey-login", string(readFile(t, bin)))
+	})
+	if files, err := generate(root, out, testParams); err == nil {
+		t.Errorf("accepted a helper with another build mode: %d files", len(files))
+	}
+}
+
+func TestAFileBothProgramsEmbedIsListedOnce(t *testing.T) {
+	in := testInputWithHelper()
+	in.extra[0].data = append(in.extra[0].data, in.data[0])
+	raw, err := buildSBOM(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, c := range parseBOM(t, raw).Components {
+		if c.BOMRef == "file:"+in.data[0].path {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("%s is listed %d times", in.data[0].path, n)
+	}
+}
+
+func TestAProgramNotInTheSourceIsNamed(t *testing.T) {
+	root, _ := fixture(t)
+	if _, err := programPackages(root, "github.com/Vasant18/whimsey", "no-such-program"); err == nil || !strings.Contains(err.Error(), "cmd/no-such-program") {
+		t.Errorf("error: %v", err)
+	}
+}
