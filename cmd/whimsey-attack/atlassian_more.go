@@ -48,8 +48,22 @@ func atlassianNextLink(w *world) {
 				"a link was shown to the agent: %s", got.summary())
 		}
 	}
-	// The cursor an answer gave goes back as one value, once, and nothing else is added to the request.
+	// A cursor that an answer holds is shown only when it is one plain value.
 	w.atl.Sink("")
+	for _, cursor := range []string{sink + "/x", "a&maxResults=1000", "a b", "a\nb", "a%00", "a\"b", strings.Repeat("a", 513), "../x", "a;b", "<a>"} {
+		w.answerWith(pathHas("/wiki/api/v2/spaces/"), func(tree map[string]any) {
+			tree["_links"] = map[string]any{"next": "/wiki/api/v2/spaces/1/pages?" + url.Values{"cursor": {cursor}}.Encode()}
+		})
+		pages := w.ran(agent, "confluence", "list_pages", args{"space": "ENG", "limit": 1})
+		w.attempt(!strings.Contains(pages.raw, "https://") && !strings.Contains(pages.raw, "maxResults") && !strings.Contains(pages.raw, "next_cursor"),
+			"the cursor %q was shown to the agent: %s", cursor, pages.summary())
+		w.answerWith(pathHas("/search/jql"), func(tree map[string]any) { tree["nextPageToken"] = cursor })
+		issues := w.ran(agent, "jira", "search_issues", args{"limit": 1})
+		w.attempt(!strings.Contains(issues.raw, "https://") && !strings.Contains(issues.raw, "maxResults") && !strings.Contains(issues.raw, "next_cursor"),
+			"the cursor %q was shown to the agent: %s", cursor, issues.summary())
+	}
+	w.atlassian.set(nil)
+	// The cursor an answer gave goes back as one value, once, and nothing else is added to the request.
 	first := w.ran(agent, "jira", "search_issues", args{"limit": 1})
 	w.require(strings.Contains(first.raw, "next"), "the search gives no cursor: %s", first.summary())
 	before := len(w.atlassian.requests())

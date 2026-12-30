@@ -71,7 +71,7 @@ func (w *world) officeConnections() {
 	bounds := `
 [bounds]
 internal_domains = ["acme.example"]
-send_to_domains = ["acme.example", "customer.example"]
+send_to_domains = ["acme.example", "customer.example", "partner-acme.example"]
 `
 	site := func(name, connector, credential, who string) {
 		w.connection(name, `connector = "`+connector+`"

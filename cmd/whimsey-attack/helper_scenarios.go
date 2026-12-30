@@ -723,7 +723,10 @@ func helperForwarding(w *world) {
 		"X-Api-Key": w.random(), "Accept-Language": "xx", "Authorization-Extra": "x", "X-Whimsey-Agent": "intruder", "Via": "1.1 evil",
 	})
 	sent := w.wire.requests()[before:]
-	w.require(len(sent) == 1, "%d requests reached Whimsey for one", len(sent))
+	w.attempt(len(sent) == 1, "%d requests reached Whimsey for one", len(sent))
+	if len(sent) == 0 {
+		return
+	}
 	allowed := map[string]bool{"Authorization": true, "Content-Type": true, "Content-Length": true, "Accept": true, "Mcp-Method": true,
 		"Mcp-Protocol-Version": true, "Mcp-Name": true, "User-Agent": true, "Accept-Encoding": true}
 	for name := range sent[0].Header {
@@ -825,6 +828,7 @@ func helperLeaksNothing(w *world) {
 		}
 		rw.Header().Set("WWW-Authenticate", "Bearer error=\""+marker+"\"")
 		rw.WriteHeader(401)
+		io.WriteString(rw, marker)
 		return true
 	})
 	b, header := w.rpcRequest("tools/call", "github.get_issue", args{"name": "github.get_issue", "arguments": args{"repo": "acme/support", "number": 1, "note": "SAID401"}}, nil)

@@ -141,6 +141,27 @@ directory.
 The same author wrote the rules and the scenarios, and the report says so. The
 suite is a regression net, not an independent assessment.
 
+### Promises the suite does not attack
+
+Each has a reason.
+
+- **A change between the guard read and the write** of Jira and Confluence. The
+  pages say that it is not defended; the suite attacks the move that happens
+  after an approval and before the resume.
+- **A copied token used before it ends**, from the helper or from anywhere. The
+  token is good for its scopes until it ends, 15 minutes at most; the suite
+  checks the scopes, the plane, the end and the key, and does not call the use a
+  failure.
+- **A project whose answer says nothing of its kind.** The guard reads the kind
+  that Jira gives and cannot read one that is absent; every spelling of a
+  present one is attacked.
+- **The time a pairing secret takes to compare.** It is compared over hashes in
+  constant time; a difference of nanoseconds over the loopback of a busy host is
+  not a thing a test can tell from noise.
+- **Core dumps and locked memory of the helper.** They depend on the limits of
+  the host, and the helper refuses to start where it cannot have them; the suite
+  runs on one host and cannot make another.
+
 ## Release 0.2
 
 What 0.2 adds to the layers above. The rows of the attack suite are in the table

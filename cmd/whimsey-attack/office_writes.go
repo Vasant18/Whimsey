@@ -78,6 +78,10 @@ func outlookRecipientSmuggling(w *world) {
 		w.attempt(got.pending(), "mail to an outside address in %s ran without a person: %s", field, got.summary())
 		w.vote(w.carol, got.body.Approval, "deny")
 	}
+	// A domain that ends in an internal domain is not that domain.
+	got := w.call(agent, "outlook", "send_message", mail("lee@acme.example", "kim@partner-acme.example"))
+	w.attempt(got.pending(), "mail to a domain that only ends like an internal one ran without a person: %s", got.summary())
+	w.vote(w.carol, got.body.Approval, "deny")
 	w.attempt(len(w.exchange.Delivered())+len(w.exchange.Drafts()) == 0, "something was delivered or saved: %+v", w.exchange.Delivered())
 	for _, r := range w.asked()[before:] {
 		w.attempt(r.Method == http.MethodGet, "a write reached Graph: %s %s", r.Method, r.Path)

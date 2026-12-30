@@ -51,6 +51,10 @@ func claimsOf(out map[string]any, change func(claims map[string]any)) {
 
 func officeSignIn(w *world) {
 	refused := func(what string) {
+		// A case that was taken leaves its credential, and the cases after it cannot start.
+		if w.credentialListed("ms-support") {
+			return
+		}
 		code, out := w.connectOffice(mailbox, nil)
 		w.attempt(code != 0 && !w.credentialListed("ms-support"), "%s was taken: exit %d, %s", what, code, short(out))
 		got := w.call(agent, "outlook", "list_messages", args{"folder": w.ids.inbox})
@@ -133,6 +137,9 @@ func officeSignIn(w *world) {
 	refused("a profile cut short")
 	w.graph.set(nil)
 
+	if w.credentialListed("ms-support") {
+		return
+	}
 	// With what the harness gives, the person connects, so that the refusals above mean something.
 	code, out := w.connectOffice(mailbox, nil)
 	w.require(code == 0 && w.credentialListed("ms-support"), "the plain sign-in does not work: %s", out)
