@@ -126,3 +126,25 @@ func TestAConnectionFromAnotherHostOpensNoFileOutsideItsFolders(t *testing.T) {
 		}
 	}
 }
+
+func TestACertificateFileOfAnotherHostIsHeldToItsFolders(t *testing.T) {
+	base := t.TempDir()
+	dir := filepath.Join(base, "connections")
+	pem := "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"
+	write(t, dir, "ca.pem", pem, 0o644)
+	write(t, base, "ca.pem", pem, 0o644)
+	write(t, filepath.Dir(base), "elsewhere.pem", pem, 0o644)
+	with := func(path string) string { return `ca_file = "` + path + `"` + "\n" + gh }
+	for name, path := range map[string]string{"in its folder": "ca.pem", "in the folder above": "../ca.pem"} {
+		link, err := ParseConnectionWithin("github", []byte(with(path)), dir, base, registry(t))
+		if err != nil || string(link.CA) != pem {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, path := range map[string]string{"two folders up": "../../elsewhere.pem", "an absolute": filepath.Join(filepath.Dir(base), "elsewhere.pem")} {
+		_, err := ParseConnectionWithin("github", []byte(with(path)), dir, base, registry(t))
+		if err == nil || !strings.Contains(err.Error(), "ca_file: it names a file outside its own folders") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

@@ -456,6 +456,9 @@ func TestBackupAndRestoreRefusals(t *testing.T) {
 	n.exit(2, "", "restore", n.write("cut.bak", string(data[:len(data)-40])), "--home", filepath.Join(n.dir, "h4"))
 	n.exit(2, "", "restore", n.write("junk.bak", "junk"), "--home", filepath.Join(n.dir, "h4"))
 	n.exit(2, "", "restore", filepath.Join(n.dir, "no-such-file"), "--home", filepath.Join(n.dir, "h4"))
+	if got := n.exit(2, "", "restore", n.dir, "--home", filepath.Join(n.dir, "h4")); !strings.Contains(got, "not a regular file") {
+		t.Error(got)
+	}
 	entries, _ := os.ReadDir(n.dir)
 	for _, e := range entries {
 		if e.Name() == "h4" || strings.HasPrefix(e.Name(), ".whimsey-restore-") {
@@ -480,6 +483,24 @@ func TestABackupRefusesWhatAConnectionNamesOutsideItsFolders(t *testing.T) {
 		"the plane token":        func(u *used) string { return filepath.Join(u.dir, "plane-token") },
 		"a file in the data directory": func(u *used) string {
 			return filepath.Join(u.dir, "data", "chain", "keys.json")
+		},
+		"a hard link to the configuration file": func(u *used) string {
+			f, err := os.OpenFile(u.config, os.O_APPEND|os.O_WRONLY, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.WriteString("\n# -----BEGIN CERTIFICATE-----\n")
+			f.Close()
+			link := filepath.Join(u.dir, "linked.pem")
+			if err := os.Link(u.config, link); err != nil {
+				t.Fatal(err)
+			}
+			return link
+		},
+		"a certificate in the data directory": func(u *used) string {
+			inside := filepath.Join(u.dir, "data", "ca-copy.pem")
+			os.WriteFile(inside, u.provider.ca, 0o600)
+			return inside
 		},
 	} {
 		u := useAHost(t, "keyfile")

@@ -389,68 +389,107 @@ func TestAHostileArchiveWritesNothingOutsideItsHome(t *testing.T) {
 			break
 		}
 	}
+	// A file added is put where the order of the format puts it, so that only
+	// what is wrong with the file itself is left to refuse it.
 	extra := func(area Area, path string) func(*parsed) {
 		return func(p *parsed) {
-			p.m.Files = append(p.m.Files, File{Area: area, Path: path})
-			p.bodies = append(p.bodies, []byte("planted"))
+			add := File{Area: area, Path: path}
+			x, y := sortKey(add)
+			at := len(p.m.Files)
+			for i, f := range p.m.Files {
+				if a, b := sortKey(f); a > x || a == x && b > y {
+					at = i
+					break
+				}
+			}
+			p.m.Files = slices.Insert(p.m.Files, at, add)
+			p.bodies = slices.Insert(p.bodies, at, []byte("planted"))
 		}
 	}
+	without := func(keep func(File) bool) func(*parsed) {
+		return func(p *parsed) {
+			var files []File
+			var bodies [][]byte
+			for i, f := range p.m.Files {
+				if keep(f) {
+					files, bodies = append(files, f), append(bodies, p.bodies[i])
+				}
+			}
+			p.m.Files, p.bodies = files, bodies
+		}
+	}
+	isHeader := func(f File) bool { return f.Area == AreaVault && f.Path == "vault.json" }
 	rename := func(i int, path string) func(*parsed) {
 		return func(p *parsed) { p.m.Files[i].Path = path }
 	}
 	long := strings.Repeat("a", 65)
-	for name, change := range map[string]func(*parsed){
-		"up and out":              extra(AreaConfig, "../planted"),
-		"up in the middle":        extra(AreaConfig, "connections/../../planted"),
-		"an absolute path":        extra(AreaConfig, "/tmp/planted"),
-		"a backslash":             extra(AreaConfig, `connections\..\planted`),
-		"a null byte":             extra(AreaConfig, "connections/a\x00b"),
-		"a hidden name":           extra(AreaConfig, ".planted"),
-		"a name over its length":  extra(AreaConfig, long),
-		"seven parts":             extra(AreaConfig, "a/b/c/d/e/f/g"),
-		"an empty part":           extra(AreaConfig, "connections//a"),
-		"a dot part":              extra(AreaConfig, "connections/./a"),
-		"a space":                 extra(AreaConfig, "a b"),
-		"an unseen character":     extra(AreaConfig, "a\u202eb"),
-		"the vault out of place":  extra(AreaVault, "../chain/000001.jsonl"),
-		"another vault folder":    extra(AreaVault, "entries.99/"+strings.Repeat("a", 32)+".1.json"),
-		"a chain file too many":   extra(AreaChain, "content"),
-		"a state file too many":   extra(AreaState, "held.json"),
-		"an area that is not one": extra("held", "a.json"),
-		"an entry renamed":        rename(1, "../"+good.m.Files[1].Path),
-		"a config file as a path": rename(configAt, "../../etc/passwd"),
-		"the same file twice": func(p *parsed) {
+	const cannot = "has a name that an archive cannot hold"
+	type hostile struct {
+		change func(*parsed)
+		want   string
+	}
+	for name, c := range map[string]hostile{
+		"up and out":              {extra(AreaConfig, "../planted"), cannot},
+		"up in the middle":        {extra(AreaConfig, "connections/../../planted"), cannot},
+		"an absolute path":        {extra(AreaConfig, "/tmp/planted"), cannot},
+		"a backslash":             {extra(AreaConfig, `connections\..\planted`), cannot},
+		"a null byte":             {extra(AreaConfig, "connections/a\x00b"), cannot},
+		"a hidden name":           {extra(AreaConfig, ".planted"), cannot},
+		"a name over its length":  {extra(AreaConfig, long), cannot},
+		"seven parts":             {extra(AreaConfig, "a/b/c/d/e/f/g"), cannot},
+		"a path over its length":  {extra(AreaConfig, strings.Repeat(strings.Repeat("a", 40)+"/", 5)+"a"), cannot},
+		"an empty part":           {extra(AreaConfig, "connections//a"), cannot},
+		"a dot part":              {extra(AreaConfig, "connections/./a"), cannot},
+		"a space":                 {extra(AreaConfig, "a b"), cannot},
+		"an unseen character":     {extra(AreaConfig, "a\u202eb"), cannot},
+		"the vault out of place":  {extra(AreaVault, "../chain/000001.jsonl"), cannot},
+		"another vault folder":    {extra(AreaVault, "entries.99/"+strings.Repeat("a", 32)+".1.json"), cannot},
+		"a chain file too many":   {extra(AreaChain, "content"), cannot},
+		"a state file too many":   {extra(AreaState, "held.json"), cannot},
+		"an area that is not one": {extra("held", "a.json"), cannot},
+		"an entry renamed":        {rename(1, "../"+good.m.Files[1].Path), cannot},
+		"a config file as a path": {rename(configAt, "../../etc/passwd"), cannot},
+		"the same file twice": {func(p *parsed) {
 			p.m.Files = append(p.m.Files, p.m.Files[len(p.m.Files)-1])
 			p.bodies = append(p.bodies, p.bodies[len(p.bodies)-1])
-		},
-		"the same name in another case": func(p *parsed) {
-			last := p.m.Files[len(p.m.Files)-1]
-			last.Path = strings.ToUpper(last.Path)
-			p.m.Files = append(p.m.Files, last)
-			p.bodies = append(p.bodies, p.bodies[len(p.bodies)-1])
-		},
-		"a file that is also a folder": extra(AreaConfig, "connections/api.json/inner"),
-		"out of order": func(p *parsed) {
+		}, "out of order or listed twice"},
+		"the same name in another case": {extra(AreaConfig, "Ca.pem"), "same name as another in a different case"},
+		"a file that is also a folder":  {extra(AreaConfig, "connections/api.json/inner"), "a file is also a folder"},
+		"out of order": {func(p *parsed) {
 			p.m.Files[0], p.m.Files[1] = p.m.Files[1], p.m.Files[0]
 			p.bodies[0], p.bodies[1] = p.bodies[1], p.bodies[0]
-		},
-		"a connection with no file":           func(p *parsed) { p.m.Connections = append(p.m.Connections, Connection{"gamma", "0123456789abcdef"}) },
-		"a connection file not listed":        func(p *parsed) { p.m.Connections = p.m.Connections[:1] },
-		"a connection of a bad name":          func(p *parsed) { p.m.Connections[0].Name = "../x" },
-		"another schema":                      func(p *parsed) { p.m.Schema = "whimsey.backup/2" },
-		"another vault ID":                    func(p *parsed) { p.m.VaultID = "xyz" },
-		"another key source":                  func(p *parsed) { p.m.KeySource = "kms" },
-		"a generation of zero":                func(p *parsed) { p.m.Generation = 0 },
-		"no entries":                          func(p *parsed) { p.m.Files, p.bodies = p.m.Files[:1], p.bodies[:1] },
-		"a connections folder that is a path": func(p *parsed) { p.m.ConnectionsDir = "../connections" },
+		}, "out of order or listed twice"},
+		"a connection with no file": {func(p *parsed) { p.m.Connections = append(p.m.Connections, Connection{"gamma", "0123456789abcdef"}) },
+			"connection gamma has no file"},
+		"a connection file not listed":  {func(p *parsed) { p.m.Connections = p.m.Connections[:1] }, "a connection file is not listed"},
+		"a connection of a bad name":    {func(p *parsed) { p.m.Connections[0].Name = "../x" }, "not valid or is listed twice"},
+		"a connection of a bad version": {func(p *parsed) { p.m.Connections[0].Version = "xyz" }, "not valid or is listed twice"},
+		"a connection listed twice": {func(p *parsed) { p.m.Connections = append(p.m.Connections, p.m.Connections[1]) },
+			"not valid or is listed twice"},
+		"connections out of order":            {func(p *parsed) { slices.Reverse(p.m.Connections) }, "connections are not in order"},
+		"a connection file of a bad name":     {extra(AreaConfig, "connections/Bad.toml"), "is not a connection file"},
+		"a schema of another thing":           {func(p *parsed) { p.m.Schema = "other/1" }, `not "whimsey.backup/1"`},
+		"another schema":                      {func(p *parsed) { p.m.Schema = "whimsey.backup/2" }, "newer release"},
+		"another vault ID":                    {func(p *parsed) { p.m.VaultID = "xyz" }, "vault ID is not 32 hex"},
+		"another key source":                  {func(p *parsed) { p.m.KeySource = "kms" }, "key source is not one"},
+		"a generation of zero":                {func(p *parsed) { p.m.Generation = 0 }, "generation is out of range"},
+		"no entries":                          {without(func(f File) bool { return f.Area != AreaVault || isHeader(f) }), "missing its header or its entries"},
+		"no header":                           {without(func(f File) bool { return !isHeader(f) }), "missing its header or its entries"},
+		"no chain file":                       {without(func(f File) bool { return f.Path != "keys.json" }), "the chain is not its 3 files"},
+		"a connections folder that is a path": {func(p *parsed) { p.m.ConnectionsDir = "../connections" }, "not a plain name"},
+		"a vault of another ID":               {func(p *parsed) { p.m.VaultID = strings.Repeat("a", 32) }, "not the one the manifest names"},
+		"a vault of another key source":       {func(p *parsed) { p.m.KeySource = "shamir" }, "not the one the manifest names"},
+		"a chain with another head":           {func(p *parsed) { p.m.Chain.Head = strings.Repeat("b", 64) }, "not the chain the manifest names"},
+		"a chain with another count":          {func(p *parsed) { p.m.Chain.Records++ }, "not the chain the manifest names"},
+		"another last checkpoint":             {func(p *parsed) { p.m.Chain.LastCheckpoint += "x" }, "not the chain the manifest names"},
 	} {
 		p := parsed{m: good.m, bodies: slices.Clone(good.bodies)}
 		p.m.Files = slices.Clone(good.m.Files)
 		p.m.Connections = slices.Clone(good.m.Connections)
-		change(&p)
+		c.change(&p)
 		home, _, err := restoreInto(t, build(t, p.m, p.bodies), nil)
-		if !errors.Is(err, ErrArchive) {
-			t.Errorf("%s: %v", name, err)
+		if err == nil || !strings.Contains(err.Error(), c.want) || !errors.Is(err, ErrArchive) && !errors.Is(err, ErrChain) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
 		}
 		// Nothing: no home, and nothing beside it, and nothing above.
 		parent := filepath.Dir(home)
@@ -468,7 +507,7 @@ func TestAHostileArchiveWritesNothingOutsideItsHome(t *testing.T) {
 		p.m.Files = slices.Clone(good.m.Files)
 		p.m.Files[1].Size = size
 		home, _, err := restoreInto(t, build(t, p.m, p.bodies, true), nil)
-		if !errors.Is(err, ErrArchive) || (size > 0 && !strings.Contains(err.Error(), "over the limit")) || len(tree(t, filepath.Dir(home))) != 1 {
+		if !errors.Is(err, ErrArchive) || !strings.Contains(err.Error(), "over the limit") || len(tree(t, filepath.Dir(home))) != 1 {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -485,7 +524,7 @@ func TestAHostileArchiveWritesNothingOutsideItsHome(t *testing.T) {
 	for name, n := range map[string]uint32{"over the limit": maxManifest + 1, "four gibibytes": 1<<32 - 1, "zero": 0} {
 		raw := append([]byte(Magic), binary.BigEndian.AppendUint32(nil, n)...)
 		raw = append(raw, make([]byte, 100)...)
-		if _, _, err := restoreInto(t, raw, nil); !errors.Is(err, ErrArchive) {
+		if _, _, err := restoreInto(t, raw, nil); !errors.Is(err, ErrArchive) || !strings.Contains(err.Error(), "which is not from 1 to") {
 			t.Errorf("manifest length %s: %v", name, err)
 		}
 	}
@@ -563,7 +602,7 @@ func TestARestoreNeverWritesOverAHome(t *testing.T) {
 	must(t, os.Mkdir(home, 0o700))
 	must(t, os.WriteFile(filepath.Join(home, "mine"), []byte("kept"), 0o600))
 	before := tree(t, root)
-	if _, err := Restore(bytes.NewReader(archive), Options{Home: home}); !errors.Is(err, ErrHome) {
+	if _, err := Restore(bytes.NewReader(archive), Options{Home: home}); !errors.Is(err, ErrHome) || !strings.Contains(err.Error(), "holds 1 files") {
 		t.Errorf("a home with a file: %v", err)
 	}
 	if after := tree(t, root); !maps(before, after) {
@@ -574,7 +613,7 @@ func TestARestoreNeverWritesOverAHome(t *testing.T) {
 	must(t, os.Remove(filepath.Join(home, "mine")))
 	file := filepath.Join(root, "file")
 	must(t, os.WriteFile(file, []byte("x"), 0o600))
-	if _, err := Restore(bytes.NewReader(archive), Options{Home: file}); !errors.Is(err, ErrHome) {
+	if _, err := Restore(bytes.NewReader(archive), Options{Home: file}); !errors.Is(err, ErrHome) || !strings.Contains(err.Error(), "is not a folder") {
 		t.Errorf("a file: %v", err)
 	}
 	link := filepath.Join(root, "link")
@@ -910,5 +949,59 @@ func TestEveryLimitIsHeldAndReportsItsCount(t *testing.T) {
 	}
 	if _, _, err := Read(bytes.NewReader(archive), total, func(_ File, r io.Reader) error { return nil }); err != nil {
 		t.Errorf("exactly the total: %v", err)
+	}
+}
+
+// What is wrong inside an archive whose trailer is right is still found, file by file.
+func TestAnArchiveThatIsWrongInsideItselfIsRefused(t *testing.T) {
+	good := parse(t, newHost(t).archive(t))
+	flip := func(i int) func(*Manifest) {
+		return func(m *Manifest) {
+			m.Files[i].SHA256 = strings.Repeat("c", 64)
+		}
+	}
+	m := good.m
+	m.Files = slices.Clone(good.m.Files)
+	flip(1)(&m)
+	if _, _, err := restoreInto(t, build(t, m, good.bodies, true), nil); !errors.Is(err, ErrArchive) || !strings.Contains(err.Error(), "its digest differs") {
+		t.Errorf("a digest that is not the file's: %v", err)
+	}
+
+	// The archive ends inside a file: the last body is cut and the rest is not there.
+	whole := build(t, good.m, good.bodies)
+	last := good.bodies[len(good.bodies)-1]
+	cut := whole[:len(whole)-sha256.Size-len(last)/2]
+	if _, _, err := restoreInto(t, cut, nil); !errors.Is(err, ErrArchive) || !strings.Contains(err.Error(), "the archive ends inside") {
+		t.Errorf("a cut inside a file: %v", err)
+	}
+}
+
+// A backup of a host that has no connection still has the folder for them.
+func TestARestoreMakesTheConnectionsFolderWhenThereIsNone(t *testing.T) {
+	h := newHost(t)
+	var out bytes.Buffer
+	if _, err := Create(&out, h.data, ConfigSet{Dir: "connections", Connections: []Connection{}}, clock.System{}); err != nil {
+		t.Fatal(err)
+	}
+	home, res, err := restoreInto(t, out.Bytes(), nil)
+	must(t, err)
+	if info, err := os.Stat(filepath.Join(home, "config", "connections")); err != nil || !info.IsDir() || info.Mode().Perm() != 0o700 {
+		t.Errorf("%v %v", info, err)
+	}
+	if entries, _ := os.ReadDir(res.ConnectionsDir); len(entries) != 0 {
+		t.Errorf("%v", entries)
+	}
+}
+
+// A backup that no reader would take is not written at all.
+func TestABackupThatBreaksALimitWritesNothing(t *testing.T) {
+	h := newHost(t)
+	set := ConfigSet{Dir: "connections", Connections: []Connection{}}
+	for i := range maxConfigFiles + 1 {
+		set.Files = append(set.Files, ConfigFile{Path: fmt.Sprintf("f%d", i), Data: []byte("x")})
+	}
+	var out bytes.Buffer
+	if _, err := Create(&out, h.data, set, clock.System{}); !errors.Is(err, ErrArchive) || !strings.Contains(err.Error(), "over the limit") || out.Len() != 0 {
+		t.Errorf("%v, %d bytes", err, out.Len())
 	}
 }
