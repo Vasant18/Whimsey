@@ -260,7 +260,7 @@ func (c *cli) credAdd(args []string) error {
 	case vault.Kind(*kind) == vault.KindOAuthRefresh:
 		return c.signIn(rest[0], false, origins, private, *file, sign)
 	case sign.given():
-		return wrongUse("--scope, --account, --ca-file, --redirect-port and --paste are for --kind oauth-refresh")
+		return wrongUse("--scope, --account, --provider, --tenant, --ca-file, --redirect-port and --paste are for --kind oauth-refresh")
 	}
 	_, client, err := c.client()
 	if err != nil {
@@ -369,7 +369,7 @@ func (c *cli) credRotate(args []string) error {
 	case entries[i].Kind == vault.KindOAuthRefresh:
 		return c.signIn(rest[0], true, nil, nil, *file, sign)
 	case sign.given():
-		return wrongUse("--scope, --account, --ca-file, --redirect-port and --paste are for an oauth-refresh credential")
+		return wrongUse("--scope, --account, --provider, --tenant, --ca-file, --redirect-port and --paste are for an oauth-refresh credential")
 	}
 	secret, err := c.secretValue(*file, "New secret")
 	if err != nil {

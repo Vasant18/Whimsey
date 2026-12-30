@@ -28,10 +28,11 @@ const signInTime = 5 * time.Minute
 // signInFlags are those of cred add and cred rotate for an oauth-refresh
 // credential.
 type signInFlags struct {
-	scopes          list
-	account, caFile string
-	port            int
-	paste           bool
+	scopes           list
+	account, caFile  string
+	provider, tenant string
+	port             int
+	paste            bool
 }
 
 func (f *signInFlags) register(fs *flag.FlagSet) {
@@ -40,10 +41,12 @@ func (f *signInFlags) register(fs *flag.FlagSet) {
 	fs.StringVar(&f.caFile, "ca-file", "", "")
 	fs.IntVar(&f.port, "redirect-port", 0, "")
 	fs.BoolVar(&f.paste, "paste", false, "")
+	fs.StringVar(&f.provider, "provider", "", "")
+	fs.StringVar(&f.tenant, "tenant", "", "")
 }
 
 func (f signInFlags) given() bool {
-	return f.scopes != nil || f.account != "" || f.caFile != "" || f.port != 0 || f.paste
+	return f.scopes != nil || f.account != "" || f.caFile != "" || f.port != 0 || f.paste || f.provider != "" || f.tenant != ""
 }
 
 // appFile reads the OAuth client file, from a file or a pipe.
@@ -73,7 +76,17 @@ func (c *cli) signIn(name string, renew bool, origins, private []string, file st
 	if err != nil {
 		return wrongUse("give the address of the account to connect with --account")
 	}
+	microsoft := f.provider == "microsoft"
+	switch {
+	case f.provider != "" && f.provider != "google" && !microsoft:
+		return wrongUse("--provider is google or microsoft")
+	case microsoft != (f.tenant != ""):
+		return wrongUse("--tenant is the directory ID of a Microsoft sign-in, and only of one")
+	}
 	scopes, err := signin.Scopes(f.scopes)
+	if microsoft {
+		scopes, err = signin.MicrosoftScopes(f.scopes)
+	}
 	if err != nil {
 		return wrongUse("%v", err)
 	}
@@ -106,6 +119,9 @@ func (c *cli) signIn(name string, renew bool, origins, private []string, file st
 	}
 	defer clear(data)
 	app, err := signin.ReadApp(data)
+	if microsoft {
+		app, err = signin.ReadMicrosoftApp(data, f.tenant)
+	}
 	if err != nil {
 		return fail(exitUsage, what, err)
 	}
@@ -151,6 +167,7 @@ func (c *cli) signIn(name string, renew bool, origins, private []string, file st
 	body, err := json.Marshal(mint.SignIn{
 		ClientID: app.ClientID, ClientSecret: app.ClientSecret, TokenURL: app.TokenURL, RevokeURL: app.RevokeURL,
 		Code: code, Verifier: flow.Verifier(), RedirectURI: flow.RedirectURI(), Scopes: scopes, Account: account, CA: ca,
+		Microsoft: app.Microsoft, Tenant: app.Tenant, GraphURL: app.GraphURL, NoRevoke: app.Microsoft,
 	})
 	if err != nil {
 		return fail(exitFailed, what, err)

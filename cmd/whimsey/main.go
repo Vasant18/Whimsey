@@ -22,6 +22,8 @@ import (
 	"github.com/Vasant18/whimsey/internal/connector/github"
 	"github.com/Vasant18/whimsey/internal/connector/gmail"
 	"github.com/Vasant18/whimsey/internal/connector/openapi"
+	"github.com/Vasant18/whimsey/internal/connector/outlook"
+	"github.com/Vasant18/whimsey/internal/connector/outlookcalendar"
 	"github.com/Vasant18/whimsey/internal/connector/slack"
 	"github.com/Vasant18/whimsey/internal/model"
 	"github.com/Vasant18/whimsey/internal/safeout"
@@ -189,7 +191,8 @@ func exactly(fs *flag.FlagSet, args []string, n int, form string) ([]string, err
 func set(name string) *flag.FlagSet { return flag.NewFlagSet(name, flag.ContinueOnError) }
 
 func registry() (*connector.Registry, error) {
-	return connector.NewRegistry(github.New(), slack.New(), gmail.New(), gcalendar.New(), openapi.New())
+	return connector.NewRegistry(github.New(), slack.New(), gmail.New(), gcalendar.New(), openapi.New(),
+		outlook.New(), outlookcalendar.New())
 }
 
 func (c *cli) load() (*config.Config, error) {
