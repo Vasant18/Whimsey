@@ -164,18 +164,40 @@ func TestWorkflows(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, v := range checkWorkflow(string(data)) {
+		for _, v := range checkWorkflow(filepath.Base(f), string(data)) {
 			t.Errorf("%s: %s", filepath.Base(f), v)
 		}
 	}
 	bad := "on: pull_request_target\njobs:\n  a:\n    permissions:\n      contents: write\n    steps:\n" +
 		"      - uses: actions/checkout@v7\n      - uses: a/b@3d3c42e5aac5ba805825da76410c181273ba90b1 # v1\n" +
 		"      - run: echo ${{ secrets.X }}\n"
-	got := checkWorkflow(bad)
+	got := checkWorkflow("ci.yml", bad)
 	expect(t, got, []string{"no top-level", "an action is not pinned", "not allowed: on: pull_request_target",
 		"not allowed: - run", "asks to write"})
 	if len(got) != 5 {
 		t.Errorf("%d findings: %q", len(got), got)
+	}
+}
+
+func TestTheReleaseWorkflowMayAskOnlyForItsScopes(t *testing.T) {
+	head := "name: x\n\non:\n  push:\n    tags: [\"v*\"]\n\npermissions:\n  contents: read\n\njobs:\n  a:\n    permissions:\n"
+	good := head + "      id-token: write\n      attestations: write\n    steps: []\n"
+	if got := checkWorkflow("release.yml", good); len(got) != 0 {
+		t.Errorf("the scopes of the release workflow: %q", got)
+	}
+	for name, c := range map[string]struct{ file, text string }{
+		"the same scopes in another workflow": {"ci.yml", good},
+		"another scope in the release":        {"release.yml", head + "      issues: write\n    steps: []\n"},
+		"write-all in the release":            {"release.yml", head + "      write-all\n    steps: []\n"},
+		"a release on a pull request":         {"release.yml", strings.Replace(good, "push:\n    tags: [\"v*\"]", "pull_request:", 1)},
+		"a release on any push":               {"release.yml", strings.Replace(good, "    tags: [\"v*\"]\n", "    branches: [main]\n", 1)},
+		"a secret in the release":             {"release.yml", good + "      - run: echo ${{ secrets.X }}\n"},
+		"an unpinned action in the release":   {"release.yml", good + "      - uses: a/b@v1\n"},
+		"a release with no top-level read":    {"release.yml", strings.Replace(good, "permissions:\n  contents: read\n\n", "", 1)},
+	} {
+		if len(checkWorkflow(c.file, c.text)) == 0 {
+			t.Errorf("accepted %s", name)
+		}
 	}
 }
 

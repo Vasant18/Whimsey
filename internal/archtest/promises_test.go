@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -151,11 +152,22 @@ func checkPromises(root string) (found []string, rows int, err error) {
 
 var pinned = regexp.MustCompile(`^(- )?uses: [A-Za-z0-9._/-]+@[0-9a-f]{40}( #.*)?$`)
 
+// The release workflow signs with the workflow's own identity, so it may ask
+// for these scopes, in a job and not at the top, and only on a pushed tag.
+var releaseScopes = []string{"id-token: write", "attestations: write", "packages: write", "contents: write"}
+
+const releaseTrigger = "\non:\n  push:\n    tags: [\"v*\"]\n"
+
 // checkWorkflow holds a CI file to read-only permissions and pinned actions.
-func checkWorkflow(content string) []string {
+// name is the file's name: release.yml has the allowance above.
+func checkWorkflow(name, content string) []string {
 	var found []string
+	release := name == "release.yml"
 	if !strings.Contains("\n"+content, "\npermissions:\n  contents: read\n\n") {
 		found = append(found, "no top-level read-only permissions")
+	}
+	if release && !strings.Contains("\n"+content, releaseTrigger) {
+		found = append(found, "the release workflow must run only on a pushed tag")
 	}
 	blocks := 0
 	for line := range strings.Lines(content) {
@@ -167,11 +179,12 @@ func checkWorkflow(content string) []string {
 			found = append(found, "an action is not pinned to a commit: "+line)
 		case strings.Contains(line, "pull_request_target") || strings.Contains(line, "secrets."):
 			found = append(found, "not allowed: "+line)
+		case release && slices.Contains(releaseScopes, line):
 		case strings.HasSuffix(line, ": write") || strings.Contains(line, "write-all"):
 			found = append(found, "asks to write: "+line)
 		}
 	}
-	if blocks > 1 {
+	if blocks > 1 && !release {
 		found = append(found, "a job sets its own permissions")
 	}
 	return found

@@ -1,0 +1,182 @@
+# Builds a release from a pushed tag, checks it by rebuilding it, builds and
+# pushes the container image of each Linux platform, and signs the provenance and
+# the SBOMs with GitHub artifact attestations. It leaves a draft release for the
+# owner to read and publish.
+#
+# This file has never run. It cannot run until the repository's Actions work
+# again (the account's billing is locked), and the owner decides who may publish
+# and which registry the image goes to. Test it on a tag in a fork first. The
+# signing identity is this workflow's own (GitHub's OIDC token); no key or secret
+# is stored in the repository.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: The tag must be a version
+        run: |
+          printf '%s\n' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$'
+      - run: make dist VERSION="$TAG" TAG="$TAG"
+      # Rebuilds the tag in a clean checkout and compares every file. The images
+      # do not exist yet; the image jobs below check their own.
+      - run: make verify-release REF="$TAG" RELEASE=dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            dist/whimsey-*.tar.gz
+            dist/whimsey-*.cdx.json
+            dist/whimsey-*.intoto.json
+            dist/SHA256SUMS
+          if-no-files-found: error
+
+  provenance:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      # The attestation action wraps a predicate in its own statement, so the
+      # predicate of whimsey-<version>.intoto.json is handed to it.
+      - run: jq .predicate "dist/whimsey-$TAG.intoto.json" > predicate.json
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/whimsey-*.tar.gz
+          predicate-type: https://slsa.dev/provenance/v1
+          predicate-path: predicate.json
+
+  sbom:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    strategy:
+      matrix:
+        platform: [darwin-amd64, darwin-arm64, linux-amd64, linux-arm64]
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/whimsey-${{ github.ref_name }}-${{ matrix.platform }}.tar.gz
+          sbom-path: dist/whimsey-${{ github.ref_name }}-${{ matrix.platform }}.cdx.json
+
+  # Each platform is built on a runner of its own architecture. The image is
+  # built twice, with the same flags: once to a file, from which the statement
+  # is made, and once pushed. The two must have the same digest.
+  image:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: linux-amd64, runner: ubuntu-24.04}
+          - {platform: linux-arm64, runner: ubuntu-24.04-arm}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ github.ref_name }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      - name: Build the image to a file and write its statement
+        run: |
+          name="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/whimsey"
+          echo "IMAGE_NAME=$name" >> "$GITHUB_ENV"
+          make image VERSION="$TAG" TAG="$TAG" IMAGE_NAME="$name" IMAGE_PLATFORMS="$PLATFORM"
+      - name: Push the image and require the digest the statement names
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          epoch=$(git log -1 --format=%ct)
+          commit=$(git rev-parse --short=12 HEAD)
+          date=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ)
+          docker buildx build --target whimsey --platform "linux/${PLATFORM#*-}" --provenance=false --sbom=false \
+            --build-arg VERSION="$TAG" --build-arg COMMIT="$commit" --build-arg DATE="$date" --build-arg SOURCE_DATE_EPOCH="$epoch" \
+            --output "type=image,name=$IMAGE_NAME:$TAG-${PLATFORM#*-},push=true,rewrite-timestamp=true" \
+            --metadata-file metadata.json .
+          pushed=$(jq -r '."containerimage.digest"' metadata.json | sed 's/^sha256://')
+          named=$(go run ./scripts/attest params -dir dist -field images | awk -v p="linux/${PLATFORM#*-}" '$1 == p { print $3 }')
+          test -n "$named" && test "$pushed" = "$named"
+          echo "DIGEST=sha256:$named" >> "$GITHUB_ENV"
+      - run: jq .predicate "dist/whimsey-$TAG-$PLATFORM.image.intoto.json" > predicate.json
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ env.DIGEST }}
+          predicate-type: https://slsa.dev/provenance/v1
+          predicate-path: predicate.json
+          push-to-registry: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE_NAME }}
+          subject-digest: ${{ env.DIGEST }}
+          sbom-path: dist/whimsey-${{ github.ref_name }}-${{ matrix.platform }}.image.cdx.json
+          push-to-registry: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image-${{ matrix.platform }}
+          path: dist/whimsey-*.image.intoto.json
+          if-no-files-found: error
+
+  draft:
+    needs: [provenance, sbom, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - run: gh release create "$TAG" --draft --verify-tag --title "$TAG" dist/*
