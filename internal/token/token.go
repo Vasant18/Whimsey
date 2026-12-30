@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -35,6 +36,8 @@ var (
 	ErrExpired   = errors.New("token: it has expired")
 	ErrNotYet    = errors.New("token: it is not valid yet")
 	ErrAudience  = errors.New("token: it is not for this plane")
+	// ErrTooLong is ErrClaims for a token that lives longer than AgentShield allows.
+	ErrTooLong = fmt.Errorf("%w: it lives longer than 15 minutes", ErrClaims)
 )
 
 var (
@@ -48,6 +51,8 @@ var (
 type Claims struct {
 	Agent string
 	ID    string
+	// LoginKey is the ID of the agent key that logged in for the token.
+	LoginKey string
 	// Scopes is nil when the token was not narrowed.
 	Scopes  []string
 	Issued  time.Time
@@ -159,8 +164,11 @@ func (v *Verifier) Verify(tok string) (Claims, error) {
 	}
 	// Iat is checked first, so that the subtraction cannot overflow.
 	if c.Iss != issuer || !model.ValidAgentName(c.Sub) || !tokenID.MatchString(c.JTI) || !loginKey.MatchString(c.LK) ||
-		c.Iat <= 0 || c.Exp <= c.Iat || c.Exp-c.Iat > int64(MaxTTL/time.Second) {
+		c.Iat <= 0 || c.Exp <= c.Iat {
 		return Claims{}, ErrClaims
+	}
+	if c.Exp-c.Iat > int64(MaxTTL/time.Second) {
+		return Claims{}, ErrTooLong
 	}
 	// A retired key's grace is for the tokens it had signed.
 	if !retired.IsZero() && c.Iat > retired.Unix() {
@@ -176,7 +184,7 @@ func (v *Verifier) Verify(tok string) (Claims, error) {
 		return Claims{}, ErrAudience
 	}
 	return Claims{
-		Agent: c.Sub, ID: c.JTI, Scopes: c.Scopes,
+		Agent: c.Sub, ID: c.JTI, LoginKey: c.LK, Scopes: c.Scopes,
 		Issued: time.Unix(c.Iat, 0).UTC(), Expires: time.Unix(c.Exp, 0).UTC(),
 		bearer: func() string { return tok },
 	}, nil
