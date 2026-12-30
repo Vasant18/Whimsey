@@ -34,6 +34,8 @@ type Answer struct {
 	Response    model.Response
 	RetryAfterS int64
 	Echoed      bool // egress took the credential that was sent out of it
+	// Effect is the call this answers, for a tool that shapes its result by it.
+	Effect model.Effect
 }
 
 // Leak is a held secret that a provider sent back, for the record.
@@ -169,14 +171,18 @@ type connectorError struct{ e model.Error }
 func (c *connectorError) Error() string { return c.e.Error() }
 
 // filter calls the connector on a copy of the answer.
-func filter(tool connector.Tool, a model.Response) (out connector.Result, err error) {
+func filter(tool connector.Tool, a model.Response, e model.Effect) (out connector.Result, err error) {
 	defer func() {
 		if recover() != nil {
 			out, err = connector.Result{}, errors.New("the connector failed on the answer")
 		}
 	}()
 	a.Body = bytes.Clone(a.Body)
-	out, err = tool.Filter(a)
+	if s, ok := tool.(connector.Shaped); ok {
+		out, err = s.FilterFor(a, e)
+	} else {
+		out, err = tool.Filter(a)
+	}
 	var theirs *model.Error
 	if errors.As(err, &theirs) {
 		return connector.Result{}, &connectorError{*theirs}
@@ -202,7 +208,7 @@ func (r *run) read(tool connector.Tool, a Answer) (Result, error) {
 	if len(a.Response.Body) > 0 && !r.listedType(a.Response.ContentType) {
 		return Result{}, refusal(model.CodeUpstreamError, "the provider answered with a content type that is not read")
 	}
-	got, err := filter(tool, a.Response)
+	got, err := filter(tool, a.Response, a.Effect)
 	if err != nil {
 		return Result{}, err
 	}

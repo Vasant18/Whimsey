@@ -35,7 +35,9 @@ type annotate struct {
 	panics bool
 	// scribble overwrites the answer it is shown, after judging it.
 	scribble bool
-	seen     []model.Response
+	// shaped adds the approved text to the result, as a tool does that filters by the effect.
+	shaped bool
+	seen   []model.Response
 }
 
 func (a *annotate) Name() string {
@@ -59,7 +61,7 @@ func (a *annotate) Info() connector.Info {
 	}
 	return connector.Info{
 		Name: "annotate", Version: 1, Risk: model.RiskWrite, Description: "a write to something that exists", Args: args,
-		EffectKeys: []string{"text", "thing"}, ContentKeys: []string{"text"}, ResultFields: []string{"text"},
+		EffectKeys: []string{"text", "thing"}, ContentKeys: []string{"text"}, ResultFields: []string{"text", "approved"},
 		ContentTypes: []string{"application/json"}, TrustedResult: true,
 	}
 }
@@ -85,6 +87,14 @@ func (*annotate) Filter(r model.Response) (connector.Result, error) {
 		return connector.Result{}, errors.New("not JSON")
 	}
 	return connector.Result{Data: map[string]any{"text": in.Text}}, nil
+}
+
+func (a *annotate) FilterFor(r model.Response, e model.Effect) (connector.Result, error) {
+	out, err := a.Filter(r)
+	if m, ok := out.Data.(map[string]any); ok && a.shaped {
+		m["approved"] = e.Fields["text"]
+	}
+	return out, err
 }
 
 func (a *annotate) Guard(e model.Effect, _ connector.Connection) (model.Request, error) {

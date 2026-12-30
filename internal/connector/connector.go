@@ -64,6 +64,14 @@ type Tool interface {
 	Filter(r model.Response) (Result, error)
 }
 
+// Shaped is a tool whose result depends on what the call asked for as well as
+// on the answer, such as how many comments to show. Filter must still be whole:
+// it is what runs where no effect is known.
+type Shaped interface {
+	Tool
+	FilterFor(r model.Response, e model.Effect) (Result, error)
+}
+
 // Connector is the code for one provider.
 type Connector interface {
 	Name() string
