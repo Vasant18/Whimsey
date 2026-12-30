@@ -150,7 +150,7 @@ the suite.
 | Layer | Addition |
 |---|---|
 | fake providers | `internal/fakemicrosoft` and `internal/fakeatlassian`, served by `cmd/fakesaas`; each narrows as its provider does, with a permission table of its own, and keeps a ledger |
-| fuzz | the reader and builder of `internal/adf`; the query builders of `jira` and `confluence`; the helper's request checks; the login answer reader |
+| fuzz | the reader and builder of `internal/adf`; the query builders of `jira` and `confluence`; the guards of both; the Atlassian scopes and client file; the helper's request checks, its pairing secret file, the destination addresses and the headers of an answer; the login answer reader |
 | integration | the helper against a stub control plane and a fake Whimsey that keeps a ledger |
 | contract | the helper against a real control plane in `contracttest/`: a key removed, a token held to its scopes |
 | end to end | `scripts/e2e.sh` runs the helper in `serve` and in `stdio` mode against the built broker |
