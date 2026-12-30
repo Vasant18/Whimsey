@@ -154,14 +154,39 @@ listed test does not exist in the repository once the part that owns it is in.
 | The guard is recorded, and the intent is on disk before it goes out | `TestTheGuardIsRecordedAfterTheIntent` | `broker` |
 | A chain of the first release still verifies after the new record kind | `TestAChainOfTheFirstReleaseStillVerifies` | `chain` |
 
+## The login helper
+
+The helper runs on the client's host and is described in [login-helper.md](login-helper.md).
+
+| Invariant | Test | Where |
+|---|---|---|
+| The key cannot be printed, formatted or serialised, and no error holds it | `TestTheAgentKeyNeverPrints` | `agentkey` |
+| A key file that others can read, a link, a non-file or a wrong size is refused | `TestAKeyFileOthersCanReadIsRefused` | `agentkey` |
+| A login asks for exactly what the file says, signed under the login domain only, with a new nonce and the current time each time | `TestALoginAsksForExactlyWhatWasConfigured` | `agentlogin` |
+| A token is used only if a pinned issuer signed it, it is for this agent, key and plane, it is short enough and it holds exactly the scopes asked | `TestATokenIsUsedOnlyIfItIsWhatWasAsked` | `agentlogin` |
+| The token is sent to the one Whimsey of the file, to `/mcp` only, and no redirect carries it elsewhere | `TestTheTokenGoesOnlyToTheNamedWhimsey` | `agentlogin` |
+| A helper with no scopes and no `all_scopes`, or with both, does not start | `TestAHelperStartsOnlyWithNarrowedScopes` | `login` |
+| The helper listens on `127.0.0.1` only, and a file that names any other address is refused | `TestTheHelperListensOnLoopbackOnly` | `login` |
+| A request without the pairing secret reaches nothing, and makes no login | `TestNoSecretNoLoginNoCall` | `login` |
+| A request from a browser, or with a rebound `Host`, reaches nothing | `TestTheHelperRefusesBrowsers` | `login` |
+| Only `POST /mcp` is served | `TestOnlyOneEndpointIsServed` | `login` |
+| The client's `Authorization` and every header not listed stop at the helper, and the body is forwarded as it came | `TestOnlyListedHeadersAndTheBodyAsReceived` | `login` |
+| An answer is bounded, with listed headers only, and a redirect is an error | `TestAnAnswerIsBoundedAndPlain` | `login` |
+| A token is renewed at two thirds of its life, and one with under 30 seconds left is not used | `TestRenewalComesBeforeExpiry` | `login` |
+| Requests that wait for a login share one login, and a failed login backs off | `TestOneLoginAtATimeAndBackOff` | `login` |
+| Only an answer of `401` is retried, once | `TestOnlyANoTokenAnswerIsRetried` | `login` |
+| No token, key or pairing secret is in the journal, the state directory, an error or any output | `TestNoTokenKeyOrSecretIsWrittenDown` | `login` |
+| In `stdio` mode no listener is made, and one line is one request | `TestStdioOpensNoPortAndTakesOneLineAtATime` | `login` |
+| A helper's tokens end at once when its key is removed, and a token is held to its scopes | `TestRemovingTheKeyEndsTheTokens` | `contracttest` |
+| The helper holds no provider credential: it imports none of the packages that do | `TestTheHelperHoldsNoProviderCredential` | `archtest` |
+
 ## Release 0.2
 
-The guard read and the documents of Atlassian are in the tables above. The
-invariants of the connectors for Microsoft 365, Jira and Confluence, and of the
-login helper, are written, each with its test, on
-[connectors-microsoft.md](connectors-microsoft.md),
-[connectors-atlassian.md](connectors-atlassian.md) and
-[login-helper.md](login-helper.md). They move into the tables above when the
+The guard read, the documents of Atlassian and the login helper are in the tables
+above. The invariants of the connectors for Microsoft 365, Jira and Confluence are
+written, each with its test, on [connectors.md](connectors.md),
+[connectors-microsoft.md](connectors-microsoft.md) and
+[connectors-atlassian.md](connectors-atlassian.md). They move into the tables above when the
 packages that own them exist, together with the entries that name those packages
 in `internal/archtest`: the check of this page reads the owners from there, and a
 row for a package that is not yet in it would fail.

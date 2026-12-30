@@ -3,6 +3,7 @@ package archtest
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -73,13 +74,18 @@ func TestPlantedViolationsAreCaught(t *testing.T) {
 		"internal/weird: not in the layer table",
 		"internal/statefs/hidden.go: not built for linux or darwin",
 		"internal/server: may not import internal/fakegithub",
+		"internal/login: depends on internal/vault, which the login helper may not reach",
+		"internal/agentlogin: depends on internal/egress, which the login helper may not reach",
+		"internal/agentlogin: depends on internal/vault, which the login helper may not reach",
+		"cmd/whimsey: depends on the login helper package internal/login",
+		"internal/broker/key.go:5: names agentkey.Key",
 	})
 	for _, g := range got {
 		// A type that names itself and holds no secret is not one.
 		if strings.HasPrefix(g, "internal/broker/broker.go:27:") {
 			t.Errorf("allowed, but reported: %s", g)
 		}
-		for _, allowed := range []string{"internal/admin", "internal/egress", "internal/mint", "internal/vault", "internal/clock"} {
+		for _, allowed := range []string{"internal/agentkey", "internal/admin", "internal/egress", "internal/mint", "internal/vault", "internal/clock"} {
 			if strings.HasPrefix(g, allowed+":") || strings.HasPrefix(g, allowed+"/") {
 				t.Errorf("allowed, but reported: %s", g)
 			}
@@ -220,6 +226,45 @@ func TestRulesThroughASymlink(t *testing.T) {
 	for _, g := range got {
 		if strings.HasPrefix(g, "internal/vault/") {
 			t.Errorf("a built file was not recognised: %s", g)
+		}
+	}
+}
+
+// The helper runs on the client's host. Whatever it imports, however far down,
+// holds no provider credential, on either platform; the planted module shows
+// that a way in is seen.
+func TestTheHelperHoldsNoProviderCredential(t *testing.T) {
+	module := "github.com/Vasant18/whimsey/"
+	for _, goos := range targets {
+		for _, pkg := range loginHelper {
+			out, err := goTool("../..", goos, "list", "-deps", "./"+pkg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			deps := strings.Fields(string(out))
+			if !slices.Contains(deps, module+"internal/token") && pkg != "internal/agentkey" {
+				t.Errorf("%s (%s): the list of dependencies looks empty: %q", pkg, goos, deps)
+			}
+			for _, dep := range deps {
+				rel, ours := strings.CutPrefix(dep, module)
+				for _, no := range notForHelper {
+					if ours && (rel == no || strings.HasPrefix(rel, no+"/")) {
+						t.Errorf("%s (%s) depends on %s", pkg, goos, rel)
+					}
+				}
+				if !ours && brokerModule(dep) != "" {
+					t.Errorf("%s (%s) depends on %s", pkg, goos, dep)
+				}
+			}
+		}
+	}
+	out, err := goTool("../..", targets[0], "list", "-deps", "./"+brokerBinary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dep := range strings.Fields(string(out)) {
+		if rel, ours := strings.CutPrefix(dep, module); ours && slices.Contains(loginHelper, rel) {
+			t.Errorf("%s depends on the helper package %s", brokerBinary, rel)
 		}
 	}
 }

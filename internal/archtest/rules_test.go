@@ -38,6 +38,8 @@ type place struct {
 // layers is the table of overview.md. A new package is added here.
 var layers = map[string]place{
 	"cmd/whimsey": {level: command}, "cmd/fakesaas": {level: command}, "cmd/whimsey-attack": {level: command},
+	"cmd/whimsey-login": {level: command}, "internal/login": {level: edge},
+	"internal/agentlogin": {netOrState, "net"}, "internal/agentkey": {netOrState, "state"},
 	"internal/fakegithub": {level: edge}, "internal/fakeslack": {level: edge}, "internal/fakegoogle": {level: edge},
 	"internal/fakeapi": {level: edge},
 	"internal/server":  {level: edge}, "internal/admin": {level: edge}, "internal/config": {level: edge},
@@ -93,10 +95,12 @@ var helpers = []string{"cmd/fakesaas", "cmd/whimsey-attack", "internal/selftest"
 const selfTest, selfTester = "internal/selftest", "cmd/whimsey"
 
 var (
-	networkImporters = []string{"internal/egress", "internal/shield", "internal/server", "internal/admin", "internal/signin"}
-	dialers          = append([]string{"internal/egress", "internal/shield", "internal/admin"}, helpers...)
-	listeners        = append([]string{"internal/server", "internal/admin", "internal/signin"}, helpers...)
+	networkImporters = []string{"internal/egress", "internal/shield", "internal/server", "internal/admin", "internal/signin", "internal/agentlogin", "internal/login"}
+	dialers          = append([]string{"internal/egress", "internal/shield", "internal/admin", "internal/agentlogin"}, helpers...)
+	listeners        = append([]string{"internal/server", "internal/admin", "internal/signin", "internal/login"}, helpers...)
 	secretHolders    = []string{"internal/vault", "internal/mint", "internal/egress"}
+	// The only packages that may name the agent key of the login helper.
+	keyHolders = []string{"internal/agentkey", "internal/agentlogin"}
 	// The one package that may use unsafe.
 	rawCalls = "internal/sys"
 )
@@ -248,7 +252,56 @@ func (c *checker) target(goos string, built map[string]bool) error {
 			return fmt.Errorf("%s (%s): %w", rel, goos, err)
 		}
 	}
+	c.helperIsolation(own)
 	return nil
+}
+
+// The login helper runs on the client's host and must hold no provider
+// credential, so it may not depend, however far down, on a package that does,
+// or on one that serves, stores or administers. The broker does not depend on
+// the helper either: they share nothing but the wire.
+var (
+	loginHelper  = []string{"cmd/whimsey-login", "internal/login", "internal/agentlogin", "internal/agentkey"}
+	notForHelper = []string{"internal/vault", "internal/mint", "internal/egress", "internal/broker", "internal/chain", "internal/held",
+		"internal/config", "internal/admin", "internal/server", "internal/signin", "internal/shield", "internal/selftest",
+		"internal/connector", "internal/fakeapi", "internal/fakegithub", "internal/fakeslack", "internal/fakegoogle",
+		"cmd/whimsey", "cmd/fakesaas", "cmd/whimsey-attack"}
+	brokerBinary = "cmd/whimsey"
+)
+
+func (c *checker) helperIsolation(own []listed) {
+	for _, p := range own {
+		rel, _ := c.rel(p.ImportPath)
+		switch {
+		case slices.Contains(loginHelper, rel):
+			for _, dep := range p.Deps {
+				to, ours := c.rel(dep)
+				if ours && slices.ContainsFunc(notForHelper, func(n string) bool { return to == n || strings.HasPrefix(to, n+"/") }) {
+					c.report("%s: depends on %s, which the login helper may not reach", rel, to)
+				}
+				if !ours && brokerModule(dep) != "" {
+					c.report("%s: depends on %s, a module that holds a provider credential", rel, dep)
+				}
+			}
+		case rel == brokerBinary:
+			for _, dep := range p.Deps {
+				if to, ours := c.rel(dep); ours && slices.Contains(loginHelper, to) {
+					c.report("%s: depends on the login helper package %s", rel, to)
+				}
+			}
+		}
+	}
+}
+
+// brokerModule names the modules of the broker's own dependencies: the sealed vault
+// and the config format.
+func brokerModule(dep string) string {
+	for module := range dependencies {
+		if dep == module || strings.HasPrefix(dep, module+"/") {
+			return module
+		}
+	}
+	return ""
 }
 
 func (c *checker) mayImport(from, to string) bool {
@@ -267,7 +320,8 @@ func (c *checker) mayImport(from, to string) bool {
 	case b.level > a.level:
 		return false
 	case a.level == netOrState:
-		return a.group == b.group || b.group == "state" && to == "internal/vault" && (from == "internal/mint" || from == "internal/egress")
+		return a.group == b.group || b.group == "state" && to == "internal/vault" && (from == "internal/mint" || from == "internal/egress") ||
+			from == "internal/agentlogin" && to == "internal/agentkey"
 	case a.level == core:
 		// One connector does not build on another.
 		return path.Dir(to) != "internal/connector"
@@ -366,14 +420,21 @@ func named(obj types.Object, symbols map[string][]string) bool {
 
 // holds reports whether a value of type t is, or gives, a vault.Secret. A
 // named struct is not looked into: taking a field out of it is what counts.
-func (c *checker) holds(t types.Type) bool { return c.holdsIn(t, map[*types.Named]bool{}) }
+func (c *checker) holds(t types.Type) bool {
+	return c.holdsIn(t, "internal/vault", "Secret", map[*types.Named]bool{})
+}
 
-func (c *checker) holdsIn(t types.Type, seen map[*types.Named]bool) bool {
-	in := func(t types.Type) bool { return c.holdsIn(t, seen) }
+// holdsKey is the same question for the agent key of the login helper.
+func (c *checker) holdsKey(t types.Type) bool {
+	return c.holdsIn(t, "internal/agentkey", "Key", map[*types.Named]bool{})
+}
+
+func (c *checker) holdsIn(t types.Type, pkg, name string, seen map[*types.Named]bool) bool {
+	in := func(t types.Type) bool { return c.holdsIn(t, pkg, name, seen) }
 	switch t := types.Unalias(t).(type) {
 	case *types.Named:
 		o := t.Obj()
-		if o.Name() == "Secret" && o.Pkg() != nil && o.Pkg().Path() == c.module+"/internal/vault" {
+		if o.Name() == name && o.Pkg() != nil && o.Pkg().Path() == c.module+"/"+pkg {
 			return true
 		}
 		if seen[t] {
@@ -439,12 +500,19 @@ func (c *checker) symbols(rel, importPath string, fset *token.FileSet, imp types
 			c.report("%s: names vault.Secret", at(n))
 		}
 	}
+	key := func(n ast.Node, t types.Type) {
+		if t != nil && !slices.Contains(keyHolders, rel) && c.holdsKey(t) {
+			c.report("%s: names agentkey.Key", at(n))
+		}
+	}
 	for expr, tv := range info.Types {
 		secret(expr, tv.Type)
+		key(expr, tv.Type)
 	}
 	for ident, obj := range info.Defs {
 		if obj != nil {
 			secret(ident, obj.Type())
+			key(ident, obj.Type())
 		}
 	}
 	for ident, obj := range info.Uses {
