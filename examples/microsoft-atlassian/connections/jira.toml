@@ -1,0 +1,17 @@
+# Jira Cloud, through an Atlassian service account that can see only the two
+# projects below. Whimsey narrows to the same list; the account's own permissions
+# are the other half of the limit.
+schema = "whimsey.connection/1"
+connector = "jira"
+credential = "atlassian-svc"
+mode = "shared"
+# The site's ID, as https://api.atlassian.com/oauth/token/accessible-resources shows it.
+cloud_id = "00000000-0000-0000-0000-000000000000"
+
+[bounds]
+projects = ["SUP", "DOCS"]
+# A write to a project that is not listed here asks a person.
+internal_projects = ["DOCS"]
+# Without issue types there is no create_issue.
+issue_types = ["Task", "Bug"]
+footer = true

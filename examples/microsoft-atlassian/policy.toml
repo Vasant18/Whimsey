@@ -1,0 +1,38 @@
+# The AgentShield policy for this example. Load it with
+# `veilctl authz push policy.toml -activate`, after `whimsey policy check`.
+# The three rules are the ones `whimsey policy print` ships.
+
+anonymous = "deny"
+approval_ttl = "10m"
+approvers = 1
+
+[[role]]
+name = "support-agent"
+allow = [
+  "slack:list_channels", "slack:read_history", "slack:read_thread", "slack:post_message",
+  "outlook:list_messages", "outlook:get_message",
+  "outlookcalendar:list_events", "outlookcalendar:get_event",
+  "jira:search_issues", "jira:get_issue", "jira:comment_issue",
+  "confluence:list_pages", "confluence:search_pages", "confluence:get_page", "confluence:comment_page",
+]
+ask = [
+  "outlook:create_draft", "outlook:send_message",
+  "outlookcalendar:create_event",
+  "jira:create_issue",
+  "confluence:create_page",
+]
+
+[[rule]]
+name   = "whimsey-floor"
+when   = 'has(call.args.ctx) && call.args.ctx.floor == "ask"'
+effect = "ask"
+
+[[rule]]
+name   = "tainted-writes-ask"
+when   = 'has(call.args.ctx) && call.args.ctx.tainted && call.args.effect.risk != "read"'
+effect = "ask"
+
+[[rule]]
+name   = "no-leases"
+when   = 'call.tool.startsWith("lease")'
+effect = "deny"

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "whimsey": {
+      "type": "stdio",
+      "command": "/usr/local/bin/whimsey-login",
+      "args": ["stdio", "--config", "/home/user/.config/whimsey-login/whimsey-login.json"]
+    }
+  }
+}

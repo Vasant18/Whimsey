@@ -1,0 +1,35 @@
+# Whimsey for a company of about 50 people that runs on Microsoft 365 and
+# Atlassian: one support agent that works with Slack, the support mailbox and
+# calendar, Jira and Confluence. Copy this folder to /etc/whimsey and change the
+# names, the tenant and the site. Every setting is in docs/configure.md.
+
+schema = "whimsey.config/1"
+data_dir = "/var/lib/whimsey"
+connections_dir = "connections"
+
+# The address the agents call. Without [tls] only a loopback address is served.
+listen = "0.0.0.0:18100"
+
+[tls]
+cert = "tls/cert.pem"
+key = "tls/key.pem"
+
+[agentshield]
+url = "https://shield.acme.example:8790"
+plane = "whimsey"
+# systemd places this file there: see examples/systemd/whimsey.service.
+plane_token_file = "/run/credentials/whimsey.service/plane-token"
+# Replace with the fingerprint of your control plane's issuer key: see docs/deploy.md.
+issuer_keys = ["sha256:0000000000000000000000000000000000000000000000000000000000000000"]
+
+[taint]
+window = "1h"
+
+[limits]
+external_writes_per_day = 20
+
+# Break glass: who `vault export` seals to. Make the key on another machine and
+# see docs/operate.md before you set this.
+# [export]
+# recipient_file = "break-glass.key.pub"
+# fingerprint = "<32 hex characters that krypt keygen printed>"

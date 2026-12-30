@@ -1,0 +1,14 @@
+# The same account's calendar. Microsoft mails every attendee and cannot be told
+# not to, so a person approves every invitation.
+schema = "whimsey.connection/1"
+connector = "outlookcalendar"
+credential = "ms-support"
+mode = "user"
+user = "support@acme.example"
+agents = ["support-agent"]
+tenant = "00000000-0000-0000-0000-000000000000"
+
+[bounds]
+internal_domains = ["acme.example"]
+send_to_domains = ["acme.example", "customer.example"]
+calendars = ["AAAA-example-calendar-id"]

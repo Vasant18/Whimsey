@@ -1,0 +1,15 @@
+{
+  "schema": "whimsey.login/1",
+  "agent": "desktop-client",
+  "key_file": "/home/user/.config/whimsey-login/agent.key",
+  "state_dir": "/home/user/.local/state/whimsey-login",
+  "agentshield": {
+    "url": "https://shield.acme.example:8790",
+    "issuer_keys": ["sha256:0000000000000000000000000000000000000000000000000000000000000000"]
+  },
+  "whimsey": { "url": "https://whimsey.acme.example:8443", "plane": "whimsey" },
+  "scopes": ["jira:search_issues", "jira:get_issue", "outlook:list_messages", "outlook:get_message"],
+  "ttl_s": 300,
+  "listen": "127.0.0.1:18109",
+  "client_secret_file": "/home/user/.config/whimsey-login/pairing"
+}

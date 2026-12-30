@@ -1,0 +1,18 @@
+# The support mailbox in Microsoft 365, connected by signing in as that person
+# (`whimsey cred add ... --provider microsoft --tenant ID`). Folders are named by
+# the ID Microsoft Graph gives them, never by name; a folder not listed is not read.
+schema = "whimsey.connection/1"
+connector = "outlook"
+credential = "ms-support"
+mode = "user"
+user = "support@acme.example"
+agents = ["support-agent"]
+# The directory ID of your Microsoft Entra tenant. Replace it.
+tenant = "00000000-0000-0000-0000-000000000000"
+
+[bounds]
+internal_domains = ["acme.example"]
+send_to_domains = ["acme.example", "customer.example"]
+max_recipients = 5
+read_folders = ["AAAA-example-folder-id-inbox"]
+footer = true

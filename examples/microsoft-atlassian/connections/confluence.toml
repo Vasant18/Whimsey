@@ -1,0 +1,15 @@
+# Confluence Cloud on the same site and the same service account. A space is
+# named by its key and its numeric ID, and the two are checked against each other.
+schema = "whimsey.connection/1"
+connector = "confluence"
+credential = "atlassian-svc"
+mode = "shared"
+cloud_id = "00000000-0000-0000-0000-000000000000"
+
+[bounds]
+# A write to a space that is not listed here asks a person.
+internal_spaces = ["ENG"]
+
+[bounds.spaces]
+ENG = "1000001"
+HELP = "1000002"
