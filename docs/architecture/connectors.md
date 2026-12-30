@@ -491,8 +491,8 @@ success. Every answer is marked untrusted, that of a write too.
 ## Release 0.2: Microsoft 365, Jira and Confluence
 
 Four connectors, each with a page of its own in the form of this one, and each
-labelled `early` until a live run has passed. None of the four is built yet; what
-they share is: the guard read, `internal/adf`, the connection and secret keys, and
+labelled `early` until a live run has passed. `outlook` and `outlookcalendar` are
+built; `jira` and `confluence` are not yet. What they share is: the guard read, `internal/adf`, the connection and secret keys, and
 the two choices in a token request.
 
 | Connector | Page | Provider | Package | Fake |
@@ -590,9 +590,9 @@ Built: the sealed `body_format` and `client_auth` that the minter follows, a
 sign-in that sends a JSON body, no verifier or no revoke address where the
 provider has none, and `whimsey revoke` that erases a refresh token with no
 revoke endpoint, reports the provider as not reached and exits 1 with the message
-that the token may still work. The `--provider` choice that sets them for
-Microsoft and Atlassian, with the authorize address, the tenant and site checks
-and the identity requests, comes with the connectors.
+that the token may still work. `--provider microsoft` with `--tenant` is built, with the authorize address, the
+tenant and account checks and the identity request. The choice for Atlassian,
+with the site checks, comes with its connectors.
 
 ### What the code part must keep
 

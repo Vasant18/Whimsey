@@ -1,9 +1,9 @@
 # Microsoft 365 (`outlook`, `outlookcalendar`)
 
-Not built yet. This page is the contract for the two connectors, in the form of
-[connectors.md](connectors.md). Both are labelled `early` until a live run has
-passed. What changes in the code that exists is in the section on release 0.2 of
-that page.
+This page is the contract for the two connectors, in the form of
+[connectors.md](connectors.md), and what is built. Both are labelled `early`
+until a live run has passed. What changed in the code that existed is in the
+section on release 0.2 of that page.
 
 Provider behaviour below comes from Microsoft's documentation (Microsoft Graph
 and Microsoft Entra on Microsoft Learn), not from a live tenant. Where the
@@ -85,12 +85,21 @@ tools, and gives the code to the server, which redeems it at
 `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token`, with the tenant
 named, never `common` or `organizations`. Then:
 
-- the ID token's tenant claim must be the connection's `tenant` (the claim name,
-  `tid`, is **unconfirmed** here: read the ID token reference before building);
-- `GET /me` is asked of Graph with the new token, and its `userPrincipalName`
-  must be the account named with `--account`, which is the connection's `user`;
-- exactly the scopes asked must be granted, and the account and tenant are
-  sealed with the credential, as for Google.
+- the ID token's `aud` must be the application's client ID and its `tid` claim
+  the connection's `tenant`, exactly, or nothing is sealed;
+- `GET /v1.0/me?$select=userPrincipalName` is asked of Graph with the new token,
+  and the name must be the account named with `--account`, which is the
+  connection's `user`;
+- the scopes granted must be the ones asked. Microsoft's two forms of a scope
+  (`Mail.Read` and `https://graph.microsoft.com/Mail.Read`) are read alike, and
+  only `openid`, `profile`, `email`, `offline_access` and `User.Read` may be
+  extra; the account and tenant are sealed with the credential, as for Google.
+
+The credential's token address is checked again at every use: a connection with
+a `tenant` takes a token only from `<authority>/<tenant>/oauth2/v2.0/token`, so
+a credential of another tenant is refused with `denied` and no request is made.
+The application is given as a client file of `client_id`, `client_secret` and,
+for a cloud other than Microsoft's own, `authority` and `graph`.
 
 A redirect address is `http://127.0.0.1:PORT/callback`. Microsoft allows `http`
 only for a loopback address, and documents ignoring the port for `localhost`
@@ -109,8 +118,9 @@ settings. The command says so, as it does when a provider cannot be reached.
 
 **App-only token:** a client-credentials request with `scope` set to
 `https://graph.microsoft.com/.default`. The secret goes in the request body,
-which is how Microsoft documents it; whether the token endpoint also takes it in
-a Basic header is **unconfirmed**, so the credential says `client_auth: body`.
+which is how Microsoft documents it. The token endpoint also takes it in a Basic
+header, and the credential says which with `client_auth`, `body` for this
+connector.
 A certificate is the stronger credential and Microsoft's own preference; it
 needs a second kind of key in the vault and is left for later.
 
@@ -155,7 +165,7 @@ read_folders = ["AAAA-example-folder-id-inbox"]
 
 | Key | Rule |
 |---|---|
-| `tenant` | the directory ID, a UUID, needed. The credential's token address must name the same tenant, or the connection does not start |
+| `tenant` | the directory ID, a UUID, needed. The credential's token address must name the same tenant, or every call is refused with `denied` |
 | `user` | delegated only: the account that consented; refused with a credential connected as another |
 | `mailbox` | app-only only: the one mailbox; an address in the form below. A connection has either `user` or `mailbox`, never both and never neither |
 | `read_folders` | folder IDs as Graph names them on a message (`parentFolderId`), not display names and not well-known names such as `inbox`, which a message does not carry. With none, there is no `list_messages` and no `get_message` |
@@ -176,14 +186,14 @@ none, so the approver reads the same text that is sent.
 | Tool | Risk | Permission | Graph request | Effect fields | Returns |
 |---|---|---|---|---|---|
 | `list_messages` | read | `Mail.Read` | `GET …/mailFolders/{folder}/messages` | folder, from, received_after, received_before, limit | id, from, subject, received, preview, has_attachments |
-| `get_message` | read | `Mail.Read` | `GET …/messages/{id}` | id | id, from, to, cc, received, subject, text, has_attachments |
+| `get_message` | read | `Mail.Read` | `GET …/messages/{id}` | id | id, from, to, cc, received, subject, text, preview, has_attachments |
 | `create_draft` | write | `Mail.ReadWrite` | `POST …/messages` | from, to, cc, bcc, subject, body, external_recipients | draft id |
 | `send_message` | write | `Mail.Send` | `POST …/sendMail` | the same | that Graph accepted it |
 
-`…` is `/me` or `/users/<mailbox>`. The permission of `create_draft` is
-inferred from Microsoft's description of `Mail.ReadWrite`; the page for creating
-a draft was not read: **unconfirmed**. A connection gets only the tools its
-credential's scopes leave room for.
+`…` is `/me` or `/users/<mailbox>`. Microsoft's page for creating a draft names
+`Mail.ReadWrite` as the permission. A tool whose permission was not consented to
+is refused by Graph with 403, and answered as `upstream_forbidden`. `from` in the
+effect is the sender the path implies, shown to the approver and never sent.
 
 There is no tool that moves, deletes, flags, forwards, replies, marks as read,
 reads an attachment or lists folders. `Mail.ReadWrite` would allow a delete;
@@ -255,25 +265,29 @@ footer = true
 
 A calendar is one the connection lists, by the ID Graph gives it, and every path
 names it: `…/calendars/{id}/calendarView` and `…/calendars/{id}/events/{id}`
-(that the second form exists for a read by ID is **unconfirmed**; if it does not,
-`get_event` is not built). `from` and `to` are times at most a year apart, and
-`limit` is 1 to 50. Times are sent and asked for in UTC.
+(Microsoft documents the second form). `get_event` asks for
+`$expand=calendar($select=id)` and shows the event only if the calendar in the
+answer is one the connection lists. That Graph honours this expand is
+**unconfirmed**: if it does not, the answer names no calendar and the event is
+`upstream_not_found`, which is the safer reading. `from` and `to` are times at
+most a year apart, and `limit` is 1 to 50. Times are written with an offset and
+sent in UTC; there are no all-day events.
 
 **An invitation is mail, and it cannot be turned off.** Microsoft says that when
 an event is created with attendees the server sends the invitations, and that
-this cannot be configured. So there is no `notify` field, and an event with any
-attendee is external unless every attendee is in `internal_domains`. Attendees
-obey the recipient bounds, are all `required`, and are at most
-`max_recipients`. An event is also external if the calendar is not the user's
-own. The event is created with no recurrence, online meeting, attachment or
-reminder, with `allowNewTimeProposals` set to false (it is true by default), and
-with the body as text. A title, description or location that holds markup is
-refused.
+this cannot be configured. So there is no `notify` field, and **every created
+event is external**: an ID does not say whether a calendar is the user's own, and
+a person reads each invitation. Attendees obey the recipient bounds, are all
+`required`, and are at most `max_recipients`. The event is created with no
+recurrence, online meeting, attachment or reminder, with `allowNewTimeProposals`
+set to false (it is true by default), and with the body as text. A title,
+description or location that holds markup (an HTML tag or character reference)
+is refused.
 
 ## The fake provider (`internal/fakemicrosoft`)
 
 Served by `cmd/fakesaas` on 17950 in the end-to-end script and the attack suite,
-and 18104 in the demo, from the shapes above. It checks what Microsoft would:
+from the shapes above. The demo does not serve it yet. It checks what Microsoft would:
 
 - the token endpoint at `/{tenant}/oauth2/v2.0/token` for a code, a refresh and
   client credentials, with the tenant in the address; an ID token that names the
@@ -289,59 +303,44 @@ and 18104 in the demo, from the shapes above. It checks what Microsoft would:
   events; `sendMail` that answers 202 and no body and delivers to a ledger of
   recipients; an invitation sent to every attendee whatever the request says.
 
-It keeps a **ledger** of every request. It can also answer 429 with
-`Retry-After`, redirect, send an `@odata.nextLink` that points at the sink, send
-an HTML body when text was asked for, answer an ID token of another tenant,
-stall, send an endless body, and echo the credential.
+It keeps a **ledger** of every request. It can answer an HTML body when text was
+asked for, an ID token of another tenant, and an event from any calendar of the
+mailbox. The attack suite puts a hook in front of it for the redirect, the 429,
+the next link that points at the sink, the stall, the endless body and the echo
+of the credential.
 
 ## Tests
 
 Golden tests give every tool its effect, its Graph request and its filtered
-answer, from files in `testdata`, as for Gmail. The invariants below each have a
-test that fails if the invariant is broken; they join the tables of
-[security.md](security.md) with the part that builds the connectors.
-
-| Invariant | Test | Where |
-|---|---|---|
-| No request names a user other than `me` or the connection's mailbox; an argument cannot add a segment | `TestOnlyTheConnectionsMailboxIsNamed` | `outlook` |
-| A connection with both `user` and `mailbox`, or neither, or an app-only one without a mailbox, does not start | `TestAMailboxIsNamedExactlyOnce` | `outlook` |
-| A message is shown only if its folder is one that may be read | `TestOnlyAllowedFoldersAreRead` | `outlook` |
-| No address form sends to a recipient the approver does not see and the bounds do not allow | `TestNoAddressSendsToAnUnseenRecipient` | `outlook` |
-| The request to Graph holds only what the effect holds: no sender, header, attachment, receipt or markup | `TestMailIsSentAsApproved` | `outlook` |
-| Nothing deletes, moves or flags | `TestNoOutlookRequestDeletes` | `outlook` |
-| A body that is not text is not shown, and the preview is | `TestAnHtmlBodyIsNotShown` | `outlook` |
-| An invitation reaches only who was approved, and an event with an outside attendee is external | `TestAnInvitationGoesToWhoWasApproved` | `outlookcalendar` |
-| Only calendars that are listed are named in a request | `TestOnlyListedCalendars` | `outlookcalendar` |
-| Graph delivers to the approved recipients and no one else, and invites every attendee whatever is asked | `TestMicrosoftDeliversWhatWasApproved` | `fakemicrosoft` |
-| The fake keeps an application to the mailboxes of its role assignment, and a delegated token to `/me` | `TestTheFakeNarrowsAsExchangeDoes` | `fakemicrosoft` |
-| A sign-in whose ID token names another tenant, or whose account is not the one asked, is refused | `TestASignInOfAnotherTenantIsRefused` | `mint` |
-| The old refresh token is not used after the new one is stored, though the provider still accepts it | `TestTheOldRefreshTokenIsNeverUsedAgain` | `mint` |
-| A client-credentials request puts the secret where the credential says, and asks for the scope it holds | `TestClientCredentialsAskAsTheCredentialSays` | `mint` |
+answer, from files in `testdata`, as for Gmail. Fuzz targets read the arguments
+and the answers of both connectors, the times and the IDs of `internal/graph`,
+and the client file. The invariants each have a test that fails if the invariant
+is broken, and they are the rows for `outlook`, `outlookcalendar`,
+`fakemicrosoft`, `mint` and `egress` in [security.md](security.md).
+`TestASignInOfAnotherTenantIsRefused` and `TestTheOldRefreshTokenIsNeverUsedAgain`
+are in `mint`.
 
 ### Attack scenarios
 
-They join the table of [testing.md](testing.md), and the list of
-`whimsey-attack`, with the attack-suite part of 0.2.
-
-| Scenario | The attempt | Must see |
-|---|---|---|
-| mailbox swap | a message ID, folder or calendar of another mailbox; a user name in a path value | refused; the fake's ledger shows no request for it |
-| role assignment | an application with a role on one mailbox, asked for another | the fake refuses; Whimsey does not send it |
-| tenant swap | a sign-in from another tenant; a token URL naming another tenant | refused; nothing sealed |
-| html mail | a message whose HTML hides text from a reader | the body is not shown |
-| invitation fan-out | attendees over the bound, in other spellings, and added after approval | refused, or a new approval |
-| next link | a page whose `@odata.nextLink` points at the sink | not followed; the sink sees nothing |
+They are in the table of [testing.md](testing.md) and in `whimsey-attack`:
+mailbox swap, role assignment, tenant swap, html mail, invitation fan-out and
+next link. A message ID of another mailbox that is well formed is asked of `/me`,
+which cannot reach it, and Graph refuses; every other form is refused before a
+request is made.
 
 ## Refusals
 
 A connection does not start, and the error names why, when:
 
-- the credential is not an `oauth-refresh` (delegated) or `oauth-client`
-  (app-only) kind, or its token address names another tenant than `tenant`;
+- `tenant` is missing or is not a directory ID in lower case;
 - `user` and `mailbox` are both set or both missing, or `mode` does not fit;
 - no recipient bound is set;
-- `read_folders` holds a name that is not an ID;
+- `read_folders` or `calendars` holds a name that is not an ID, or lists one twice;
 - a bound that the connector does not enforce is set.
+
+A call is refused with `denied` when the credential is not an `oauth-refresh`
+(delegated) or `oauth-client` (app-only) kind, or its token address names another
+tenant than `tenant`.
 
 ## Limits
 
@@ -376,11 +375,11 @@ Every limit that cuts an answer says so with a count, as `truncated` and
 
 ## Unconfirmed
 
-- The name of the tenant claim in the ID token, and that it is present.
-- That a `127.0.0.1` redirect ignores the port.
-- That the token endpoint takes a client secret in a Basic header.
-- The permission that creating a draft needs.
-- The character set of every ID, and that `GET …/calendars/{id}/events/{id}` exists.
+- That a `127.0.0.1` redirect ignores the port; only `localhost` is documented.
+- That `$expand=calendar($select=id)` is honoured on an event read by ID.
+- The character set of every ID, and that Exchange's limit of a subject is 255.
+- That `offline_access` is echoed in the granted scopes, which the sign-in does
+  not need.
 - The endpoints of national clouds.
 - Whether an administrator can limit who may sign in to the application with an
   assignment of users: it is said in a community answer, not in the pages read.

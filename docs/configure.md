@@ -46,7 +46,7 @@ policy and the agent call it; `whimsey` is reserved. At most 100.
 | Key | Meaning |
 |---|---|
 | `schema` | `"whimsey.connection/1"` |
-| `connector` | `github`, `slack`, `gmail`, `gcalendar` or `openapi` |
+| `connector` | `github`, `slack`, `gmail`, `gcalendar`, `outlook`, `outlookcalendar` or `openapi` |
 | `credential` | the name given to `whimsey cred add` |
 | `mode` | `shared`, or `user` for one person's account |
 | `user` | that person's address, for `user` mode |
@@ -95,6 +95,25 @@ policy and the agent call it; `whimsey` is reserved. At most 100.
 | `max_subject` (gmail), `max_title` (gcalendar) | 200 | characters |
 | `max_body` | 16000 | characters |
 | `footer` | false | as above |
+
+### outlook and outlookcalendar
+
+Both are `early`. A connection names a `tenant` (the directory ID, in lower case)
+and either `mode = "user"` with `user` and `agents`, which acts for the person
+who signed in with `--provider microsoft`, or `mode = "shared"` with one
+`mailbox`, which acts as an application with an `oauth-client` credential and
+reaches that mailbox only. See
+[connectors-microsoft.md](architecture/connectors-microsoft.md).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `send_to_domains`, `send_to_addresses`, `internal_domains`, `max_recipients`, `max_body`, `footer` | as for gmail | the same |
+| `read_folders` (outlook) | none | folder IDs, as Graph gives them: a name such as `inbox` is refused. With none, nothing is read |
+| `calendars` (outlookcalendar) | required | calendar IDs, as Graph gives them |
+| `max_subject` (outlook), `max_title` (outlookcalendar) | 200 | characters, at most 255 |
+
+Every invitation is held for a person, because Microsoft mails each attendee and
+cannot be told not to.
 
 ### openapi
 
