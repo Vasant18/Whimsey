@@ -1,0 +1,39 @@
+args    {"to":["Pat@Customer.EXAMPLE"],"cc":["lee@acme.example"],"bcc":["ceo@partner.example"],"subject":"Your refund","body":"Hello Pat,\nit is on its way."}
+tree    {"ctx":{"connection":"ms-support","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"bcc":["ceo@partner.example"],"body":"Hello Pat,\nit is on its way.","cc":["lee@acme.example"],"external":true,"external_recipients":2,"from":"support@acme.example","mailbox":"support@acme.example","risk":"write","subject":"Your refund","to":["Pat@customer.example"],"tool":"send_message","tool_version":1}}
+
+POST /v1.0/users/{support@acme.example}/sendMail
+Accept: application/json
+Content-Type: application/json; charset=utf-8
+read only: false
+
+{
+  "message": {
+    "bccRecipients": [
+      {
+        "emailAddress": {
+          "address": "ceo@partner.example"
+        }
+      }
+    ],
+    "body": {
+      "content": "Hello Pat,\nit is on its way.",
+      "contentType": "Text"
+    },
+    "ccRecipients": [
+      {
+        "emailAddress": {
+          "address": "lee@acme.example"
+        }
+      }
+    ],
+    "subject": "Your refund",
+    "toRecipients": [
+      {
+        "emailAddress": {
+          "address": "Pat@customer.example"
+        }
+      }
+    ]
+  },
+  "saveToSentItems": true
+}

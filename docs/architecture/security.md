@@ -28,6 +28,9 @@ listed test does not exist in the repository once the part that owns it is in.
 | An import writes over no credential | `TestImportNeverOverwrites` | `vault` |
 | Each token request has the form its provider documents, and the secret of a client is sent where its credential says | `TestTokenRequestsUseTheFormTheProviderDocuments` | `mint` |
 | A client-credentials request puts the secret where the credential says | `TestClientCredentialsAskAsTheCredentialSays` | `mint` |
+| A sign-in whose ID token names another tenant, or whose account is not the one asked, is refused | `TestASignInOfAnotherTenantIsRefused` | `mint` |
+| The old refresh token is not used after the new one is stored, though the provider still accepts it | `TestTheOldRefreshTokenIsNeverUsedAgain` | `mint` |
+| A connection that names a tenant is given a token only from that tenant's token address | `TestATokenOfAnotherTenantIsNeverAskedFor` | `mint` |
 | A replaced refresh token keeps the form its provider is asked in | `TestTheFormOfARequestSurvivesAReplacedToken` | `vault` |
 | A refresh token the provider cannot revoke is erased, and the provider is said to be not reached | `TestARefreshTokenWithNoRevokeEndpointIsErasedAndSaidToLive` | `broker` |
 
@@ -113,7 +116,20 @@ listed test does not exist in the repository once the part that owns it is in.
 | A change of labels never widens what an agent reads | `TestLabelsCannotWidenReading` | `gmail` |
 | A message is shown only if it has a label that may be read | `TestOnlyAllowedMessagesAreRead` | `gmail` |
 | An invitation reaches only who was approved, and no guest can add another | `TestInvitationGoesOnlyToWhoWasApproved` | `gcalendar` |
+| No Outlook request names a user other than `me` or the connection's mailbox; an argument cannot add a segment | `TestOnlyTheConnectionsMailboxIsNamed` | `outlook` |
+| A connection with both `user` and `mailbox`, or neither, or an application one without a mailbox, does not start | `TestAMailboxIsNamedExactlyOnce` | `outlook` |
+| A message is shown only if its folder is one that may be read | `TestOnlyAllowedFoldersAreRead` | `outlook` |
+| No address form sends to a recipient the approver does not see and the bounds do not allow | `TestNoAddressSendsToAnUnseenRecipient` | `outlook` |
+| The request to Graph holds only what the effect holds: no sender, header, attachment, receipt or markup | `TestMailIsSentAsApproved` | `outlook` |
+| Nothing in Outlook deletes, moves or flags | `TestNoOutlookRequestDeletes` | `outlook` |
+| A body that is not text is not shown, and the preview is | `TestAnHtmlBodyIsNotShown` | `outlook` |
+| An invitation reaches only who was approved, and every event is external | `TestAnInvitationGoesToWhoWasApproved` | `outlookcalendar` |
+| Only calendars that are listed are named in a request | `TestOnlyListedCalendars` | `outlookcalendar` |
+| An event of a calendar that may not be read is not shown, whatever the path | `TestAnEventOfAnotherCalendarIsNotShown` | `outlookcalendar` |
+| Graph delivers to the approved recipients and no one else, and invites every attendee whatever is asked | `TestMicrosoftDeliversWhatWasApproved` | `fakemicrosoft` |
+| The fake keeps an application to the mailboxes of its role assignment, and a delegated token to `/me` | `TestTheFakeNarrowsAsExchangeDoes` | `fakemicrosoft` |
 | A path value cannot add or remove a segment | `TestPathSegmentsCannotEscape` | `egress` |
+| Only the one Prefer value that asks for a text body can be sent | `TestOnlyTheTextBodyPreferenceIsSent` | `egress` |
 | Outbound text holds no control, bidirectional or zero-width character | `TestOutboundTextPlain` | `connector` |
 | A GitHub body holds no HTML, image or other markup that hides from a reader | `TestNoHiddenMarkup` | `github` |
 | A result holds only the listed fields | `TestOnlyListedFieldsReturned` | `respond` |
@@ -182,11 +198,10 @@ The helper runs on the client's host and is described in [login-helper.md](login
 
 ## Release 0.2
 
-The guard read, the documents of Atlassian and the login helper are in the tables
-above. The invariants of the connectors for Microsoft 365, Jira and Confluence are
-written, each with its test, on [connectors.md](connectors.md),
-[connectors-microsoft.md](connectors-microsoft.md) and
-[connectors-atlassian.md](connectors-atlassian.md). They move into the tables above when the
+The guard read, the documents of Atlassian, the login helper and the connectors
+for Microsoft 365 are in the tables above. The invariants of Jira and Confluence are
+written, each with its test, on [connectors-atlassian.md](connectors-atlassian.md).
+They move into the tables above when the
 packages that own them exist, together with the entries that name those packages
 in `internal/archtest`: the check of this page reads the owners from there, and a
 row for a package that is not yet in it would fail.

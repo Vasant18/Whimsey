@@ -1,0 +1,7 @@
+args    {"folder":"AAAA-example-folder-id-inbox"}
+tree    {"ctx":{"connection":"ms-support","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"folder":"AAAA-example-folder-id-inbox","from":"","limit":20,"mailbox":"me","received_after":"","received_before":"","risk":"read","tool":"list_messages","tool_version":1}}
+
+GET /v1.0/me/mailFolders/{AAAA-example-folder-id-inbox}/messages?$filter=receivedDateTime ge 1970-01-01T00:00:00Z&$orderby=receivedDateTime desc&$select=id,receivedDateTime,hasAttachments,subject,bodyPreview,from,parentFolderId&$top=20
+Accept: application/json
+read only: true
+

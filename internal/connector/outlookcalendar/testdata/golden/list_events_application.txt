@@ -1,0 +1,7 @@
+args    {"calendar":"AAAA-example-calendar-id-mine","from":"2027-01-04T10:00:00+05:30","to":"2027-01-11T00:00:00Z","limit":7}
+tree    {"ctx":{"connection":"ms-calendar","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"calendar":"AAAA-example-calendar-id-mine","external":false,"from":"2027-01-04T04:30:00Z","limit":7,"mailbox":"support@acme.example","risk":"read","to":"2027-01-11T00:00:00Z","tool":"list_events","tool_version":1}}
+
+GET /v1.0/users/{support@acme.example}/calendars/{AAAA-example-calendar-id-mine}/calendarView?$orderby=start/dateTime&$select=id,subject,start,end,attendees,organizer&$top=7&endDateTime=2027-01-11T00:00:00Z&startDateTime=2027-01-04T04:30:00Z
+Accept: application/json
+read only: true
+

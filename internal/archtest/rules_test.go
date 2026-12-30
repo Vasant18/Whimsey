@@ -41,8 +41,8 @@ var layers = map[string]place{
 	"cmd/whimsey-login": {level: command}, "internal/login": {level: edge},
 	"internal/agentlogin": {netOrState, "net"}, "internal/agentkey": {netOrState, "state"},
 	"internal/fakegithub": {level: edge}, "internal/fakeslack": {level: edge}, "internal/fakegoogle": {level: edge},
-	"internal/fakeapi": {level: edge},
-	"internal/server":  {level: edge}, "internal/admin": {level: edge}, "internal/config": {level: edge},
+	"internal/fakeapi": {level: edge}, "internal/fakemicrosoft": {level: edge},
+	"internal/server": {level: edge}, "internal/admin": {level: edge}, "internal/config": {level: edge},
 	"internal/signin": {level: edge}, "internal/selftest": {level: edge},
 	"internal/broker": {level: flow},
 	"internal/egress": {netOrState, "net"}, "internal/mint": {netOrState, "net"}, "internal/shield": {netOrState, "net"},
@@ -53,6 +53,7 @@ var layers = map[string]place{
 	"internal/connector": {level: core}, "internal/connector/github": {level: core},
 	"internal/connector/slack": {level: core}, "internal/connector/gmail": {level: core},
 	"internal/connector/gcalendar": {level: core}, "internal/connector/openapi": {level: core},
+	"internal/graph": {level: core}, "internal/connector/outlook": {level: core}, "internal/connector/outlookcalendar": {level: core},
 	"internal/adf": {level: core}, "internal/decisions": {level: core}, "internal/respond": {level: core}, "internal/scan": {level: core}, "internal/token": {level: core}, "internal/schema": {level: core},
 	"internal/model": {level: base}, "internal/strictjson": {level: base},
 	"internal/safeout": {level: base}, "internal/clock": {level: base},
@@ -89,7 +90,7 @@ const keyMaker, keyMakerModule = "internal/testkit/recovery", "github.com/Vasant
 // helpers are not the broker: the fakes and the attack suite. Only another
 // helper imports one, outside tests.
 var helpers = []string{"cmd/fakesaas", "cmd/whimsey-attack", "internal/selftest",
-	"internal/fakeapi", "internal/fakegithub", "internal/fakeslack", "internal/fakegoogle"}
+	"internal/fakeapi", "internal/fakegithub", "internal/fakeslack", "internal/fakegoogle", "internal/fakemicrosoft"}
 
 // The broker itself takes in one helper, for `whimsey selftest`.
 const selfTest, selfTester = "internal/selftest", "cmd/whimsey"

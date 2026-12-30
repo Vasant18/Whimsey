@@ -1,0 +1,27 @@
+args    {"to":["pat@customer.example"],"subject":"Rückerstattung ☂ 7","body":"Grüße\n\n.\nFrom: a line that only looks like a header\n"}
+tree    {"ctx":{"connection":"ms-support","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"bcc":[],"body":"Grüße\n\n.\nFrom: a line that only looks like a header\n","cc":[],"external":true,"external_recipients":1,"from":"support@acme.example","mailbox":"me","risk":"write","subject":"Rückerstattung ☂ 7","to":["pat@customer.example"],"tool":"send_message","tool_version":1}}
+
+POST /v1.0/me/sendMail
+Accept: application/json
+Content-Type: application/json; charset=utf-8
+read only: false
+
+{
+  "message": {
+    "bccRecipients": [],
+    "body": {
+      "content": "Grüße\n\n.\nFrom: a line that only looks like a header\n",
+      "contentType": "Text"
+    },
+    "ccRecipients": [],
+    "subject": "Rückerstattung ☂ 7",
+    "toRecipients": [
+      {
+        "emailAddress": {
+          "address": "pat@customer.example"
+        }
+      }
+    ]
+  },
+  "saveToSentItems": true
+}

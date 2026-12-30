@@ -1,0 +1,46 @@
+args    {"calendar":"AAAA-example-calendar-id-mine","title":"Refund call","start":"2027-01-04T10:00:00+05:30","end":"2027-01-04T10:30:00+05:30","description":"About the refund.","location":"Room 1","attendees":["Pat@Customer.EXAMPLE","lee@acme.example"]}
+tree    {"ctx":{"connection":"ms-calendar","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"attendees":["Pat@customer.example","lee@acme.example"],"calendar":"AAAA-example-calendar-id-mine","description":"About the refund.","end":"2027-01-04T05:00:00Z","external":true,"external_attendees":1,"location":"Room 1","mailbox":"me","risk":"write","start":"2027-01-04T04:30:00Z","title":"Refund call","tool":"create_event","tool_version":1}}
+
+POST /v1.0/me/calendars/{AAAA-example-calendar-id-mine}/events
+Accept: application/json
+Content-Type: application/json; charset=utf-8
+read only: false
+
+{
+  "allowNewTimeProposals": false,
+  "attendees": [
+    {
+      "emailAddress": {
+        "address": "Pat@customer.example"
+      },
+      "type": "required"
+    },
+    {
+      "emailAddress": {
+        "address": "lee@acme.example"
+      },
+      "type": "required"
+    }
+  ],
+  "body": {
+    "content": "About the refund.",
+    "contentType": "Text"
+  },
+  "end": {
+    "dateTime": "2027-01-04T05:00:00",
+    "timeZone": "UTC"
+  },
+  "isOnlineMeeting": false,
+  "isReminderOn": false,
+  "location": {
+    "displayName": "Room 1"
+  },
+  "start": {
+    "dateTime": "2027-01-04T04:30:00",
+    "timeZone": "UTC"
+  },
+  "subject": "Refund call"
+}
+
+answer 201 {"id":"AAMkAGI2example_event-id="}
+notes  

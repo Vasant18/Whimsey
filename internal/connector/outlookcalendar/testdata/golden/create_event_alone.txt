@@ -1,0 +1,23 @@
+args    {"calendar":"AAAA-example-calendar-id-team","title":"Release freeze","start":"2027-01-04T00:00:00Z","end":"2027-01-06T00:00:00Z"}
+tree    {"ctx":{"connection":"ms-calendar","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"attendees":[],"calendar":"AAAA-example-calendar-id-team","description":"","end":"2027-01-06T00:00:00Z","external":true,"external_attendees":0,"location":"","mailbox":"me","risk":"write","start":"2027-01-04T00:00:00Z","title":"Release freeze","tool":"create_event","tool_version":1}}
+
+POST /v1.0/me/calendars/{AAAA-example-calendar-id-team}/events
+Accept: application/json
+Content-Type: application/json; charset=utf-8
+read only: false
+
+{
+  "allowNewTimeProposals": false,
+  "attendees": [],
+  "end": {
+    "dateTime": "2027-01-06T00:00:00",
+    "timeZone": "UTC"
+  },
+  "isOnlineMeeting": false,
+  "isReminderOn": false,
+  "start": {
+    "dateTime": "2027-01-04T00:00:00",
+    "timeZone": "UTC"
+  },
+  "subject": "Release freeze"
+}

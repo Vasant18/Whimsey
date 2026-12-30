@@ -1,0 +1,8 @@
+{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#users('x')/calendars('y')/events(id,subject)/$entity",
+ "id":"AAMkAGI2example_event-id=","subject":"Refund call","bodyPreview":"About the refund.",
+ "body":{"contentType":"text","content":"About the refund.\n\nSecond line."},
+ "start":{"dateTime":"2027-01-04T04:30:00.0000000","timeZone":"UTC"},"end":{"dateTime":"2027-01-04T05:00:00.0000000","timeZone":"UTC"},
+ "location":{"displayName":"Room 1","address":{"street":"ignored"}},
+ "organizer":{"emailAddress":{"name":"Support","address":"support@acme.example"}},
+ "attendees":[{"type":"required","emailAddress":{"name":"Pat","address":"pat@customer.example"}}],
+ "calendar":{"id":"AAAA-example-calendar-id-mine"}}

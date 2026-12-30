@@ -77,12 +77,14 @@ state     internal/vault     sealed entries, KEK sources, export
 
 core      internal/connector the Tool and Connector types and the registry
           internal/connector/github, slack, gmail, gcalendar, openapi
+          internal/connector/outlook, outlookcalendar
           internal/respond   projection, redaction, markers, size caps
           internal/scan      fingerprints of held secrets and known token shapes
           internal/token     AgentShield token verification
           internal/decisions AgentShield's decision export, read for log verify
           internal/schema    the argument schema subset
           internal/adf       Atlassian documents: plain text out, text only in
+          internal/graph     what the Outlook connectors share: the connection, the mailbox in a path, the tool
 
 base      internal/model     IDs, names, Effect, Request, error codes
           internal/strictjson  strict decoding and canonical bytes
@@ -91,7 +93,7 @@ base      internal/model     IDs, names, Effect, Request, error codes
 
           internal/archtest  the import-rule tests
           internal/testkit   helpers imported only by tests
-          internal/fakeapi, fakegithub, fakeslack, fakegoogle
+          internal/fakeapi, fakegithub, fakeslack, fakegoogle, fakemicrosoft
                                fake providers; only fakes, the attack suite
                                and tests import them
 policy/                  the shipped AgentShield policy, embedded

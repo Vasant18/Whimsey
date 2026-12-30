@@ -1,0 +1,11 @@
+args    {"calendar":"AAAA-example-calendar-id-mine","id":"AAMkAGI2example_event-id="}
+tree    {"ctx":{"connection":"ms-calendar","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"calendar":"AAAA-example-calendar-id-mine","external":false,"id":"AAMkAGI2example_event-id=","mailbox":"me","risk":"read","tool":"get_event","tool_version":1}}
+
+GET /v1.0/me/calendars/{AAAA-example-calendar-id-mine}/events/{AAMkAGI2example_event-id=}?$expand=calendar($select=id)&$select=id,subject,start,end,attendees,organizer,body,bodyPreview,location
+Accept: application/json
+Prefer: outlook.body-content-type="text"
+read only: true
+
+
+answer 200 {"attendees":["pat@customer.example"],"description":"About the refund.\n\nSecond line.","end":"2027-01-04T05:00:00Z","id":"AAMkAGI2example_event-id=","location":"Room 1","organizer":"support@acme.example","start":"2027-01-04T04:30:00Z","title":"Refund call"}
+notes  

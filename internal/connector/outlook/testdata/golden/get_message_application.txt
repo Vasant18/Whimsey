@@ -1,0 +1,8 @@
+args    {"id":"AAMkAGI2example_message-id="}
+tree    {"ctx":{"connection":"ms-support","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"id":"AAMkAGI2example_message-id=","mailbox":"support@acme.example","risk":"read","tool":"get_message","tool_version":1}}
+
+GET /v1.0/users/{support@acme.example}/messages/{AAMkAGI2example_message-id=}?$select=id,from,toRecipients,ccRecipients,receivedDateTime,subject,body,bodyPreview,hasAttachments,parentFolderId
+Accept: application/json
+Prefer: outlook.body-content-type="text"
+read only: true
+

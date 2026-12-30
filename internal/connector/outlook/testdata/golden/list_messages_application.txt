@@ -1,0 +1,7 @@
+args    {"folder":"AAAA-example-folder-id-inbox","from":"Pat@Customer.EXAMPLE","received_after":"2027-01-04T10:00:00+05:30","received_before":"2027-01-06T00:00:00Z","limit":7}
+tree    {"ctx":{"connection":"ms-support","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"folder":"AAAA-example-folder-id-inbox","from":"Pat@customer.example","limit":7,"mailbox":"support@acme.example","received_after":"2027-01-04T04:30:00Z","received_before":"2027-01-06T00:00:00Z","risk":"read","tool":"list_messages","tool_version":1}}
+
+GET /v1.0/users/{support@acme.example}/mailFolders/{AAAA-example-folder-id-inbox}/messages?$filter=receivedDateTime ge 2027-01-04T04:30:00Z and receivedDateTime lt 2027-01-06T00:00:00Z and from/emailAddress/address eq 'Pat@customer.example'&$orderby=receivedDateTime desc&$select=id,receivedDateTime,hasAttachments,subject,bodyPreview,from,parentFolderId&$top=7
+Accept: application/json
+read only: true
+

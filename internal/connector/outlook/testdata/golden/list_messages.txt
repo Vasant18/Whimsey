@@ -1,0 +1,10 @@
+args    {"folder":"AAAA-example-folder-id-inbox","from":"Pat@Customer.EXAMPLE","received_after":"2027-01-04T10:00:00+05:30","received_before":"2027-01-06T00:00:00Z","limit":7}
+tree    {"ctx":{"connection":"ms-support","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"folder":"AAAA-example-folder-id-inbox","from":"Pat@customer.example","limit":7,"mailbox":"me","received_after":"2027-01-04T04:30:00Z","received_before":"2027-01-06T00:00:00Z","risk":"read","tool":"list_messages","tool_version":1}}
+
+GET /v1.0/me/mailFolders/{AAAA-example-folder-id-inbox}/messages?$filter=receivedDateTime ge 2027-01-04T04:30:00Z and receivedDateTime lt 2027-01-06T00:00:00Z and from/emailAddress/address eq 'Pat@customer.example'&$orderby=receivedDateTime desc&$select=id,receivedDateTime,hasAttachments,subject,bodyPreview,from,parentFolderId&$top=7
+Accept: application/json
+read only: true
+
+
+answer 200 {"messages":[{"from":"pat@customer.example","has_attachments":true,"id":"AAMkAGI2example_message-id=","preview":"Where is my refund?","received":"2027-01-05T09:30:00Z","subject":"Refund for order 7"},{"from":"lee@acme.example","id":"AAMkAGI2example_message-3="}],"more":true}
+notes  1 messages answered by Graph for a folder that is not allowed and left out; there are more messages: ask again with received_before set to the received of the last one; messages that share its millisecond can be missed

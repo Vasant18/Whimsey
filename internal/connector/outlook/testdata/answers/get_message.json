@@ -1,0 +1,6 @@
+{"id":"AAMkAGI2example_message-id=","parentFolderId":"AAAA-example-folder-id-inbox","receivedDateTime":"2027-01-05T09:30:00Z","hasAttachments":true,
+ "subject":"Refund for order 7","bodyPreview":"Where is my refund?",
+ "body":{"contentType":"text","content":"Where is my refund?\r\nOrder 7."},
+ "from":{"emailAddress":{"name":"Pat","address":"pat@customer.example"}},
+ "toRecipients":[{"emailAddress":{"name":"Support","address":"support@acme.example"}}],
+ "ccRecipients":[{"emailAddress":{"address":"lee@acme.example"}},{"emailAddress":{}}]}

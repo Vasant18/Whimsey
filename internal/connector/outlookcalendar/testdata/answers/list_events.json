@@ -1,0 +1,9 @@
+{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#users('x')/calendars('y')/calendarView(id,subject,start,end,attendees,organizer)",
+ "@odata.nextLink":"https://graph.microsoft.com/v1.0/me/calendars/y/calendarView?$skip=7",
+ "value":[
+  {"@odata.etag":"W/\"x\"","id":"AAMkAGI2example_event-id=","subject":"Refund call","start":{"dateTime":"2027-01-04T04:30:00.0000000","timeZone":"UTC"},"end":{"dateTime":"2027-01-04T05:00:00.0000000","timeZone":"UTC"},
+   "organizer":{"emailAddress":{"name":"Support","address":"support@acme.example"}},
+   "attendees":[{"type":"required","status":{"response":"none"},"emailAddress":{"name":"Pat","address":"pat@customer.example"}},{"emailAddress":{"name":"nobody"}},7]},
+  {"id":"a b","subject":"no usable id"},
+  {"id":"AAMkAGI2example_event-2=","subject":7,"start":{"dateTime":"2027-01-05T09:00:00.0000000","timeZone":"Pacific Standard Time"},"end":null,"attendees":"all"}
+ ]}

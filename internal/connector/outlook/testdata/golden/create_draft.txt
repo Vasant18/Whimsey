@@ -1,0 +1,27 @@
+args    {"to":["pat@customer.example"],"subject":"Your refund","body":"Hello Pat,\nit is on its way."}
+tree    {"ctx":{"connection":"ms-support","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"bcc":[],"body":"Hello Pat,\nit is on its way.","cc":[],"external":true,"external_recipients":1,"from":"support@acme.example","mailbox":"me","risk":"write","subject":"Your refund","to":["pat@customer.example"],"tool":"create_draft","tool_version":1}}
+
+POST /v1.0/me/messages
+Accept: application/json
+Content-Type: application/json; charset=utf-8
+read only: false
+
+{
+  "bccRecipients": [],
+  "body": {
+    "content": "Hello Pat,\nit is on its way.",
+    "contentType": "Text"
+  },
+  "ccRecipients": [],
+  "subject": "Your refund",
+  "toRecipients": [
+    {
+      "emailAddress": {
+        "address": "pat@customer.example"
+      }
+    }
+  ]
+}
+
+answer 201 {"id":"AAMkAGI2example_draft-id="}
+notes  
