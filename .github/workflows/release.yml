@@ -137,7 +137,7 @@ jobs:
           epoch=$(git log -1 --format=%ct)
           commit=$(git rev-parse --short=12 HEAD)
           date=$(date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ)
-          docker buildx build --target whimsey --platform "linux/${PLATFORM#*-}" --provenance=false --sbom=false \
+          docker buildx build --no-cache --target whimsey --platform "linux/${PLATFORM#*-}" --provenance=false --sbom=false \
             --build-arg VERSION="$TAG" --build-arg COMMIT="$commit" --build-arg DATE="$date" --build-arg SOURCE_DATE_EPOCH="$epoch" \
             --output "type=image,name=$IMAGE_NAME:$TAG-${PLATFORM#*-},push=true,rewrite-timestamp=true" \
             --metadata-file metadata.json .

@@ -234,7 +234,7 @@ func moduleComponents(info *debug.BuildInfo, goSum map[string]string) ([]compone
 			}
 		}
 		switch {
-		case !moduleRE.MatchString(m.Path) || strings.HasPrefix(m.Path, ".") || m.Version == "":
+		case !moduleRE.MatchString(m.Path) || m.Version == "":
 			return nil, fmt.Errorf("module %s is replaced by a local path or has no version: a release is built from modules that anyone can fetch", show(d.Path))
 		case !modVersion.MatchString(m.Version):
 			return nil, fmt.Errorf("module %s has the version %s", show(m.Path), show(m.Version))

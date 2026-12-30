@@ -83,7 +83,7 @@ dist:
 # result of make dist. The build pulls the base images and the Go modules.
 image:
 	@set -e; mkdir -p $(DIST)/oci; for p in $(IMAGE_PLATFORMS); do \
-		docker buildx build --target whimsey --platform linux/$${p#*-} --provenance=false --sbom=false \
+		docker buildx build --no-cache --target whimsey --platform linux/$${p#*-} --provenance=false --sbom=false \
 			--build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --build-arg DATE=$(DATE) \
 			--build-arg SOURCE_DATE_EPOCH=$(SOURCE_DATE_EPOCH) \
 			--output type=oci,dest=$(DIST)/oci/$$p.tar,rewrite-timestamp=true .; \

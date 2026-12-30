@@ -153,6 +153,9 @@ func TestSBOMRefusals(t *testing.T) {
 		"a local replacement": func(in *sbomInput) {
 			in.info.Deps[0].Replace = &debug.Module{Path: "../yaml"}
 		},
+		"a local replacement by a plain name": func(in *sbomInput) {
+			in.info.Deps[0].Replace = &debug.Module{Path: "localdir"}
+		},
 		"a module with no sum":       func(in *sbomInput) { in.info.Deps[0].Sum = "" },
 		"a module path with a quote": func(in *sbomInput) { in.info.Deps[0].Path = `github.com/Vasant18/"krypt` },
 		"a version with a newline":   func(in *sbomInput) { in.info.Deps[0].Version = "v3.0.4\nx" },
