@@ -85,6 +85,7 @@ const usage = `usage: whimsey [--config FILE] <command>
   vault rekey --key passphrase|shamir|keyfile [--shares N --threshold K] [--key-file F]
   vault export --agent-token-file F -out FILE [--resume ID]
   vault import FILE -key KEYFILE --from CHECKPOINTKEY
+  backup --out FILE      restore FILE --home DIR [--key FILE] [--checkpoint FILE] [--sha256 HEX]
   selftest                (--live --connection NAME --agent-token-file F, against the running server)
   --version
 `
@@ -228,7 +229,7 @@ func (c *cli) dispatch(args []string) error {
 		"connector tools": c.connectorTools, "reload": c.reload, "policy print": c.policyPrint,
 		"policy check": c.policyCheck, "calls": c.calls, "taint list": c.taintList, "taint clear": c.taintClear,
 		"log verify": c.logVerify, "log show": c.logShow, "log export": c.logExport, "log rotate-key": c.logRotateKey,
-		"vault rekey": c.vaultRekey, "vault export": c.vaultExport, "vault import": c.vaultImport,
+		"backup": c.backup, "restore": c.restore, "vault rekey": c.vaultRekey, "vault export": c.vaultExport, "vault import": c.vaultImport,
 	}
 	switch name {
 	case "selftest":

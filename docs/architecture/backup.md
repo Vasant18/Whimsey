@@ -107,8 +107,8 @@ configuration.
    whole. Every file is read twice, once for its digest and once as it is
    written; a file that changed between the two stops the backup.
 5. It prints the number of files and bytes, the vault ID and key source, the
-   chain's records and head, the last checkpoint, and the archive's SHA-256.
-   Keep the last two outside the host.
+   chain's records and head, the last checkpoint, and the file's SHA-256 (what
+   `sha256sum` prints). Keep the last two outside the host.
 
 FILE may not be inside `data_dir`.
 
@@ -146,7 +146,7 @@ a refusal removes the new folder.
 | a required file is missing: `vault.json`, at least one entry, the three chain files; or a connection is listed with no file, or a connection file is not listed | exit 2 |
 | a file ends before its size, or the archive ends before the trailer, or anything follows the trailer | exit 2 (truncated) |
 | a file's digest differs from the manifest, or the trailer differs from the bytes before it | exit 2 (altered) |
-| `--sha256` is not the trailer | exit 2 |
+| `--sha256` is not the SHA-256 of the file, the digest that `sha256sum` prints | exit 2 |
 | the vault files do not read as a sealed vault, or are not the vault, key source and generation the manifest names | exit 2 |
 | the chain does not verify, or its records, checkpoints, head or last checkpoint are not what the manifest says | exit 3 |
 | `--key` is not one of the chain's keys, or `--checkpoint` names a record the chain does not hold or hold as another | exit 3 |

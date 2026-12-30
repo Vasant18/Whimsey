@@ -27,6 +27,8 @@ type env struct {
 	t      *testing.T
 	dir    string
 	config string
+	// data is the data directory when it is not dir/data.
+	data string
 }
 
 // issuerKeys stands for AgentShield as far as serve needs it at start.
@@ -135,6 +137,13 @@ func (b *buffer) String() string {
 	return b.b.String()
 }
 
+func (e *env) dataDir() string {
+	if e.data != "" {
+		return e.data
+	}
+	return filepath.Join(e.dir, "data")
+}
+
 // serve runs the broker until the test ends.
 func (e *env) serve() (stop func(), log *buffer) {
 	e.t.Helper()
@@ -144,7 +153,7 @@ func (e *env) serve() (stop func(), log *buffer) {
 	go func() { done <- run(ctx, []string{"--config", e.config, "serve"}, os.Stdin, io.Discard, log) }()
 	deadline := time.Now().Add(20 * time.Second)
 	for {
-		if conn, err := net.Dial("unix", filepath.Join(e.dir, "data", "admin.sock")); err == nil && strings.Contains(log.String(), "serving ") {
+		if conn, err := net.Dial("unix", filepath.Join(e.dataDir(), "admin.sock")); err == nil && strings.Contains(log.String(), "serving ") {
 			conn.Close()
 			break
 		}

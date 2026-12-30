@@ -132,6 +132,14 @@ listed test does not exist in the repository once the part that owns it is in.
 | Verification with a pinned key rejects a chain signed by another | `TestVerifyNeedsPinnedKey` | `chain` |
 | Records added to the file while no server ran are reported as unproven, also after the server has signed past them | `TestForgedTailIsNotSignedAway` | `chain` |
 | State files are created private and refused if they are not | `TestStateFilesPrivate` | `statefs` |
+| A restore into a new host serves the same connections, and its chain goes on from the same head | `TestARestoreIntoANewHostServesTheSameConnections` | `whimsey` |
+| A backup holds no stored secret, no key material and no plane token | `TestABackupHoldsNothingUnsealed` | `whimsey` |
+| A backup stops at a secret in plain form | `TestABackupStopsAtAnUnsealedSecret` | `backup` |
+| A cut or changed archive is refused, wherever it is cut or changed | `TestATruncatedOrChangedArchiveIsRefused` | `backup` |
+| A hostile archive writes nothing outside its home | `TestAHostileArchiveWritesNothingOutsideItsHome` | `backup` |
+| A restore writes over no home, and a refusal leaves nothing behind | `TestARestoreNeverWritesOverAHome` | `backup` |
+| A restore checks the chain against a pinned key and a saved checkpoint | `TestARestoreChecksTheChainAgainstWhatItIsGiven` | `backup` |
+| A restored vault opens only with its own key | `TestARestoredVaultNeedsItsKey` | `whimsey` |
 | The import rules in [overview.md](overview.md) hold | `TestImportRules` | `archtest` |
 
 ## Release 0.2

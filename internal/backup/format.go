@@ -195,8 +195,11 @@ func (m *Manifest) check(total int64) error {
 	var last File
 	folders, paths := map[string]bool{}, map[string]bool{}
 	for i, f := range m.Files {
-		if !m.pathOK(f) || !hexSum.MatchString(f.SHA256) {
-			return refused("file %d has a name or a digest that is not valid", i+1)
+		if !m.pathOK(f) {
+			return refused("file %d, %s, has a name that an archive cannot hold", i+1, safeout.Line(f.Path))
+		}
+		if !hexSum.MatchString(f.SHA256) {
+			return refused("file %d has a digest that is not 64 hex characters", i+1)
 		}
 		if f.Size < 0 || f.Size > f.limit(total) {
 			return refused("%s is %d bytes, over the limit of %d", safeout.Line(f.Path), f.Size, f.limit(total))

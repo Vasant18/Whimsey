@@ -30,7 +30,7 @@ var owners = map[string]string{
 	"config": "internal/config", "openapi": "internal/connector/openapi", "model": "internal/model",
 	"respond": "internal/respond", "scan": "internal/scan", "safeout": "internal/safeout", "schema": "internal/schema",
 	"server": "internal/server", "shield": "internal/shield", "statefs": "internal/statefs",
-	"token": "internal/token", "vault": "internal/vault",
+	"token": "internal/token", "vault": "internal/vault", "backup": "internal/backup", "whimsey": "cmd/whimsey",
 }
 
 // notYet names a module for a part that comes later than the folder its tests
