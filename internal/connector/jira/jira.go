@@ -273,12 +273,14 @@ func (g guarded) Admit(r model.Response, e model.Effect, _ connector.Connection)
 		return unusable
 	}
 	kind, said := project["projectTypeKey"]
-	switch typed, text := kind.(string); {
+	typed, text := kind.(string)
+	typed = strings.ToLower(strings.TrimSpace(typed))
+	switch {
 	case key != want || pkey != projectOf(want) || !slices.Contains(g.on.projects, pkey):
 		return no
 	// The kind is not asked for by name, so a missing one is not a refusal; a
-	// value of another kind could hide the one that matters.
-	case said && !text:
+	// value of another kind, or one that says nothing, could hide the one that matters.
+	case said && (!text || typed == ""):
 		return no
 	case typed == "service_desk" && slices.Contains(g.on.internal, pkey):
 		return bound("key", "the project serves customers, so a comment there is not internal")

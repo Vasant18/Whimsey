@@ -113,3 +113,21 @@ func TestOnlyACommentIsGuarded(t *testing.T) {
 		}
 	}
 }
+
+// The kind of the project is read as written by a provider that is wrong in
+// small ways: case, space, or a value that says nothing, and never as a reason
+// to let a comment reach customers.
+func TestTheKindOfAServiceProjectIsNotReadNarrowly(t *testing.T) {
+	g, _ := guardOf(t, conn())
+	internal := rendered(t, "comment_issue", `{"key":"DOCS-3","body":"Hi."}`, conn())
+	for _, kind := range []string{`"SERVICE_DESK"`, `"Service_Desk"`, `"service_desk "`, `" service_desk"`, `""`, `"\tservice_desk"`} {
+		if err := g.Admit(reply(200, issueAs("DOCS-3", "DOCS", kind)), internal, conn()); code(err) != model.CodeBoundViolation {
+			t.Errorf("a comment on an internal project whose kind is %s: %v", kind, err)
+		}
+	}
+	for _, kind := range []string{`"software"`, `"business"`} {
+		if err := g.Admit(reply(200, issueAs("DOCS-3", "DOCS", kind)), internal, conn()); err != nil {
+			t.Errorf("a comment on an internal project whose kind is %s: %v", kind, err)
+		}
+	}
+}
