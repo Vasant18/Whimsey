@@ -60,6 +60,9 @@ var defaultBase = map[string]string{
 
 	"outlook":         "https://graph.microsoft.com",
 	"outlookcalendar": "https://graph.microsoft.com",
+
+	"jira":       atlassianBase,
+	"confluence": atlassianBase,
 }
 
 const (
@@ -148,7 +151,7 @@ func (m *Minter) Send(ctx context.Context, c Call) (egress.Reply, error) {
 	if conn.CAFile != "" && c.CA == nil {
 		return no(model.CodeInternal, "the connection names a CA file that was not read")
 	}
-	if conn.Connector != "openapi" && conn.Auth != (connector.Auth{}) {
+	if conn.Connector != "openapi" && !atlassianProduct(conn.Connector) && conn.Auth != (connector.Auth{}) {
 		return no(model.CodeDenied, "only an openapi connection takes auth")
 	}
 	target := egress.Target{BaseURL: conn.BaseURL, RootCAs: c.CA}
@@ -173,6 +176,8 @@ func (m *Minter) Send(ctx context.Context, c Call) (egress.Reply, error) {
 		}
 	case "slack":
 		return m.static(ctx, c, target, connector.Auth{Kind: "bearer"})
+	case "jira", "confluence":
+		return m.atlassian(ctx, c, target)
 	case "openapi":
 		if conn.Auth.Kind != "client-credentials" {
 			return m.static(ctx, c, target, conn.Auth)

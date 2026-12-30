@@ -669,6 +669,36 @@ func TestOneAuthorisationAtATokenEndpoint(t *testing.T) {
 	}
 }
 
+// A token exchange is a POST, or a GET that names who a token is for, and
+// nothing else.
+func TestATokenExchangeIsOnlyAPostOrAGet(t *testing.T) {
+	s := newStub(t, nil)
+	stored(t, []string{s.URL}, []string{"127.0.0.0/8"}, key(), func(cred vault.Credential) {
+		for _, method := range []string{"DELETE", "PUT", "PATCH", "CONNECT", "TRACE", "get", "POST ", "HEAD"} {
+			x := Exchange{Method: method, Conn: "conn", URL: s.URL + "/token", RootCAs: s.ca, Sealed: SealedBy(cred)}
+			if _, err := New(Options{}).Exchange(context.Background(), x); !errors.Is(err, ErrRefused) {
+				t.Errorf("%q: %v", method, err)
+			}
+		}
+		for _, method := range []string{"", "POST", "GET"} {
+			x := Exchange{Method: method, Conn: "conn", URL: s.URL + "/token", RootCAs: s.ca, Sealed: SealedBy(cred)}
+			if _, err := New(Options{}).Exchange(context.Background(), x); err != nil {
+				t.Errorf("%q: %v", method, err)
+			}
+		}
+	})
+	want := []string{"POST", "POST", "GET"}
+	got := s.requests()
+	if len(got) != len(want) {
+		t.Fatalf("%d requests", len(got))
+	}
+	for i, r := range got {
+		if r.method != want[i] {
+			t.Errorf("request %d is a %s, want a %s", i, r.method, want[i])
+		}
+	}
+}
+
 func TestTokensCannotBePrinted(t *testing.T) {
 	token := NewToken([]byte(key()), Sealed{origins: []string{"https://a.example"}})
 	holder := struct {

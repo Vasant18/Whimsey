@@ -11,8 +11,10 @@ import (
 // maxTokenResponse bounds what a token endpoint may answer.
 const maxTokenResponse = 256 << 10
 
-// Exchange is one POST to a token endpoint.
+// Exchange is one request to a token endpoint, or to an endpoint that names who
+// a token is for. It is a POST unless Method says otherwise.
 type Exchange struct {
+	Method  string
 	Conn    string
 	URL     string // as sealed in the entry, or built on the connection's base URL
 	RootCAs []byte
@@ -45,6 +47,13 @@ func (c *Client) Exchange(ctx context.Context, x Exchange) (model.Response, erro
 	case x.BasicUser != "":
 		header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(x.BasicUser+":"+x.BasicKey)))
 	}
-	reply, err := c.exchange(ctx, x.Conn, e, x.Sealed, x.RootCAs, "POST", u, header, x.Body, maxTokenResponse)
+	method := x.Method
+	if method == "" {
+		method = "POST"
+	}
+	if method != "POST" && method != "GET" {
+		return model.Response{}, fail(ErrRefused, "the method of a token exchange is POST or GET")
+	}
+	reply, err := c.exchange(ctx, x.Conn, e, x.Sealed, x.RootCAs, method, u, header, x.Body, maxTokenResponse)
 	return reply.Response, err
 }

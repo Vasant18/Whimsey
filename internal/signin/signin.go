@@ -61,6 +61,10 @@ type App struct {
 	// Graph is, and Tenant the directory the sign-in is to.
 	Microsoft        bool
 	GraphURL, Tenant string
+	// Atlassian is an app of Atlassian's, whose authorization address is its own.
+	Atlassian bool
+	// APIBase is where an Atlassian app's account and sites are asked.
+	APIBase string
 }
 
 // ReadApp reads the client file Google gives for a desktop app.
@@ -163,6 +167,9 @@ func Start(app App, ask []string, account string, port int, listen bool) (*Flow,
 		challenge := sha256.Sum256(f.verifier)
 		query.Set("code_challenge", base64.RawURLEncoding.EncodeToString(challenge[:]))
 		query.Set("code_challenge_method", "S256")
+	}
+	if app.Atlassian {
+		query = atlassianQuery(app.ClientID, f.redirect, f.state, ask)
 	}
 	f.address = app.AuthURL + "?" + query.Encode()
 	if listener != nil {

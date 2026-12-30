@@ -49,6 +49,9 @@ type SignIn struct {
 	Microsoft bool   `json:"microsoft,omitempty"`
 	Tenant    string `json:"tenant,omitempty"`
 	GraphURL  string `json:"graph_url,omitempty"`
+	// Atlassian is set for a sign-in to Jira or Confluence, which also asks
+	// who consented and which sites the grant reaches.
+	Atlassian *AtlassianSite `json:"atlassian,omitempty"`
 }
 
 // Destinations are where a new credential may be sent.
@@ -103,6 +106,9 @@ func (s SignIn) check() error {
 	case !s.Microsoft && (s.Tenant != "" || s.GraphURL != ""):
 		return errors.New("a tenant and a Graph address are for Microsoft")
 	}
+	if s.Atlassian != nil {
+		return s.atlassianCheck()
+	}
 	return nil
 }
 
@@ -143,8 +149,9 @@ func (m *Minter) SignIn(ctx context.Context, credential string, s SignIn, to *De
 	}
 	// Both, before the code is spent: a token that cannot be revoked later is
 	// not asked for.
-	if !sealed.Allows(s.TokenURL) || !s.NoRevoke && !sealed.Allows(s.RevokeURL) || s.Microsoft && !sealed.Allows(s.GraphURL+"/v1.0/me") {
-		return nil, refuse(model.CodeBadRequest, "the origins of the credential must include those of the token, revoke and Graph URLs")
+	if !sealed.Allows(s.TokenURL) || !s.NoRevoke && !sealed.Allows(s.RevokeURL) || s.Microsoft && !sealed.Allows(s.GraphURL+"/v1.0/me") ||
+		s.Atlassian != nil && !sealed.Allows(s.Atlassian.APIBase+"/me") {
+		return nil, refuse(model.CodeBadRequest, "the origins of the credential must include those of the token, revoke and account URLs")
 	}
 	body, contentType, err := s.request()
 	if err != nil {
@@ -170,6 +177,9 @@ func (m *Minter) SignIn(ctx context.Context, credential string, s SignIn, to *De
 		return nil, refuse(model.CodeUpstreamForbidden, "the provider refused the client")
 	default:
 		return nil, refuse(model.CodeUpstreamError, "the token endpoint failed")
+	}
+	if s.Atlassian != nil {
+		return m.atlassianSignedIn(ctx, credential, s, sealed, response.Body)
 	}
 	return m.granted(ctx, credential, s, sealed, response.Body)
 }
@@ -253,6 +263,14 @@ func (m *Minter) granted(ctx context.Context, credential string, s SignIn, seale
 		}
 	}
 
+	return s.document(refresh)
+}
+
+// document is the credential the sign-in made, for the caller to seal and then
+// overwrite.
+func (s SignIn) document(refresh []byte) ([]byte, error) {
+	fail := func(what string) ([]byte, error) { return nil, refuse(model.CodeUpstreamError, what) }
+	var err error
 	out := append(make([]byte, 0, 4096), '{')
 	for _, field := range []struct {
 		key   string
