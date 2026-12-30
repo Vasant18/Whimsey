@@ -236,7 +236,7 @@ Every setting is in [docs/configure.md](docs/configure.md).
 | Topic | Summary |
 |---|---|
 | Needs | a Linux host, an AgentShield control plane (0.1.2 or newer), a TLS certificate, a person to unseal and a person to approve |
-| Install | release archive built with `make dist`, with a [systemd unit](examples/systemd/whimsey.service), or `make docker` |
+| Install | release archive built with `make dist` and [checked by a rebuild](docs/release.md), with a [systemd unit](examples/systemd/whimsey.service), or `make docker` |
 | After a restart | the vault is sealed until someone unseals it, unless it uses a key file |
 | Back up | copy the data directory; keep the passphrase or shares elsewhere |
 | Health | `/healthz`, `/readyz`, `whimsey status`; logs on standard error; no metrics |

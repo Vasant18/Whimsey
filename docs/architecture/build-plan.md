@@ -126,7 +126,7 @@ Several parts need the owner, an outside reviewer or a customer.
 | Part | Builds | Done when | Needs | Sessions | Status |
 |---|---|---|---|---|---|
 | Signed releases | archives and container images signed; checksum files signed | the release notes say how to check each signature, and a check in CI does it | owner (signing keys) | 1 | not started |
-| SBOM and provenance | an SBOM per archive and image, and a signed build provenance attestation from CI | a rebuild from the tag matches the provenance | — | 1 | not started |
+| SBOM and provenance | an SBOM per archive and image, and a signed build provenance attestation from CI | a rebuild from the tag matches the provenance | — | 1 | built |
 | Backup and restore | `whimsey backup` and `whimsey restore` of the sealed vault and the chain, and a restore drill in the tests | a restore into a new host serves the same connections; a backup never holds an unsealed secret; the operate page has the drill | — | 1 | not started |
 | Independent security review | an outside review of the vault, egress, mint and approval paths | the report is published with each finding's fix or reason | owner | owner | not started |
 | Design partners | two to three companies run Whimsey for their agents for a month | what they asked for is in this plan; each connector they used is labelled `verified` | owner | owner | not started |

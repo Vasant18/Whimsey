@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- An SBOM for each release archive and for each Linux container image, and a
+  build provenance statement, written by `make dist`. `make verify-release`
+  rebuilds a release from its tag and compares every file. See
+  [docs/release.md](docs/release.md).
+
+### Changed
+
+- The base images in the Dockerfile are named by digest.
+
 ## v0.1.0 - 2026-12-29
 
 The first release. It is early: no connector has been run against a real
