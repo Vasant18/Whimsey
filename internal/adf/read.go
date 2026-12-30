@@ -57,7 +57,7 @@ func ReadJSON(data []byte) (Reading, error) {
 
 // Read reads a document that is already a tree, as strictjson decodes it.
 func Read(doc any) (Reading, error) {
-	data, err := strictjson.CanonicalAnswer(doc)
+	data, err := strictjson.CanonicalAnswerDeep(doc, AnswerDepth)
 	if err != nil {
 		return Reading{}, errors.New("the document cannot be written as JSON")
 	}

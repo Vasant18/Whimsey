@@ -50,8 +50,12 @@ func (t tool) filterShown(r model.Response, shown int) (connector.Result, error)
 	if r.Status < 200 || r.Status > 299 {
 		return connector.Result{}, errAnswer
 	}
-	decoded, err := strictjson.DecodeAnswer(r.Body, maxAnswer)
+	decoded, err := strictjson.DecodeAnswerDeep(r.Body, maxAnswer, adf.AnswerDepth)
 	answer, ok := decoded.(map[string]any)
+	var bad *strictjson.Error
+	if errors.As(err, &bad) && bad.Reason == strictjson.ReasonDepth && t.kind.risk == model.RiskRead {
+		return connector.Result{}, &model.Error{Code: model.CodeUpstreamError, Message: fmt.Sprintf("an answer holds a document that is too large to read: nested more than %d levels", bad.Limit)}
+	}
 	if err != nil || !ok {
 		return unsure()
 	}

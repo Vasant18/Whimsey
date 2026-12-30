@@ -266,3 +266,23 @@ func TestTextIsCutBetweenCharacters(t *testing.T) {
 		t.Errorf("%d bytes, valid %v, %d cut", len(r.Text), utf8.ValidString(r.Text), r.Cut)
 	}
 }
+
+// A document that is already a tree is read to the same levels as one that is
+// written out, and over them it is refused with the count of the levels.
+func TestATreeIsReadToTheSameLevelsAsItsText(t *testing.T) {
+	tree := func(quotes int) any {
+		var doc any = map[string]any{"type": "text", "text": "deep"}
+		for range quotes {
+			doc = map[string]any{"type": "blockquote", "content": []any{doc}}
+		}
+		return doc
+	}
+	if r, err := Read(tree(MaxDepth - 1)); err != nil || r.Text != "deep" {
+		t.Errorf("at the limit: %q %v", r.Text, err)
+	}
+	_, err := Read(tree(MaxDepth))
+	var limit *LimitError
+	if !asLimit(err, &limit) || limit.What != "levels" || limit.Limit != MaxDepth {
+		t.Errorf("one over: %v", err)
+	}
+}

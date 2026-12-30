@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Vasant18/whimsey/internal/adf"
 	"github.com/Vasant18/whimsey/internal/connector"
 	"github.com/Vasant18/whimsey/internal/model"
 )
@@ -252,5 +253,37 @@ func TestAWriteReturnsOnlyItsIdentifier(t *testing.T) {
 				t.Errorf("%s: %q", name, f)
 			}
 		}
+	}
+}
+
+// A document is read to the levels the page promises, wherever it sits in the
+// answer, and the levels it has over say so with a count.
+func TestADocumentOfTheLevelsPromisedIsReadInAnIssueAndItsComments(t *testing.T) {
+	quotes := func(n int) string {
+		return `{"type":"doc","version":1,"content":[` + strings.Repeat(`{"type":"blockquote","content":[`, n) +
+			`{"type":"paragraph","content":[{"type":"text","text":"deep words"}]}` + strings.Repeat(`]}`, n) + `]}`
+	}
+	// The doc is one level, each quote another, the paragraph one and its text one.
+	atLimit, over := quotes(adf.MaxDepth-3), quotes(adf.MaxDepth-2)
+	for name, body := range map[string]string{
+		"description": full(atLimit, nil, 0), "comment": full(`null`, []string{comment("Al", atLimit)}, 1),
+	} {
+		r, err := filtered(t, "get_issue", reply(200, body))
+		if err != nil || !strings.Contains(fmt.Sprint(r.Data), "deep words") {
+			t.Errorf("a %s of %d levels: %v %v", name, adf.MaxDepth, r.Data, err)
+		}
+	}
+	for name, body := range map[string]string{
+		"description": full(over, nil, 0), "comment": full(`null`, []string{comment("Al", over)}, 1),
+		"description far too deep": full(quotes(100_000), nil, 0), "comment far too deep": full(`null`, []string{comment("Al", quotes(100_000))}, 1),
+	} {
+		_, err := filtered(t, "get_issue", reply(200, body))
+		if code(err) != model.CodeUpstreamError || !strings.Contains(err.Error(), "nested more than") || !strings.ContainsAny(err.Error(), "0123456789") {
+			t.Errorf("a %s over the levels: %v", name, err)
+		}
+	}
+	_, err := filtered(t, "get_issue", reply(200, full(over, nil, 0)))
+	if err == nil || !strings.Contains(err.Error(), "nested more than 40 levels") {
+		t.Errorf("the document over its levels: %v", err)
 	}
 }

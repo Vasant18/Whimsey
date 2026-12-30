@@ -10,6 +10,10 @@ import "fmt"
 const (
 	MaxDepth = 40
 	MaxNodes = 20_000
+	// AnswerDepth is how many levels of JSON an answer may have to hold a
+	// document of MaxDepth levels anywhere in it: two for each node, the levels
+	// above the document, and the marks and attributes of the last node.
+	AnswerDepth = 2*MaxDepth + 32
 	// MaxText is the most text a reading keeps.
 	MaxText = 512 << 10
 )

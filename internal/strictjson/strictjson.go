@@ -60,10 +60,15 @@ type Error struct {
 	Reason Reason
 	Offset int64
 	detail string
+	// Limit is the depth that was over, where a decoder was given its own.
+	Limit int
 }
 
 func (e *Error) Error() string {
 	msg := messages[e.Reason]
+	if e.Reason == ReasonDepth && e.Limit > 0 {
+		msg = "nested more than " + strconv.Itoa(e.Limit) + " levels"
+	}
 	if e.detail != "" {
 		msg += ": " + e.detail
 	}
@@ -76,7 +81,7 @@ func (e *Error) Error() string {
 // Decode reads exactly one value: nil, bool, string, int64, []any or
 // map[string]any. Input longer than maxBytes is refused.
 func Decode(data []byte, maxBytes int) (any, error) {
-	return read(data, maxBytes, false)
+	return read(data, maxBytes, false, MaxDepth)
 }
 
 // MaxAnswerValues bounds the values of one answer: each takes far more memory
@@ -86,17 +91,23 @@ const MaxAnswerValues = 250_000
 // DecodeAnswer is Decode for what a provider answered: a number may also come
 // as a Number or an Overlong, and there are at most MaxAnswerValues values.
 func DecodeAnswer(data []byte, maxBytes int) (any, error) {
-	return read(data, maxBytes, true)
+	return read(data, maxBytes, true, MaxDepth)
 }
 
-func read(data []byte, maxBytes int, answer bool) (any, error) {
+// DecodeAnswerDeep is DecodeAnswer for an answer that holds a tree of its own,
+// which may be nested up to depth levels.
+func DecodeAnswerDeep(data []byte, maxBytes, depth int) (any, error) {
+	return read(data, maxBytes, true, depth)
+}
+
+func read(data []byte, maxBytes int, answer bool, depth int) (any, error) {
 	if len(data) > maxBytes {
 		return nil, &Error{Reason: ReasonSize, detail: fmt.Sprintf("%d bytes, over the limit of %d", len(data), maxBytes)}
 	}
 	if !utf8.Valid(data) {
 		return nil, &Error{Reason: ReasonUTF8}
 	}
-	d := &decoder{Decoder: jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(true)), answer: answer}
+	d := &decoder{Decoder: jsontext.NewDecoder(bytes.NewReader(data), jsontext.AllowDuplicateNames(true)), answer: answer, depth: depth}
 	v, err := d.value(0)
 	if err != nil {
 		return nil, err
@@ -111,9 +122,12 @@ type decoder struct {
 	*jsontext.Decoder
 	answer bool
 	values int
+	depth  int
 }
 
-func (d *decoder) fail(r Reason) error { return &Error{Reason: r, Offset: d.InputOffset()} }
+func (d *decoder) fail(r Reason) error {
+	return &Error{Reason: r, Offset: d.InputOffset(), Limit: d.depth}
+}
 
 func (d *decoder) value(depth int) (any, error) {
 	if d.values++; d.answer && d.values > MaxAnswerValues {
@@ -135,12 +149,12 @@ func (d *decoder) value(depth int) (any, error) {
 	case '0':
 		return d.number(tok.String())
 	case '{':
-		if depth++; depth > MaxDepth {
+		if depth++; depth > d.depth {
 			return nil, d.fail(ReasonDepth)
 		}
 		return d.object(depth)
 	case '[':
-		if depth++; depth > MaxDepth {
+		if depth++; depth > d.depth {
 			return nil, d.fail(ReasonDepth)
 		}
 		return d.list(depth)
@@ -220,23 +234,28 @@ func fold(s string) string {
 // hashes. It refuses anything Decode would not give back unchanged, so floats
 // and other Go types cannot slip into a hashed or approved value.
 func Canonical(v any) ([]byte, error) {
-	return write(v, false)
+	return write(v, false, MaxDepth)
 }
 
 // CanonicalAnswer is Canonical for a result that is shown and never hashed: it
 // also writes a Number.
 func CanonicalAnswer(v any) ([]byte, error) {
-	return write(v, true)
+	return write(v, true, MaxDepth)
 }
 
-func write(v any, answer bool) ([]byte, error) {
-	if err := check(v, 0, answer); err != nil {
+// CanonicalAnswerDeep is CanonicalAnswer for a tree that DecodeAnswerDeep read.
+func CanonicalAnswerDeep(v any, depth int) ([]byte, error) {
+	return write(v, true, depth)
+}
+
+func write(v any, answer bool, limit int) ([]byte, error) {
+	if err := check(v, 0, limit, answer); err != nil {
 		return nil, err
 	}
 	return json.Marshal(v)
 }
 
-func check(v any, depth int, answer bool) error {
+func check(v any, depth, limit int, answer bool) error {
 	switch t := v.(type) {
 	case nil, bool, int64:
 		return nil
@@ -254,11 +273,11 @@ func check(v any, depth int, answer bool) error {
 		if t == nil {
 			return &Error{Reason: ReasonNull, detail: "a nil list"}
 		}
-		if depth++; depth > MaxDepth {
-			return &Error{Reason: ReasonDepth}
+		if depth++; depth > limit {
+			return &Error{Reason: ReasonDepth, Limit: limit}
 		}
 		for _, x := range t {
-			if err := check(x, depth, answer); err != nil {
+			if err := check(x, depth, limit, answer); err != nil {
 				return err
 			}
 		}
@@ -267,8 +286,8 @@ func check(v any, depth int, answer bool) error {
 		if t == nil {
 			return &Error{Reason: ReasonNull, detail: "a nil object"}
 		}
-		if depth++; depth > MaxDepth {
-			return &Error{Reason: ReasonDepth}
+		if depth++; depth > limit {
+			return &Error{Reason: ReasonDepth, Limit: limit}
 		}
 		seen := make(map[string]bool, len(t))
 		for k, x := range t {
@@ -280,7 +299,7 @@ func check(v any, depth int, answer bool) error {
 				return &Error{Reason: ReasonCaseVariantKey}
 			}
 			seen[folded] = true
-			if err := check(x, depth, answer); err != nil {
+			if err := check(x, depth, limit, answer); err != nil {
 				return err
 			}
 		}

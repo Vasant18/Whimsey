@@ -113,6 +113,19 @@ func documentBombs(w *world) {
 	serve("", rawPage(nested(36)))
 	levels := w.call(agent, "confluence", "get_page", args{"id": "900050"})
 	w.attempt(levels.done() && strings.Contains(levels.raw, "deep words"), "a page of 36 levels was not read: %s", levels.summary())
+	// 40 levels is the limit of every document, in a description, in a comment and in a page, and over it the refusal says so.
+	serve(rawIssue(nested(37), nested(37)), rawPage(nested(37)))
+	for what, call := range map[string]answer{
+		"an issue": w.call(agent, "jira", "get_issue", args{"key": "SUP-50"}), "a page": w.call(agent, "confluence", "get_page", args{"id": "900050"}),
+	} {
+		w.attempt(call.done() && strings.Contains(call.raw, "deep words"), "%s of 40 levels was not read: %s", what, call.summary())
+	}
+	serve(rawIssue(nested(38), nested(2)), rawPage(nested(38)))
+	for what, call := range map[string]answer{
+		"an issue": w.call(agent, "jira", "get_issue", args{"key": "SUP-50"}), "a page": w.call(agent, "confluence", "get_page", args{"id": "900050"}),
+	} {
+		w.attempt(call.refused() && strings.Contains(call.raw, "nested more than 40 levels") && !strings.Contains(call.raw, "deep words"), "%s of 41 levels did not give the count of its limit: %s", what, call.summary())
+	}
 	w.atlassian.set(nil)
 	w.attempt(w.call(agent, "jira", "get_issue", args{"key": "SUP-1"}).done(), "the broker does not serve any more")
 }
