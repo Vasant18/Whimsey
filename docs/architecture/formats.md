@@ -9,7 +9,9 @@ says what a schema cannot.
 - Every stored file carries `schema: "whimsey.<name>/<major>"`. An unknown name
   or major number is refused; nothing is guessed or upgraded silently.
 - Adding, removing or changing a field raises the major number. A release reads
-  the previous number for one release and has an explicit upgrade step.
+  the previous number for one release and has an explicit upgrade step. 0.2 adds
+  keys and a record kind without raising a number:
+  [support](../support.md#how-file-formats-change) says what that means.
 - Decoding is strict: unknown keys, duplicate keys, keys differing only in case,
   invalid UTF-8, more than 64 levels and trailing data are refused.
 - Times are integer milliseconds since 1970 UTC, in fields ending `_ms`.

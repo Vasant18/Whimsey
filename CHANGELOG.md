@@ -4,6 +4,9 @@
 
 ### Added
 
+- A support and upgrade policy: which versions get fixes, how file formats
+  change, going back to `v0.1.0`, and how a security fix reaches you. See
+  [docs/support.md](docs/support.md).
 - `outlook` and `outlookcalendar`, for Microsoft 365 through Microsoft Graph, as a
   person (`whimsey cred add --provider microsoft --tenant ID`) or as an
   application on one mailbox. Both are early. A sign-in or a token of another

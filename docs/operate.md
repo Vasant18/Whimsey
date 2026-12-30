@@ -255,7 +255,8 @@ An export holds every secret: delete it once it is imported. See
 ## Upgrade
 
 1. Read [CHANGELOG.md](../CHANGELOG.md).
-2. Back up.
+2. Back up. `v0.1.0` has no `backup` command: from it, stop the server and copy
+   the data directory, the connections directory and `whimsey.toml`.
 3. Install the new program over the old and restart. The vault starts sealed.
 4. `whimsey unseal`, then `whimsey selftest` and `whimsey status`.
 
@@ -263,7 +264,8 @@ A file format that a release does not know is refused, never converted
 silently. A release that changes a format will say how to move.
 
 To go back, install the old program. If the new one changed a format, restore
-the backup you made.
+the backup or the copy you made: see [going back](support.md#going-back). A
+backup file is restored by the program that has `restore`, not by `v0.1.0`.
 
 ## Disk
 

@@ -1,0 +1,18 @@
+# A GitHub App that your organisation owns, installed on two repositories.
+schema = "whimsey.connection/1"
+connector = "github"
+credential = "github-app"
+mode = "shared"
+app_id = 123456
+installation_id = 7654321
+agents = ["support-agent"]
+
+[bounds]
+repos = ["acme/support", "acme/docs"]
+# A write to a repository that is not listed here asks a person.
+internal_repos = ["acme/support"]
+permissions_max = { issues = "write", contents = "read", pull_requests = "read" }
+footer = true
+
+[selftest]
+target = "acme/support"

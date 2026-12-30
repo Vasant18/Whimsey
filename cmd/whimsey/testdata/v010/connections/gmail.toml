@@ -1,0 +1,20 @@
+# The support mailbox, connected by signing in as that account.
+schema = "whimsey.connection/1"
+connector = "gmail"
+credential = "google-support"
+mode = "user"
+user = "support@acme.example"
+agents = ["support-agent"]
+
+[bounds]
+internal_domains = ["acme.example"]
+send_to_domains = ["acme.example", "customer.example"]
+max_recipients = 5
+# Only mail with one of these labels may be searched and read.
+search_from_labels = ["Label_100"]
+# Labels the agent may put on or take off.
+labels = ["INBOX", "UNREAD", "Label_200"]
+footer = true
+
+[selftest]
+target = "Label_100"

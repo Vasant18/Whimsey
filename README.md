@@ -216,7 +216,7 @@ destinations, so it cannot be moved. Every call is a signed, hash-chained record
 | `whimsey-login`, a helper that logs in for MCP clients that cannot renew a token | early (run with `curl`, not with a stock MCP client) |
 | Jira and Confluence Cloud: search, read, create, comment in listed projects and spaces | early |
 | `whimsey backup` and `whimsey restore`, with a restore drill | ready |
-| Signed releases, a published image, support policy | planned |
+| Signed releases, a published image | planned |
 | AWS and Cloudflare, short leases | planned |
 
 `ready` means tested here, including against a real AgentShield control plane.
@@ -319,7 +319,8 @@ An early release. In plain words:
 - one company per process; there is no web page and no remote administration.
 
 Try it on a test repository, channel and mailbox first. Report a vulnerability
-as [SECURITY.md](SECURITY.md) says. Changes: [CHANGELOG.md](CHANGELOG.md).
+as [SECURITY.md](SECURITY.md) says. Changes: [CHANGELOG.md](CHANGELOG.md). Which
+versions get fixes and how files change: [support](docs/support.md).
 
 ## Read more
 
