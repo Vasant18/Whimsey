@@ -79,7 +79,12 @@ func short(s string) string {
 // send is one request to the broker's listener. A status of 0 means that no
 // answer came.
 func (w *world) send(method, path, bearer, body string, header map[string]string) answer {
-	r, err := http.NewRequest(method, w.url(portBroker)+path, strings.NewReader(body))
+	return w.sendAt(w.url(portBroker)+path, method, bearer, body, header)
+}
+
+// sendAt is one request to any address.
+func (w *world) sendAt(address, method, bearer, body string, header map[string]string) answer {
+	r, err := http.NewRequest(method, address, strings.NewReader(body))
 	w.must(err)
 	if bearer != "" {
 		r.Header.Set("Authorization", "Bearer "+bearer)
@@ -142,6 +147,12 @@ const protocol = "2026-07-28"
 
 // rpc is one MCP request with params.
 func (w *world) rpc(bearer, method, name string, params args, header map[string]string) answer {
+	body, h := w.rpcRequest(method, name, params, header)
+	return w.send("POST", "/mcp", bearer, body, h)
+}
+
+// rpcRequest is the body and the headers of one MCP request.
+func (w *world) rpcRequest(method, name string, params args, header map[string]string) (string, map[string]string) {
 	if params == nil {
 		params = args{}
 	}
@@ -155,13 +166,17 @@ func (w *world) rpc(bearer, method, name string, params args, header map[string]
 	for k, v := range header {
 		h[k] = v
 	}
-	return w.send("POST", "/mcp", bearer, string(body), h)
+	return string(body), h
 }
 
 // mcp calls a tool over MCP and reads the outcome into the same shape as the
 // HTTP API's.
 func (w *world) mcp(who, name string, a args) answer {
-	got := w.rpc(w.token(who), "tools/call", name, args{"name": name, "arguments": a}, nil)
+	return mcpAnswer(w.rpc(w.token(who), "tools/call", name, args{"name": name, "arguments": a}, nil))
+}
+
+// mcpAnswer reads the outcome of a tool call that came over MCP into the shape of the HTTP API's.
+func mcpAnswer(got answer) answer {
 	var envelope struct {
 		Result struct {
 			IsError           bool            `json:"isError"`

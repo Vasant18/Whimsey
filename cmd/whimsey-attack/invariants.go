@@ -72,6 +72,16 @@ func (w *world) invariants() {
 	found := w.clean()
 	w.attempt(found == "", "%s is in an answer or a command's output", found)
 	files := append(w.files("data"), w.path("serve.log"), w.path("veilcp.log"))
+	for _, dir := range w.scanned {
+		if _, err := os.Stat(dir); err == nil {
+			files = append(files, w.filesIn(dir)...)
+		}
+	}
+	for _, text := range w.scannedText {
+		if name := w.find(text); name != "" {
+			w.attempt(false, "%s is in the output of a helper", name)
+		}
+	}
 	for _, path := range files {
 		data, err := os.ReadFile(path)
 		w.must(err)

@@ -46,7 +46,7 @@ type report struct {
 	Error    string   `json:"error,omitempty"`
 }
 
-type binaries struct{ whimsey, veilcp, veilctl, krypt string }
+type binaries struct{ whimsey, login, veilcp, veilctl, krypt string }
 
 // find takes each program from its flag, or from beside this one.
 func (b *binaries) find() error {
@@ -54,7 +54,7 @@ func (b *binaries) find() error {
 	if err != nil {
 		return err
 	}
-	for name, path := range map[string]*string{"whimsey": &b.whimsey, "veilcp": &b.veilcp, "veilctl": &b.veilctl, "krypt": &b.krypt} {
+	for name, path := range map[string]*string{"whimsey": &b.whimsey, "whimsey-login": &b.login, "veilcp": &b.veilcp, "veilctl": &b.veilctl, "krypt": &b.krypt} {
 		if *path == "" {
 			*path = filepath.Join(filepath.Dir(self), name)
 		}
@@ -75,8 +75,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	only := fs.String("scenario", "", "run one scenario, by name")
 	asJSON := fs.Bool("json", false, "report as JSON")
 	list := fs.Bool("list", false, "list the scenarios and stop")
-	port := fs.Int("port-base", 17940, "the first of the ten ports of the first block on 127.0.0.1; the fake Microsoft and the fake Atlassian take the ports 10 and 11 after it")
+	port := fs.Int("port-base", 17940, "the first of the ten ports of the first block on 127.0.0.1; the fake Microsoft, the fake Atlassian, the login helper and a recorder in front of Whimsey take the ports 10 to 13 after it")
 	fs.StringVar(&bins.whimsey, "whimsey", "", "the whimsey program to attack")
+	fs.StringVar(&bins.login, "whimsey-login", "", "the login helper program to attack")
 	fs.StringVar(&bins.veilcp, "veilcp", "", "the AgentShield control plane program")
 	fs.StringVar(&bins.veilctl, "veilctl", "", "the veilctl program")
 	fs.StringVar(&bins.krypt, "krypt", "", "the krypt program, which makes the key an export is sealed to")

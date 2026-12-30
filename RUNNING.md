@@ -36,9 +36,11 @@ and stop everything they started. They cannot run at the same time.
 | 17949 | | a gate in front of AgentShield |
 | 17950 | fake Microsoft | fake Microsoft |
 | 17951 | fake Atlassian | fake Atlassian |
+| 17952 | the login helper | the login helper |
+| 17953 | | a recorder in front of Whimsey, for the helper |
 
-`whimsey-attack --port-base N` moves the ten ports and, ten and eleven above the
-first, those of Microsoft and Atlassian. All are listed in
+`whimsey-attack --port-base N` moves the ten ports and, ten to thirteen above the
+first, those of Microsoft, Atlassian, the helper and the recorder. All are listed in
 [docs/architecture/testing.md](docs/architecture/testing.md).
 
 The demo keeps to 18100 to 18109. Check they are free before you start it

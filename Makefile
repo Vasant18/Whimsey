@@ -47,7 +47,7 @@ e2e:
 # RUNNING.md. ATTACK passes flags, such as ATTACK="--scenario browser".
 attack:
 	@set -e; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
-		$(GO) build -o "$$dir/" ./cmd/whimsey ./cmd/whimsey-attack github.com/Vasant18/krypt/cmd/krypt; \
+		$(GO) build -o "$$dir/" ./cmd/whimsey ./cmd/whimsey-login ./cmd/whimsey-attack github.com/Vasant18/krypt/cmd/krypt; \
 		(cd "$(CURDIR)/contracttest" && GOWORK=off $(GO) build -o "$$dir/" \
 			github.com/Vasant18/veil/controlplane/cmd/veilcp github.com/Vasant18/veil/controlplane/cmd/veilctl); \
 		"$$dir/whimsey-attack" $(ATTACK)

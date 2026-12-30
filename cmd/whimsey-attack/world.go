@@ -68,6 +68,13 @@ const (
 // portAtlassian is the fake Atlassian's, the one after Microsoft's.
 const portAtlassian = 11
 
+// portHelper is the login helper's, and portWire is the recorder in front of
+// the broker that the helper is pointed at.
+const (
+	portHelper = 12
+	portWire   = 13
+)
+
 // testRole may ask for anything a connection has, so that only Whimsey's own
 // rules stand between a hostile agent and the provider.
 const testRole = `
@@ -95,6 +102,7 @@ type world struct {
 	billing  *provider
 	graph    *provider
 	gate     *provider
+	wire     *provider
 	hub      *fakegithub.Server
 	gmail    *fakegoogle.Server
 	chat     *fakeslack.Server
@@ -125,6 +133,10 @@ type world struct {
 	// What a scenario leaves that the closing checks must allow for.
 	unproven, tampered bool
 	listeners          []io.Closer
+	// What the helpers wrote and what they were run with, for the closing checks.
+	helpers     int
+	scanned     []string
+	scannedText []string
 }
 
 func (w *world) must(err error) {
@@ -719,9 +731,11 @@ func (w *world) adminSocket(method, path, body string) (int, string) {
 }
 
 // files lists every regular file under one of the world's directories.
-func (w *world) files(dir string) []string {
+func (w *world) files(dir string) []string { return w.filesIn(w.path(dir)) }
+
+func (w *world) filesIn(dir string) []string {
 	var out []string
-	w.must(filepath.WalkDir(w.path(dir), func(path string, d fs.DirEntry, err error) error {
+	w.must(filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err == nil && d.Type().IsRegular() {
 			out = append(out, path)
 		}

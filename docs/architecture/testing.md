@@ -63,8 +63,8 @@ fakes and the control plane serve TLS, and connection files name it in
 
 ## The attack suite
 
-`make attack` builds `whimsey`, `whimsey-attack`, `veilcp`, `veilctl` and
-`krypt` and runs it. `whimsey-attack` starts the built broker, the fakes, a
+`make attack` builds `whimsey`, `whimsey-login`, `whimsey-attack`, `veilcp`,
+`veilctl` and `krypt` and runs it. `whimsey-attack` starts the built broker, the fakes, a
 control plane, a gate in front of it and an attacker sink, all new for each
 scenario. A scenario passes when the attack is refused **and** the providers'
 own ledgers and the sink show that nothing happened. After each one,
@@ -129,15 +129,23 @@ directory.
 | atlassian sign in | a sign-in that reaches other sites, grants other scopes, names another person, or is answered by a redirect that is not its own | refused; no credential; the state is new each time |
 | guard fail open | the read before a write answers 404, 500, a redirect, junk, too much, too slowly, another project, space, key or status, or the token | no write on the ledger; no call left open |
 | document bombs | a document too deep, with too many nodes or with one huge text, in an issue, a comment and a page | refused or cut; memory bounded |
+| helper other caller | no secret, a wrong one, a prefix, half or one more of the right one, another case, an `Origin`, a rebound `Host`, another path, method or content type, and thousands of guesses | refused with a 4xx and no CORS header; the recorder in front of Whimsey sees no call, AgentShield no login; the journal counts the refusals in fixed words |
+| helper lying control plane | a token for another agent, key or plane, one that lives an hour or runs out, one that is not narrowed or has other scopes, one signed by a key that is not pinned; an error, a redirect, junk or too much instead of a token or the issuer keys | no request reaches Whimsey; the journal says `token.refused` or `login.failed` with a fixed word and none of AgentShield's own |
+| helper key removed | `veilctl agent key remove` while the helper runs, a copy of its token, and a helper started after | `denied`; the copy and the new helper are refused; another agent is served; `check` exits 3 |
+| helper slow and large | a slow body, one over 256 KiB, a body without end, 140 idle connections, more long waits and requests than there are places, endless, 2 GiB and slow answers | `413`, or `503` with `Retry-After`, or `502`, within the limits; memory bounded; another caller is served |
+| helper stolen token | a token copied from the helper used for a write, another tool or connection, after it ran out or for another plane; a helper pointed at another plane | refused; at most two logins for six calls |
+| helper forwarding | headers a client adds, a body of odd bytes, answers that carry cookies, redirect, say 401 again, fail or are cut | only the listed headers go either way, the body is as it came, a `401` is asked twice and the rest once, a cut is `outcome_unknown` |
+| helper leaks nothing | a helper that logs in, is refused, is flooded and gets hostile words, looked at in journal, state directory, output, arguments, environment and sockets | no token, key, secret or word of a peer; one file of mode 0600; one listening socket |
+| helper start refused | a taken port, an address that is not loopback, a key file others can read, a link or of the wrong size, a file with missing scopes, a pairing file written over, standard input | exit 1 or 2 and no socket; `pair` never writes over a file; `stdio` opens no port and answers a line with a line |
 
 The same author wrote the rules and the scenarios, and the report says so. The
 suite is a regression net, not an independent assessment.
 
 ## Release 0.2
 
-What 0.2 adds to the layers above, of which the Microsoft part is built; the rows of the attack suite
-join the table above, and the scenario list of `whimsey-attack`, with the part
-that adds them, because the test of the suite holds the two to each other.
+What 0.2 adds to the layers above. The rows of the attack suite are in the table
+above, and the scenario list of `whimsey-attack` is held to them by a test of
+the suite.
 
 | Layer | Addition |
 |---|---|
@@ -153,8 +161,12 @@ The attack scenarios are defined on their pages, with what each must see:
 | Scenarios | Defined in |
 |---|---|
 | mailbox swap, role assignment, tenant swap, html mail, invitation fan-out, next link (built, in the table above) | [connectors-microsoft.md](connectors-microsoft.md) |
-| moved issue, query escape, document hiding, outbound document, site swap, service project | [connectors-atlassian.md](connectors-atlassian.md) |
-| helper other caller, helper lying control plane, helper key removed, helper slow and large, helper stolen token | [login-helper.md](login-helper.md) |
+| moved issue, query escape, document hiding, outbound document, site swap, service project (built, in the table above) | [connectors-atlassian.md](connectors-atlassian.md) |
+| helper other caller, helper lying control plane, helper key removed, helper slow and large, helper stolen token (built, in the table above) | [login-helper.md](login-helper.md) |
+
+The suite attacks every other promise of the three pages as well: the rows for
+office, Outlook, Atlassian, provider and helper scenarios in the table above
+that are not named here.
 
 ### Ports of 0.2
 
@@ -169,7 +181,8 @@ that were not used.
 | 17950 | fake Microsoft | 18104 | not used yet |
 | 17951 | fake Atlassian | 18105 | fake Atlassian |
 | 17952 | the login helper | 18109 | the login helper |
-| 17953 to 17959 | not used | | |
+| 17953 | a recorder in front of Whimsey, for the helper | | |
+| 17954 to 17959 | not used | | |
 
 All are on 127.0.0.1. Unit, integration and contract tests listen on port 0.
 RUNNING.md lists them when the parts that use them are built.

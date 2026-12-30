@@ -79,7 +79,7 @@ func TestOnlyAWholeScenarioIsStopped(t *testing.T) {
 
 // The ports are those of testing.md: ten from the first, and the 0.2 block after them (Microsoft's, then Atlassian's).
 func TestTheSuiteKeepsToItsPorts(t *testing.T) {
-	ports := []int{portBroker, portGitHub, portSlack, portGoogle, portBilling, portShield, portSink, portTarget, portSignIn, portGate, portMicrosoft, portAtlassian}
+	ports := []int{portBroker, portGitHub, portSlack, portGoogle, portBilling, portShield, portSink, portTarget, portSignIn, portGate, portMicrosoft, portAtlassian, portHelper, portWire}
 	for offset, port := range ports {
 		if port != offset {
 			t.Errorf("the port of place %d is %d", offset, port)
