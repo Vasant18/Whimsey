@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	testCommit = "0123456789abcdef0123456789abcdef01234567"
+	testCommit = "7a3f9c1e5d2b8046a1f3c9e7d5b208467a3f9c1e"
 	testEpoch  = 1_700_000_000
 )
 
@@ -139,6 +139,22 @@ var version, commit, date string
 
 func main() { println(version, commit, date, len(policy.Shipped)) }
 `,
+		"cmd/whimsey-login/main.go": `package main
+
+import "github.com/Vasant18/whimsey/internal/login"
+
+var version, commit, date string
+
+func main() { println(version, commit, date, len(login.Help)) }
+`,
+		"internal/login/login.go": `package login
+
+import _ "embed"
+
+//go:embed help.txt
+var Help string
+`,
+		"internal/login/help.txt": "how to run the helper",
 		"internal/fakeapi/server.go": `package fakeapi
 
 import _ "embed"
@@ -163,11 +179,10 @@ func buildFixture(base string) error {
 		}
 	}
 	for _, p := range allPlatforms {
-		err := sh(root, []string{"CGO_ENABLED=0", "GOOS=" + p[0], "GOARCH=" + p[1], "GOFLAGS=-mod=readonly"},
-			"go", "build", "-trimpath", "-buildvcs=false", "-ldflags", "-s -w -buildid= -X main.version=0.1.0 -X main.commit="+testCommit[:12]+" -X main.date=2023-11-14T22:13:20Z",
-			"-o", filepath.Join(base, "bin", p[0]+"-"+p[1], "whimsey"), "./cmd/whimsey")
-		if err != nil {
-			return err
+		for _, name := range []string{"whimsey", "whimsey-login"} {
+			if err := buildProgram(root, filepath.Join(base, "bin", p[0]+"-"+p[1], name), p[0], p[1], testCommit[:12], name); err != nil {
+				return err
+			}
 		}
 	}
 	dist := filepath.Join(base, "dist-tool")
@@ -190,6 +205,14 @@ func buildFixture(base string) error {
 		}
 	}
 	return nil
+}
+
+// buildProgram builds cmd/<name> of the fixture the way make dist does, with the
+// commit stamp given.
+func buildProgram(root, out, goos, goarch, commit, name string) error {
+	return sh(root, []string{"CGO_ENABLED=0", "GOOS=" + goos, "GOARCH=" + goarch, "GOFLAGS=-mod=readonly"},
+		"go", "build", "-trimpath", "-buildvcs=false", "-ldflags", "-s -w -buildid= -X main.version=0.1.0 -X main.commit="+commit+" -X main.date=2023-11-14T22:13:20Z",
+		"-o", out, "./cmd/"+name)
 }
 
 // fixtureImage makes the image of one architecture the way buildx would: the
@@ -311,6 +334,22 @@ func testInput() sbomInput {
 		},
 		p: testParams,
 	}
+}
+
+// testHelper is the login helper of testInput's archive: it adds no module and
+// embeds one file.
+func testHelper() extraProgram {
+	info := testInfo()
+	info.Path = "github.com/Vasant18/whimsey/cmd/whimsey-login"
+	info.Deps = info.Deps[:1]
+	return extraProgram{name: "whimsey-login", sha: strings.Repeat("e7", 32), info: info,
+		data: []dataFile{{path: "internal/login/help.txt", sha: strings.Repeat("f8", 32)}}}
+}
+
+func testInputWithHelper() sbomInput {
+	in := testInput()
+	in.extra = []extraProgram{testHelper()}
+	return in
 }
 
 func timeOf(sec int64) time.Time { return time.Unix(sec, 0) }

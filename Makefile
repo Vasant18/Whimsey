@@ -12,6 +12,8 @@ SOURCE_DATE_EPOCH ?= $(shell git log -1 --format=%ct 2>/dev/null || echo 1)
 DATE               = $(shell date -u -r $(SOURCE_DATE_EPOCH) +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d @$(SOURCE_DATE_EPOCH) +%Y-%m-%dT%H:%M:%SZ)
 LDFLAGS            = -s -w -buildid= -X main.version=$(VERSION:v%=%) -X main.commit=$(COMMIT) -X main.date=$(DATE)
 PLATFORMS         := darwin-amd64 darwin-arm64 linux-amd64 linux-arm64
+# The programs of each release archive: the broker, and the login helper that runs beside an MCP client.
+PROGRAMS          := whimsey whimsey-login
 DIST              ?= dist
 IMAGE_NAME        ?= ghcr.io/vasant18/whimsey
 IMAGE_PLATFORMS   ?= linux-amd64 linux-arm64
@@ -64,14 +66,18 @@ fuzz:
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath ./...
-	CGO_ENABLED=0 $(GO) build -trimpath -buildvcs=false -ldflags '$(LDFLAGS)' -o bin/whimsey ./cmd/whimsey
+	@set -e; for c in $(PROGRAMS); do \
+		CGO_ENABLED=0 $(GO) build -trimpath -buildvcs=false -ldflags '$(LDFLAGS)' -o bin/$$c ./cmd/$$c; \
+	done
 
 dist:
 	rm -rf $(DIST)/bin $(DIST)/oci $(DIST)/whimsey-*.tar.gz $(DIST)/whimsey-*.cdx.json $(DIST)/whimsey-*.intoto.json $(DIST)/SHA256SUMS
 	@set -e; for p in $(PLATFORMS); do \
 		echo "build $$p"; \
-		CGO_ENABLED=0 GOOS=$${p%-*} GOARCH=$${p#*-} GOFLAGS=-mod=readonly \
-			$(GO) build -trimpath -buildvcs=false -ldflags '$(LDFLAGS)' -o $(DIST)/bin/$$p/whimsey ./cmd/whimsey; \
+		for c in $(PROGRAMS); do \
+			CGO_ENABLED=0 GOOS=$${p%-*} GOARCH=$${p#*-} GOFLAGS=-mod=readonly \
+				$(GO) build -trimpath -buildvcs=false -ldflags '$(LDFLAGS)' -o $(DIST)/bin/$$p/$$c ./cmd/$$c; \
+		done; \
 	done
 	$(GO) run ./scripts/dist -version $(VERSION) -epoch $(SOURCE_DATE_EPOCH) -bin $(DIST)/bin -out $(DIST)
 	@if echo "$(RELEASE_COMMIT)" | grep -Eq '^[0-9a-f]{40}$$'; then \

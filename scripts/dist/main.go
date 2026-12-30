@@ -19,7 +19,11 @@ import (
 // Each is <os>-<arch>, the name of its folder under -bin.
 var platforms = []string{"darwin-amd64", "darwin-arm64", "linux-amd64", "linux-arm64"}
 
-// What goes beside the program, relative to the repository root.
+// The programs in each archive: the broker, then the login helper that runs on
+// the host of an MCP client. Each is a file of <bin>/<os>-<arch>.
+var programs = []string{"whimsey", "whimsey-login"}
+
+// What goes beside the programs, relative to the repository root.
 var (
 	files = []string{"LICENSE", "README.md", "DESIGN.md", "CHANGELOG.md", "SECURITY.md", "CONTRIBUTING.md", "RUNNING.md",
 		"policy/whimsey.toml"}
@@ -43,7 +47,7 @@ func main() {
 	flag.StringVar(&o.version, "version", "", "release version, such as v0.1.0")
 	flag.Int64Var(&o.epoch, "epoch", 0, "file time in the archives (SOURCE_DATE_EPOCH)")
 	flag.StringVar(&o.root, "root", ".", "repository root")
-	flag.StringVar(&o.bin, "bin", "dist/bin", "folder of <os>-<arch>/whimsey")
+	flag.StringVar(&o.bin, "bin", "dist/bin", "folder of <os>-<arch>/whimsey and <os>-<arch>/whimsey-login")
 	flag.StringVar(&o.out, "out", "dist", "output folder")
 	flag.Parse()
 	if o.version == "" || o.epoch <= 0 || flag.NArg() != 0 {
@@ -77,12 +81,16 @@ func pack(o options) error {
 	}
 	var sums strings.Builder
 	for _, p := range platforms {
-		program, err := os.ReadFile(filepath.Join(o.bin, p, "whimsey"))
-		if err != nil {
-			return err
+		var entries []entry
+		for _, name := range programs {
+			program, err := os.ReadFile(filepath.Join(o.bin, p, name))
+			if err != nil {
+				return err
+			}
+			entries = append(entries, entry{name, 0o755, program})
 		}
 		base := "whimsey-" + o.version + "-" + p
-		data, err := archive(base, time.Unix(o.epoch, 0).UTC(), append([]entry{{"whimsey", 0o755, program}}, beside...))
+		data, err := archive(base, time.Unix(o.epoch, 0).UTC(), append(entries, beside...))
 		if err != nil {
 			return err
 		}

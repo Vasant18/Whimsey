@@ -58,16 +58,17 @@ func moduleOf(goMod []byte) (string, error) {
 	return "", fmt.Errorf("go.mod has no module line")
 }
 
-// programPackages lists the packages of the module that the program imports,
-// from cmd/whimsey down, by reading the import lines of every source file that
+// programPackages lists the packages of the module that the program in
+// cmd/<program> imports, from that command down, by reading the import lines of every source file that
 // is not a test. Build constraints are not read, so a file for another system
 // counts: the list can be too long, not too short.
-func programPackages(root, module string) ([]string, error) {
-	if fi, err := os.Stat(filepath.Join(root, "cmd", "whimsey")); err != nil || !fi.IsDir() {
-		return nil, fmt.Errorf("%s has no cmd/whimsey", show(root))
+func programPackages(root, module, program string) ([]string, error) {
+	start := "cmd/" + program
+	if fi, err := os.Stat(filepath.Join(root, "cmd", program)); err != nil || !fi.IsDir() {
+		return nil, fmt.Errorf("%s has no %s", show(root), start)
 	}
-	seen := map[string]bool{"cmd/whimsey": true}
-	queue := []string{"cmd/whimsey"}
+	seen := map[string]bool{start: true}
+	queue := []string{start}
 	for len(queue) > 0 {
 		pkg := queue[0]
 		queue = queue[1:]
@@ -113,11 +114,16 @@ func programPackages(root, module string) ([]string, error) {
 	return out, nil
 }
 
-// embeddedFiles lists the files that go:embed lines in the program's own
+// embeddedFiles lists the files that go:embed lines in the broker's own
 // packages pull in, with their digests, in path order. Packages the program
 // does not import, such as the fake providers, are not read.
 func embeddedFiles(root, module string) ([]dataFile, error) {
-	pkgs, err := programPackages(root, module)
+	return embeddedFilesOf(root, module, brokerName)
+}
+
+// embeddedFilesOf is embeddedFiles for the program in cmd/<program>.
+func embeddedFilesOf(root, module, program string) ([]dataFile, error) {
+	pkgs, err := programPackages(root, module, program)
 	if err != nil {
 		return nil, err
 	}

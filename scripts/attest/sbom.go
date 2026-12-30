@@ -20,7 +20,16 @@ type sbomInput struct {
 	goSum               map[string]string
 	module              string
 	data                []dataFile
-	p                   params
+	// extra holds the other programs of the archive: the login helper.
+	extra []extraProgram
+	p     params
+}
+
+// extraProgram is a program of the archive besides the broker, with what it embeds.
+type extraProgram struct {
+	name, sha string
+	info      *debug.BuildInfo
+	data      []dataFile
 }
 
 type bom struct {
@@ -175,8 +184,74 @@ func buildSBOM(in sbomInput) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %v", show(in.archive), err)
 	}
+	depends := []dependency{deps}
+	for _, x := range in.extra {
+		if !sha256RE.MatchString(x.sha) {
+			return nil, fmt.Errorf("%s: a digest is not SHA-256", show(in.archive))
+		}
+		more, dep, err := extraParts(in, x, m[2], m[3], comps)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %v", show(in.archive), err)
+		}
+		comps, depends = append(comps, more...), append(depends, dep)
+	}
 	about := component{Type: "file", BOMRef: "archive", Name: in.archive, Hashes: sha256Hash(in.archiveSHA)}
-	return finish(in.archive+" SBOM", newBOM("sbom", in.p, serialOf("sbom", in.archiveSHA), about, comps, []dependency{deps}))
+	return finish(in.archive+" SBOM", newBOM("sbom", in.p, serialOf("sbom", in.archiveSHA), about, comps, depends))
+}
+
+// extraParts lists another program of the archive, the modules and data it adds
+// to what is listed already, and what it depends on.
+func extraParts(in sbomInput, x extraProgram, goos, goarch string, listed []component) ([]component, dependency, error) {
+	set, err := checkBuild(x.info, goos, goarch, in.module)
+	if err != nil {
+		return nil, dependency{}, fmt.Errorf("%s: %v", x.name, err)
+	}
+	if x.info.Path != in.module+"/cmd/"+x.name {
+		return nil, dependency{}, fmt.Errorf("%s is the program %s", x.name, show(x.info.Path))
+	}
+	ref := "program:" + x.name
+	prog := component{
+		Type: "application", BOMRef: ref, Name: x.info.Path, Version: in.p.version,
+		PURL: purl(x.info.Path, in.p.version), Hashes: sha256Hash(x.sha),
+		Properties: []property{{"whimsey:file", x.name}},
+	}
+	for _, s := range set {
+		prog.Properties = append(prog.Properties, property{"go:build:" + s[0], s[1]})
+	}
+	if x.info.GoVersion != in.info.GoVersion {
+		return nil, dependency{}, fmt.Errorf("%s is built with %s, the broker with %s", x.name, show(x.info.GoVersion), show(in.info.GoVersion))
+	}
+	have := map[string]bool{}
+	for _, c := range listed {
+		have[c.BOMRef] = true
+	}
+	mods, err := moduleComponents(x.info, in.goSum)
+	if err != nil {
+		return nil, dependency{}, fmt.Errorf("%s: %v", x.name, err)
+	}
+	out := []component{prog}
+	dep := dependency{Ref: ref, DependsOn: []string{"stdlib"}}
+	for _, c := range mods {
+		dep.DependsOn = append(dep.DependsOn, c.BOMRef)
+		if !have[c.BOMRef] {
+			have[c.BOMRef] = true
+			out = append(out, c)
+		}
+	}
+	files := append([]dataFile(nil), x.data...)
+	sort.Slice(files, func(i, j int) bool { return files[i].path < files[j].path })
+	for _, f := range files {
+		if !dataPathRE.MatchString(f.path) || path.Clean(f.path) != f.path || strings.HasPrefix(f.path, "../") || !sha256RE.MatchString(f.sha) {
+			return nil, dependency{}, fmt.Errorf("data file %s is not a clean relative path with a SHA-256", show(f.path))
+		}
+		ref := "file:" + f.path
+		if !have[ref] {
+			have[ref] = true
+			out = append(out, component{Type: "data", BOMRef: ref, Name: f.path, Hashes: sha256Hash(f.sha),
+				Properties: []property{{"whimsey:embedded", "true"}}})
+		}
+	}
+	return out, dep, nil
 }
 
 // checkBuild refuses a binary that cannot be tied to the source and the

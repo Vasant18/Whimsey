@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"sort"
 	"strings"
@@ -23,7 +24,9 @@ type source struct {
 	module          string
 	goSum           map[string]string
 	data            []dataFile
-	spec            imageSpec
+	// helperData is what the login helper embeds; nil if the source has no helper.
+	helperData *[]dataFile
+	spec       imageSpec
 }
 
 func loadSource(root string) (source, error) {
@@ -43,6 +46,13 @@ func loadSource(root string) (source, error) {
 	}
 	if s.data, err = embeddedFiles(root, s.module); err != nil {
 		return s, err
+	}
+	if fi, err := os.Stat(filepath.Join(root, "cmd", helperName)); err == nil && fi.IsDir() {
+		data, err := embeddedFilesOf(root, s.module, helperName)
+		if err != nil {
+			return s, err
+		}
+		s.helperData = &data
 	}
 	s.spec, err = parseDockerfile(root)
 	return s, err
@@ -73,7 +83,7 @@ func generate(root, dir string, p params) (map[string][]byte, error) {
 
 	files := map[string][]byte{}
 	subjects := map[string]string{}
-	var platforms []string
+	var platforms, programs []string
 	var goVersion string
 	var build map[string]string
 	for _, n := range names {
@@ -92,6 +102,15 @@ func generate(root, dir string, p params) (map[string][]byte, error) {
 		}
 		in := sbomInput{archive: n, archiveSHA: a.sha, binary: a.binName, binarySHA: a.binSHA,
 			info: a.info, goSum: src.goSum, module: src.module, data: src.data, p: p}
+		for _, x := range a.extra {
+			if src.helperData == nil || x.name != helperName {
+				return nil, fmt.Errorf("%s holds %s, which the source does not build", show(n), x.name)
+			}
+			if err := checkCommit(x.bin, p); err != nil {
+				return nil, fmt.Errorf("%s: %s: %v", show(n), x.name, err)
+			}
+			in.extra = append(in.extra, extraProgram{name: x.name, sha: x.sha, info: x.info, data: *src.helperData})
+		}
 		out, err := buildSBOM(in)
 		if err != nil {
 			return nil, err
@@ -108,21 +127,33 @@ func generate(root, dir string, p params) (map[string][]byte, error) {
 		}
 		platforms = append(platforms, a.platform())
 
-		b := map[string]string{}
-		for _, s := range a.info.Settings {
-			if slices.Contains(commonSettings, s.Key) {
-				b[s.Key] = s.Value
+		if programs == nil {
+			programs = a.programs()
+		}
+		if !slices.Equal(programs, a.programs()) {
+			return nil, fmt.Errorf("%s holds %v, the first archive holds %v", show(n), a.programs(), programs)
+		}
+		infos := []*debug.BuildInfo{a.info}
+		for _, x := range a.extra {
+			infos = append(infos, x.info)
+		}
+		for _, info := range infos {
+			b := map[string]string{}
+			for _, s := range info.Settings {
+				if slices.Contains(commonSettings, s.Key) {
+					b[s.Key] = s.Value
+				}
 			}
-		}
-		if build == nil {
-			goVersion, build = a.info.GoVersion, b
-		}
-		if err := sameBuild(goVersion, build, a.info.GoVersion, b); err != nil {
-			return nil, fmt.Errorf("%s: %v", show(n), err)
+			if build == nil {
+				goVersion, build = info.GoVersion, b
+			}
+			if err := sameBuild(goVersion, build, info.GoVersion, b); err != nil {
+				return nil, fmt.Errorf("%s: %v", show(n), err)
+			}
 		}
 	}
 	prov, err := buildProvenance(provenanceInput{p: p, goSumSHA: sha(src.goSumRaw), goModSHA: sha(src.goMod), goVersion: goVersion,
-		build: build, platforms: platforms, subjects: subjects, spec: src.spec})
+		build: build, platforms: platforms, programs: programs, subjects: subjects, spec: src.spec})
 	if err != nil {
 		return nil, err
 	}

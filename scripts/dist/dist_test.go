@@ -49,6 +49,7 @@ func tree(t *testing.T) (root, bin string) {
 	put(t, filepath.Join(root, "docs", ".DS_Store"), "left by a file browser")
 	for _, p := range platforms {
 		put(t, filepath.Join(bin, p, "whimsey"), "program for "+p)
+		put(t, filepath.Join(bin, p, "whimsey-login"), "helper for "+p)
 	}
 	return root, bin
 }
@@ -120,10 +121,49 @@ func TestPackContentsAndSums(t *testing.T) {
 		}
 		dir := "whimsey-v0.1.0-" + p + "/"
 		got := entries(t, filepath.Join(out, file))
-		if got[dir+"whimsey"] != 0o755 || got[dir+"LICENSE"] != 0o644 || got[dir+"examples/page"] != 0o644 ||
-			len(got) != 1+len(files)+len(folders) {
+		if got[dir+"whimsey"] != 0o755 || got[dir+"whimsey-login"] != 0o755 || got[dir+"LICENSE"] != 0o644 || got[dir+"examples/page"] != 0o644 ||
+			len(got) != len(programs)+len(files)+len(folders) {
 			t.Errorf("%s holds %v", p, got)
 		}
+	}
+}
+
+// Each archive holds the broker and the helper of its own platform, not another's.
+func TestPackPutsTheProgramsOfEachPlatformInItsArchive(t *testing.T) {
+	root, bin := tree(t)
+	out := packed(t, root, bin)
+	for _, p := range platforms {
+		file := "whimsey-v0.1.0-" + p + ".tar.gz"
+		z, err := gzip.NewReader(bytes.NewReader(read(t, filepath.Join(out, file))))
+		if err != nil {
+			t.Fatal(err)
+		}
+		held := map[string]string{}
+		for r := tar.NewReader(z); ; {
+			h, err := r.Next()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, _ := io.ReadAll(r)
+			held[h.Name] = string(b)
+		}
+		dir := "whimsey-v0.1.0-" + p + "/"
+		if held[dir+"whimsey"] != "program for "+p || held[dir+"whimsey-login"] != "helper for "+p {
+			t.Errorf("%s holds %q and %q", p, held[dir+"whimsey"], held[dir+"whimsey-login"])
+		}
+	}
+}
+
+func TestPackRefusesAMissingHelper(t *testing.T) {
+	root, bin := tree(t)
+	if err := os.Remove(filepath.Join(bin, "darwin-arm64", "whimsey-login")); err != nil {
+		t.Fatal(err)
+	}
+	if err := pack(options{version: "v0.1.0", epoch: 1, root: root, bin: bin, out: t.TempDir()}); err == nil {
+		t.Error("packed without the darwin-arm64 helper")
 	}
 }
 

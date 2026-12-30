@@ -10,14 +10,43 @@ import (
 	"io"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"sort"
+	"strings"
 )
+
+// The programs an archive holds. The broker is required; the login helper is
+// held by every archive of a release that has one, and an earlier release has none.
+const (
+	brokerName = "whimsey"
+	helperName = "whimsey-login"
+)
+
+var programNames = []string{brokerName, helperName}
+
+// program is one binary of an archive, read.
+type program struct {
+	name, sha string
+	info      *debug.BuildInfo
+	bin       []byte
+}
 
 type archiveInfo struct {
 	name, version, goos, goarch string
 	sha, binName, binSHA        string
 	info                        *debug.BuildInfo
 	bin                         []byte
+	// extra holds the other programs, in programNames order.
+	extra []program
+}
+
+// programs lists the names of every program the archive holds, in order.
+func (a archiveInfo) programs() []string {
+	out := []string{a.binName}
+	for _, p := range a.extra {
+		out = append(out, p.name)
+	}
+	return out
 }
 
 func (a archiveInfo) platform() string { return a.goos + "-" + a.goarch }
@@ -72,8 +101,8 @@ func readArchive(dir, name string) (archiveInfo, error) {
 		return a, fmt.Errorf("%s: %v", show(name), err)
 	}
 	r := tar.NewReader(&limited{r: z, left: maxExpanded})
-	want := name[:len(name)-len(".tar.gz")] + "/" + a.binName
-	var bin []byte
+	top := name[:len(name)-len(".tar.gz")] + "/"
+	found := map[string][]byte{}
 	for n := 0; ; n++ {
 		if n >= maxEntries {
 			return a, fmt.Errorf("%s holds more than %d entries", show(name), maxEntries)
@@ -85,28 +114,42 @@ func readArchive(dir, name string) (archiveInfo, error) {
 		if err != nil {
 			return a, fmt.Errorf("%s: %v", show(name), err)
 		}
-		if h.Name != want {
+		prog := strings.TrimPrefix(h.Name, top)
+		if !strings.HasPrefix(h.Name, top) || !slices.Contains(programNames, prog) {
 			continue
 		}
-		if bin != nil || h.Typeflag != tar.TypeReg {
-			return a, fmt.Errorf("%s holds %s twice or not as a file", show(name), a.binName)
+		if found[prog] != nil || h.Typeflag != tar.TypeReg {
+			return a, fmt.Errorf("%s holds %s twice or not as a file", show(name), prog)
 		}
 		if h.Size > maxBinary {
-			return a, fmt.Errorf("%s: the binary is larger than %d bytes", show(name), maxBinary)
+			return a, fmt.Errorf("%s: the binary %s is larger than %d bytes", show(name), prog, maxBinary)
 		}
-		if bin, err = io.ReadAll(r); err != nil {
+		bin, err := io.ReadAll(r)
+		if err != nil {
 			return a, fmt.Errorf("%s: %v", show(name), err)
 		}
 		if bin == nil {
 			bin = []byte{}
 		}
+		found[prog] = bin
 	}
-	if bin == nil {
-		return a, fmt.Errorf("%s holds no %s", show(name), a.binName)
+	if found[brokerName] == nil {
+		return a, fmt.Errorf("%s holds no %s", show(name), brokerName)
 	}
-	a.binSHA, a.bin = sha(bin), bin
-	if a.info, err = buildinfo.Read(bytes.NewReader(bin)); err != nil {
-		return a, fmt.Errorf("%s: %s is not a Go program: %v", show(name), a.binName, err)
+	for _, prog := range programNames {
+		bin, ok := found[prog]
+		if !ok {
+			continue
+		}
+		info, err := buildinfo.Read(bytes.NewReader(bin))
+		if err != nil {
+			return a, fmt.Errorf("%s: %s is not a Go program: %v", show(name), prog, err)
+		}
+		if prog == brokerName {
+			a.binSHA, a.bin, a.info = sha(bin), bin, info
+			continue
+		}
+		a.extra = append(a.extra, program{name: prog, sha: sha(bin), info: info, bin: bin})
 	}
 	return a, nil
 }

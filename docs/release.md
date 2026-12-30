@@ -9,7 +9,7 @@ changed.
 
 | File | What it is |
 |---|---|
-| `whimsey-<version>-<os>-<arch>.tar.gz` | the archive: the program, the documents, the examples |
+| `whimsey-<version>-<os>-<arch>.tar.gz` | the archive: the broker `whimsey`, the login helper `whimsey-login`, the documents, the examples |
 | `whimsey-<version>-<os>-<arch>.cdx.json` | the SBOM of that archive, in CycloneDX 1.5 JSON |
 | `whimsey-<version>-linux-<arch>.image.cdx.json` | the SBOM of the container image of that platform |
 | `whimsey-<version>.intoto.json` | the provenance of the archives and the SBOMs, in the in-toto Statement v1 format with a SLSA provenance v1 predicate |
@@ -28,24 +28,38 @@ result of `make dist`.
 
 ## The archive SBOM
 
+The login helper is in the same archive as the broker, and not in an archive of
+its own. It runs on another host than the broker, but it is built from the same
+commit by the same command, and one archive, one `SHA256SUMS` line and one SBOM
+per platform keep one thing to check. The second program is a second
+`application` in the SBOM, not a second document.
+
 One SBOM per archive. It lists:
 
-- the program, with the SHA-256 of the binary that is in the archive;
-- the Go release it was built with (`stdlib`);
-- every Go module in the binary, with its version, from the binary's own build
-  information, and the `go.sum` sum of each (`go:h1`). A module whose sum is not
-  in `go.sum`, or a module replaced by a local path, stops the build of the SBOM;
-- every file compiled into the binary with `go:embed`, with its SHA-256. Only the
-  packages that the program imports are read, starting at `cmd/whimsey`, so the
-  files of the fake providers are not listed. Today this is the shipped policy,
-  `policy/whimsey.toml`;
+- each program (`whimsey`, and `whimsey-login` when the archive holds it), with
+  the SHA-256 of the binary that is in the archive and the file it is called;
+- the Go release they were built with (`stdlib`);
+- every Go module in each binary, with its version, from the binary's own build
+  information, and the `go.sum` sum of each (`go:h1`). A module two programs
+  share is listed once, and each program names the modules it depends on. A
+  module whose sum is not in `go.sum`, or a module replaced by a local path,
+  stops the build of the SBOM;
+- every file compiled into a binary with `go:embed`, with its SHA-256. Only the
+  packages that the program imports are read, starting at `cmd/whimsey` and at
+  `cmd/whimsey-login`, so the files of the fake providers are not listed. Today
+  this is the shipped policy, `policy/whimsey.toml`, and the helper embeds
+  nothing;
 - the archive itself, with its SHA-256, as the subject of the document.
 
-The build settings of the binary are properties of the program. A binary that
+The build settings of each binary are properties of the program. A binary that
 was not built with `-trimpath` and `CGO_ENABLED=0`, that carries version control
 data, or that was built for another system than its archive's name says, is
 refused. So is a binary that does not carry the first 12 digits of the commit
-that the provenance names.
+that the provenance names, a binary of another Go release than the broker's, or
+a file called `whimsey-login` that is not the program of `cmd/whimsey-login`
+(the broker under the helper's name, for one). Every archive of a release holds
+the same programs. An archive of a release made before the helper held only the
+broker, and is read as before.
 
 ## The image SBOM
 
@@ -55,8 +69,10 @@ before any image exists. It lists:
 
 - the base image, by digest. The Dockerfile must name every base image and every
   build image by digest; a name with only a tag is refused;
-- the program, with the SHA-256 of the binary in the Linux archive of that
-  platform, and where it is in the image;
+- the broker, with the SHA-256 of the binary in the Linux archive of that
+  platform, and where it is in the image. The image holds the broker only: the
+  helper runs beside an MCP client, so it is not in the image and not in this
+  SBOM;
 - the Go release, the Go modules and the embedded files, as in the archive SBOM;
 - each file that the Dockerfile copies from the repository, with its SHA-256.
 
@@ -75,7 +91,7 @@ can list them; this page does not claim it.
 The release statement names each archive and each SBOM, image SBOMs included, by
 SHA-256. It records the repository, the tag (when there is one), the commit, the
 version, the source date epoch, the Go release, the build settings common to
-every binary, the platforms, and the digests of `go.mod`, `go.sum` and the
+every binary, the platforms, the programs each archive holds, and the digests of `go.mod`, `go.sum` and the
 Dockerfile, with the base image and the build image by digest. The build type is
 `make dist`.
 
@@ -97,9 +113,9 @@ signature of the workflow tells them apart.
 
 ### Build type
 
-`make dist`: the Makefile target that builds each archive with
-`CGO_ENABLED=0 go build -trimpath -buildvcs=false`, packs it, and writes the
-SBOMs and the release statement.
+`make dist`: the Makefile target that builds the programs of each archive
+(`whimsey` and `whimsey-login`) with `CGO_ENABLED=0 go build -trimpath
+-buildvcs=false`, packs them, and writes the SBOMs and the release statement.
 
 ### Image build type
 
@@ -210,5 +226,9 @@ Not done until the owner or CI acts:
 - The image SBOM does not list the packages in the base image.
 - The images are per platform. A tag that joins them into one multi-platform
   image is not attested.
-- The SBOM lists the Go modules, the Go release and the embedded data files. It
-  does not list the documents and examples in the archive, which are not code.
+- The SBOM lists the Go modules, the Go release and the embedded data files of
+  both programs. It does not list the documents and examples in the archive,
+  which are not code.
+- The helper has no container image. It is for the host of an MCP client, which
+  is a person's machine or a client's own container, and a person gets it from
+  the archive.

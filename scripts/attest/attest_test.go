@@ -39,9 +39,9 @@ func TestProvenanceGolden(t *testing.T) {
 	got, err := buildProvenance(provenanceInput{
 		p: testParams, goSumSHA: strings.Repeat("e5", 32), goModSHA: strings.Repeat("f6", 32), goVersion: "go1.27.4",
 		build:     map[string]string{"-buildmode": "exe", "-compiler": "gc", "-trimpath": "true", "CGO_ENABLED": "0"},
-		platforms: []string{"darwin-amd64", "linux-arm64"},
-		subjects:  map[string]string{"whimsey-v0.1.0-linux-arm64.tar.gz": strings.Repeat("a1", 32), "whimsey-v0.1.0-linux-arm64.cdx.json": strings.Repeat("0b", 32)},
-		spec:      testSpec(),
+		platforms: []string{"darwin-amd64", "linux-arm64"}, programs: []string{"whimsey", "whimsey-login"},
+		subjects: map[string]string{"whimsey-v0.1.0-linux-arm64.tar.gz": strings.Repeat("a1", 32), "whimsey-v0.1.0-linux-arm64.cdx.json": strings.Repeat("0b", 32)},
+		spec:     testSpec(),
 	})
 	if err != nil {
 		t.Fatal(err)

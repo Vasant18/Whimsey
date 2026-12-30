@@ -61,6 +61,8 @@ type internalParameters struct {
 	GoVersion string            `json:"goVersion"`
 	Build     map[string]string `json:"build"`
 	Platforms []string          `json:"platforms,omitempty"`
+	// Programs are the files of each archive that were built from the source.
+	Programs []string `json:"programs,omitempty"`
 }
 
 type resource struct {
@@ -81,6 +83,7 @@ type provenanceInput struct {
 	goVersion          string
 	build              map[string]string
 	platforms          []string
+	programs           []string
 	subjects           map[string]string
 	spec               imageSpec
 }
@@ -166,7 +169,7 @@ func buildProvenance(in provenanceInput) ([]byte, error) {
 	st.Predicate.BuildDefinition = buildDefinition{
 		BuildType:            buildType,
 		ExternalParameters:   ext,
-		InternalParameters:   internalParameters{Command: "make dist", GoVersion: in.goVersion, Build: in.build, Platforms: plat},
+		InternalParameters:   internalParameters{Command: "make dist", GoVersion: in.goVersion, Build: in.build, Platforms: plat, Programs: in.programs},
 		ResolvedDependencies: deps,
 	}
 	st.Predicate.RunDetails.Builder.ID = builderID

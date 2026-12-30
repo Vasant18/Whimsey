@@ -36,13 +36,17 @@
         "platforms": [
           "darwin-amd64",
           "linux-arm64"
+        ],
+        "programs": [
+          "whimsey",
+          "whimsey-login"
         ]
       },
       "resolvedDependencies": [
         {
           "uri": "git+https://github.com/Vasant18/Whimsey@refs/tags/v0.1.0",
           "digest": {
-            "gitCommit": "0123456789abcdef0123456789abcdef01234567"
+            "gitCommit": "7a3f9c1e5d2b8046a1f3c9e7d5b208467a3f9c1e"
           }
         },
         {
