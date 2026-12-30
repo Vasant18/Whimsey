@@ -33,7 +33,14 @@ type Reply struct {
 }
 
 // The only headers a connector may set.
-var requestHeaders = []string{"accept", "content-type", "x-github-api-version"}
+var requestHeaders = []string{"accept", "content-type", "x-github-api-version", "prefer"}
+
+// textBody is the one Prefer value a connector may send: Microsoft Graph then
+// answers with the body as text, not HTML.
+const textBody = `outlook.body-content-type="text"`
+
+// queryText writes spaces as %20 and keeps $, as OData servers are written for.
+var queryText = strings.NewReplacer("+", "%20", "%24", "$")
 
 // Send puts a stored api-key on a request and sends it. Call it inside
 // vault.Use: the key is gone when that returns.
@@ -103,7 +110,7 @@ func build(e endpoint, r model.Request) (*url.URL, http.Header, error) {
 		plain.WriteString("/" + s.Text())
 		encoded.WriteString("/" + escape(s.Text()))
 	}
-	u := &url.URL{Scheme: "https", Host: e.hostPort(), Path: plain.String(), RawPath: encoded.String(), RawQuery: r.Query.Encode()}
+	u := &url.URL{Scheme: "https", Host: e.hostPort(), Path: plain.String(), RawPath: encoded.String(), RawQuery: queryText.Replace(r.Query.Encode())}
 	if len(u.RawPath)+len(u.RawQuery) > maxURL {
 		return nil, nil, fail(ErrRefused, "the path and query are over "+strconv.Itoa(maxURL)+" bytes")
 	}
@@ -111,6 +118,9 @@ func build(e endpoint, r model.Request) (*url.URL, http.Header, error) {
 	for name, value := range r.Header {
 		if !slices.Contains(requestHeaders, strings.ToLower(name)) {
 			return nil, nil, fail(ErrRefused, "a header a connector may not set")
+		}
+		if strings.EqualFold(name, "prefer") && value != textBody {
+			return nil, nil, fail(ErrRefused, "a Prefer value a connector may not set")
 		}
 		header.Set(name, value)
 	}
