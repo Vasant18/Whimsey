@@ -141,7 +141,7 @@ func (m *Minter) atlassianSignedIn(ctx context.Context, credential string, s Sig
 		return fail("the provider does not say what was granted")
 	}
 	granted := strings.Fields(string(given))
-	for _, scope := range s.Scopes {
+	for _, scope := range append(slices.Clone(s.Scopes), atlassianIdentity...) {
 		if !slices.Contains(granted, scope) {
 			return fail("not every permission asked for was granted: allow each one when signing in")
 		}

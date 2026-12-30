@@ -29,6 +29,7 @@ func atlassianSignIn(w *world) {
 	for name, scopes := range map[string][]string{
 		"an extra scope": append(slices.Clone(asked), "write:jira-work"), "an extra scope that deletes": append(slices.Clone(asked), "delete:issue:jira"),
 		"the scope of the API missing": {"offline_access", "read:me"}, "no scopes at all": {},
+		"the scope for a refresh token missing": {"read:jira-work", "read:me"}, "the scope to read who consented missing": {"read:jira-work", "offline_access"},
 		"another scope": {"read:confluence-content.all", "offline_access", "read:me"}, "the scope of Confluence besides": append(slices.Clone(asked), "read:page:confluence"),
 	} {
 		w.atl.GrantOnly(scopes...)

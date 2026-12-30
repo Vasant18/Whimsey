@@ -132,6 +132,9 @@ func TestAnAtlassianSignInThatDoesNotSayWhoOrWhatIsRefused(t *testing.T) {
 		"no email":                     {map[string]any{"account_id": "a1"}, granted},
 		"an email that is not text":    {map[string]any{"email": 7}, granted},
 		"a scope short":                {me(), "offline_access read:me"},
+		"no refresh scope":             {me(), "read:jira-work read:me"},
+		"no scope to read who":         {me(), "read:jira-work offline_access"},
+		"neither of the two":           {me(), "read:jira-work"},
 		"a scope more":                 {me(), granted + " write:jira-work"},
 		"no refresh scope but another": {me(), "read:jira-work offline_access read:me manage:jira-project"},
 	} {
