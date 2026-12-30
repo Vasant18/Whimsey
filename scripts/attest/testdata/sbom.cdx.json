@@ -1,0 +1,154 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:d6eec85d-33ff-8746-a1e8-b2d6de8419fa",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2023-11-14T22:13:20Z",
+    "tools": {
+      "components": [
+        {
+          "type": "application",
+          "name": "whimsey scripts/attest"
+        }
+      ]
+    },
+    "component": {
+      "type": "file",
+      "bom-ref": "archive",
+      "name": "whimsey-v0.1.0-linux-arm64.tar.gz",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "application",
+      "bom-ref": "main",
+      "name": "github.com/Vasant18/whimsey/cmd/whimsey",
+      "version": "v0.1.0",
+      "purl": "pkg:golang/github.com/Vasant18/whimsey@v0.1.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+        }
+      ],
+      "properties": [
+        {
+          "name": "whimsey:file",
+          "value": "whimsey"
+        },
+        {
+          "name": "go:build:-buildmode",
+          "value": "exe"
+        },
+        {
+          "name": "go:build:-compiler",
+          "value": "gc"
+        },
+        {
+          "name": "go:build:-ldflags",
+          "value": "-s -w -buildid= -X main.version=v0.1.0"
+        },
+        {
+          "name": "go:build:-trimpath",
+          "value": "true"
+        },
+        {
+          "name": "go:build:CGO_ENABLED",
+          "value": "0"
+        },
+        {
+          "name": "go:build:GOARCH",
+          "value": "arm64"
+        },
+        {
+          "name": "go:build:GOOS",
+          "value": "linux"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "stdlib",
+      "name": "stdlib",
+      "version": "1.27.4",
+      "purl": "pkg:golang/stdlib@1.27.4"
+    },
+    {
+      "type": "library",
+      "bom-ref": "module:github.com/Vasant18/krypt@v0.1.1",
+      "name": "github.com/Vasant18/krypt",
+      "version": "v0.1.1",
+      "purl": "pkg:golang/github.com/Vasant18/krypt@v0.1.1",
+      "properties": [
+        {
+          "name": "go:h1",
+          "value": "h1:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "module:github.com/pelletier/go-toml/v2@v2.4.3",
+      "name": "github.com/pelletier/go-toml/v2",
+      "version": "v2.4.3",
+      "purl": "pkg:golang/github.com/pelletier/go-toml/v2@v2.4.3",
+      "properties": [
+        {
+          "name": "go:h1",
+          "value": "h1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        }
+      ]
+    },
+    {
+      "type": "data",
+      "bom-ref": "file:internal/rules/data/rules.json",
+      "name": "internal/rules/data/rules.json",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3"
+        }
+      ],
+      "properties": [
+        {
+          "name": "whimsey:embedded",
+          "value": "true"
+        }
+      ]
+    },
+    {
+      "type": "data",
+      "bom-ref": "file:policy/whimsey.toml",
+      "name": "policy/whimsey.toml",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
+        }
+      ],
+      "properties": [
+        {
+          "name": "whimsey:embedded",
+          "value": "true"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "main",
+      "dependsOn": [
+        "stdlib",
+        "module:github.com/Vasant18/krypt@v0.1.1",
+        "module:github.com/pelletier/go-toml/v2@v2.4.3"
+      ]
+    }
+  ]
+}

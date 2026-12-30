@@ -54,7 +54,7 @@ var layers = map[string]place{
 	"internal/model": {level: base}, "internal/strictjson": {level: base},
 	"internal/safeout": {level: base}, "internal/clock": {level: base},
 	"policy":       {level: base},
-	"scripts/dist": {level: command},
+	"scripts/dist": {level: command}, "scripts/attest": {level: command},
 }
 
 // baseImports lists the only module packages a base package may import.
