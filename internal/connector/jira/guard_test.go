@@ -52,7 +52,7 @@ func TestAJiraWriteChecksWhereTheIssueLives(t *testing.T) {
 		r    model.Response
 		want model.Code // empty admits
 	}{
-		"in its project":                                               {reply(200, issueAs("SUP-12", "SUP", "")), ""},
+		"in its project":                                               {reply(200, issueAs("SUP-12", "SUP", `"business"`)), ""},
 		"in a software project":                                        {reply(200, issueAs("SUP-12", "SUP", `"software"`)), ""},
 		"moved to an unlisted project":                                 {reply(200, issueAs("SECRET-4", "SECRET", "")), model.CodeBoundViolation},
 		"moved to another listed project":                              {reply(200, issueAs("DOCS-9", "DOCS", "")), model.CodeBoundViolation},
@@ -128,6 +128,33 @@ func TestTheKindOfAServiceProjectIsNotReadNarrowly(t *testing.T) {
 	for _, kind := range []string{`"software"`, `"business"`} {
 		if err := g.Admit(reply(200, issueAs("DOCS-3", "DOCS", kind)), internal, conn()); err != nil {
 			t.Errorf("a comment on an internal project whose kind is %s: %v", kind, err)
+		}
+	}
+}
+
+// A kind that is missing, empty or not one that is known is not a reason to
+// let a comment go on: it could be the kind that matters, written in a way this
+// guard does not read. It is refused where the project is listed as internal
+// and where it is not.
+func TestAProjectOfAKindThatIsNotKnownIsRefused(t *testing.T) {
+	g, _ := guardOf(t, conn())
+	for project, key := range map[string]string{"DOCS": "DOCS-3", "SUP": "SUP-12"} {
+		e := rendered(t, "comment_issue", `{"key":"`+key+`","body":"Hi."}`, conn())
+		for name, kind := range map[string]string{
+			"missing": "", "null": `null`, "empty": `""`, "spaces": `"  "`, "a zero-width space": `"service\u200b_desk"`,
+			"one at the end": `"service_desk\u200b"`, "a letter that looks alike": `"s\u0435rvice_desk"`, "without the underscore": `"servicedesk"`,
+			"with a dash": `"service-desk"`, "a kind of another product": `"product_discovery"`, "a kind that is longer": `"software_plus"`,
+			"a number": `7`, "a list": `["software"]`, "a flag": `true`, "an object": `{"key":"software"}`, "a kind and a newline inside": `"soft\nware"`,
+		} {
+			if err := g.Admit(reply(200, issueAs(key, project, kind)), e, conn()); code(err) != model.CodeBoundViolation {
+				t.Errorf("%s, a project of a kind that is %s: %v", project, name, err)
+			}
+		}
+		for _, kind := range []string{`"software"`, `"business"`, `"service_desk"`, `"SOFTWARE"`, `" Business\t"`, `"Service_Desk "`} {
+			err := g.Admit(reply(200, issueAs(key, project, kind)), e, conn())
+			if internal := project == "DOCS" && strings.Contains(strings.ToLower(kind), "service"); internal != (err != nil) {
+				t.Errorf("%s, a project of the kind %s: %v", project, kind, err)
+			}
 		}
 	}
 }

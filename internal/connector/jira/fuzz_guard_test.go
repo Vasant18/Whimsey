@@ -9,9 +9,12 @@ import (
 )
 
 // The comment goes on only for the issue that was approved, in a listed project, and never into a project that
-// serves customers where the connection says its comments are internal, whatever case or spaces the kind is written in.
+// serves customers where the connection says its comments are internal, whatever case or spaces the kind is written in,
+// and never for a kind that is missing or not known.
 func FuzzGuard(f *testing.F) {
 	f.Add(`{"key":"DOCS-1","fields":{"project":{"key":"DOCS"}}}`, "DOCS-1")
+	f.Add(`{"key":"SUP-1","fields":{"project":{"key":"SUP","projectTypeKey":"service\u200b_desk"}}}`, "SUP-1")
+	f.Add(`{"key":"SUP-1","fields":{"project":{"key":"SUP","projectTypeKey":"software"}}}`, "SUP-1")
 	f.Add(`{"key":"DOCS-1","fields":{"project":{"key":"DOCS","projectTypeKey":"service_desk"}}}`, "DOCS-1")
 	f.Add(`{"key":"DOCS-1","fields":{"project":{"key":"DOCS","projectTypeKey":"SERVICE_DESK"}}}`, "DOCS-1")
 	f.Add(`{"key":"DOCS-1","fields":{"project":{"key":"DOCS","projectTypeKey":" service_desk\n"}}}`, "DOCS-1")
@@ -50,8 +53,10 @@ func FuzzGuard(f *testing.F) {
 		if read.Key != key || !strings.HasPrefix(key, project+"-") || (project != "SUP" && project != "DOCS" && project != "OPS") {
 			t.Fatalf("an issue %q of %q was admitted for %q", read.Key, project, key)
 		}
-		if kind, ok := read.Fields.Project.ProjectTypeKey.(string); project == "DOCS" && (ok && (strings.ToLower(strings.TrimSpace(kind)) == "service_desk" || strings.TrimSpace(kind) == "") || !ok && read.Fields.Project.ProjectTypeKey != nil) {
-			t.Fatalf("a comment on an internal project of the kind %q was admitted", kind)
+		kind, _ := read.Fields.Project.ProjectTypeKey.(string)
+		kind = strings.ToLower(strings.TrimSpace(kind))
+		if kind != "software" && kind != "business" && kind != "service_desk" || project == "DOCS" && kind == "service_desk" {
+			t.Fatalf("a comment on a project of the kind %q, in %q, was admitted", kind, project)
 		}
 	})
 }

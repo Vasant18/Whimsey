@@ -272,21 +272,22 @@ func (g guarded) Admit(r model.Response, e model.Effect, _ connector.Connection)
 	if key == "" || pkey == "" {
 		return unusable
 	}
-	kind, said := project["projectTypeKey"]
-	typed, text := kind.(string)
-	typed = strings.ToLower(strings.TrimSpace(typed))
+	kind, _ := project["projectTypeKey"].(string)
+	kind = strings.ToLower(strings.TrimSpace(kind))
 	switch {
 	case key != want || pkey != projectOf(want) || !slices.Contains(g.on.projects, pkey):
 		return no
-	// The kind is not asked for by name, so a missing one is not a refusal; a
-	// value of another kind, or one that says nothing, could hide the one that matters.
-	case said && (!text || typed == ""):
-		return no
-	case typed == "service_desk" && slices.Contains(g.on.internal, pkey):
+	// A kind that is missing or not known could be the one that matters, written another way.
+	case !slices.Contains(projectKinds, kind):
+		return bound("key", "the kind of the project is not one that is known")
+	case kind == "service_desk" && slices.Contains(g.on.internal, pkey):
 		return bound("key", "the project serves customers, so a comment there is not internal")
 	}
 	return nil
 }
+
+// projectKinds are the kinds of project that Jira documents.
+var projectKinds = []string{"software", "business", "service_desk"}
 
 func projectOf(key string) string {
 	m := issueKey.FindStringSubmatch(key)

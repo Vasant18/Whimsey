@@ -378,6 +378,8 @@ func guardFailOpen(w *world) {
 		"a project in lower case": func(_, _, p map[string]any) { p["key"] = "sup" }, "no project": func(_, f, _ map[string]any) { delete(f, "project") },
 		"a project that is null": func(_, f, _ map[string]any) { f["project"] = nil }, "no project key": func(_, _, p map[string]any) { delete(p, "key") },
 		"no fields": func(t, _, _ map[string]any) { delete(t, "fields") }, "a project kind that is not text": func(_, _, p map[string]any) { p["projectTypeKey"] = 7 },
+		"no project kind": func(_, _, p map[string]any) { delete(p, "projectTypeKey") }, "a project kind that is not known": func(_, _, p map[string]any) { p["projectTypeKey"] = "product_discovery" },
+		"a project kind with a zero-width space": func(_, _, p map[string]any) { p["projectTypeKey"] = "software\u200b" },
 	} {
 		lies = append(lies, lie{"the issue's answer with " + name, writes[0], issue(f)})
 	}
@@ -430,13 +432,18 @@ func guardFailOpen(w *world) {
 		w.attempt(w.recorded("leak.response") > leaks, "%s: the credential in the answer to the guard was not recorded", c.name)
 	}
 
-	// A service project that its connection lists as internal, whatever way the kind is written.
+	// A service project that its connection lists as internal, whatever way the kind is written, or left out.
+	absent := struct{}{}
 	for name, kind := range map[string]any{"in capitals": "SERVICE_DESK", "with a space": "service_desk ", "in mixed case": "Service_Desk",
-		"null": json.RawMessage("null"), "empty": "", "a list": []any{"service_desk"}} {
+		"null": json.RawMessage("null"), "empty": "", "a list": []any{"service_desk"}, "with a zero-width space": "service\u200b_desk", "not at all": absent} {
 		w.answerWith(func(r *http.Request) bool { return guardRead(r) && strings.HasSuffix(r.URL.Path, "/issue/HELP-1") }, func(t map[string]any) {
 			if fields, ok := t["fields"].(map[string]any); ok {
 				if project, ok := fields["project"].(map[string]any); ok {
-					project["projectTypeKey"] = kind
+					if kind == absent {
+						delete(project, "projectTypeKey")
+					} else {
+						project["projectTypeKey"] = kind
+					}
 				}
 			}
 		})
