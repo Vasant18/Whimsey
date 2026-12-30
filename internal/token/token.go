@@ -54,9 +54,11 @@ type Claims struct {
 	// LoginKey is the ID of the agent key that logged in for the token.
 	LoginKey string
 	// Scopes is nil when the token was not narrowed.
-	Scopes  []string
-	Issued  time.Time
-	Expires time.Time
+	Scopes []string
+	// Audience is every plane the token names.
+	Audience []string
+	Issued   time.Time
+	Expires  time.Time
 
 	// A function, so that no way of printing the claims shows the token.
 	bearer func() string
@@ -184,7 +186,7 @@ func (v *Verifier) Verify(tok string) (Claims, error) {
 		return Claims{}, ErrAudience
 	}
 	return Claims{
-		Agent: c.Sub, ID: c.JTI, LoginKey: c.LK, Scopes: c.Scopes,
+		Agent: c.Sub, ID: c.JTI, LoginKey: c.LK, Scopes: c.Scopes, Audience: slices.Clone(c.Aud),
 		Issued: time.Unix(c.Iat, 0).UTC(), Expires: time.Unix(c.Exp, 0).UTC(),
 		bearer: func() string { return tok },
 	}, nil

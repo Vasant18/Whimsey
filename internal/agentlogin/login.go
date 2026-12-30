@@ -57,7 +57,7 @@ var messages = map[Reason]string{
 	BadSignature:     "the signature of the token does not check",
 	OtherAgent:       "the token is for another agent",
 	OtherKey:         "the token was made for another key",
-	OtherPlane:       "the token is not for this plane",
+	OtherPlane:       "the token is not for this plane alone",
 	TooLong:          "the token lives longer than 15 minutes",
 	Expired:          "the token is not valid now",
 	BroaderThanAsked: "the token does not hold exactly the scopes asked for",
@@ -272,6 +272,9 @@ func (c *Client) Login(ctx context.Context) (Token, error) {
 		return Token{}, refused(OtherAgent)
 	case claims.LoginKey != c.key.ID():
 		return Token{}, refused(OtherKey)
+	// The login asked for this plane alone, and a token for more is good elsewhere too.
+	case !slices.Equal(claims.Audience, []string{c.cfg.Plane}):
+		return Token{}, refused(OtherPlane)
 	case !sameScopes(claims.Scopes, c.cfg.Scopes, c.cfg.AllScopes):
 		return Token{}, refused(BroaderThanAsked)
 	}

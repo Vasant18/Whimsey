@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -138,8 +139,9 @@ func TestWrongAudienceRefused(t *testing.T) {
 	} {
 		refused(t, v, name, s.with(t, map[string]any{"aud": aud}), ErrAudience)
 	}
-	if _, err := v.Verify(s.with(t, map[string]any{"aud": []string{"laptop", "whimsey"}})); err != nil {
-		t.Errorf("one of two audiences: %v", err)
+	c, err := v.Verify(s.with(t, map[string]any{"aud": []string{"laptop", "whimsey"}}))
+	if err != nil || !slices.Equal(c.Audience, []string{"laptop", "whimsey"}) {
+		t.Errorf("one of two audiences: %v %v", c.Audience, err)
 	}
 }
 

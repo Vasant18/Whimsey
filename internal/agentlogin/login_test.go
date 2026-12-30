@@ -185,11 +185,14 @@ func TestATokenIsUsedOnlyIfItIsWhatWasAsked(t *testing.T) {
 	}{
 		{"as asked", nil, nil, ""},
 		{"scopes in another order", hostile(func(c map[string]any) { c["scopes"] = []string{"github:list_issues", "github:get_issue"} }), nil, ""},
-		{"this plane and another", hostile(func(c map[string]any) { c["aud"] = []string{"elsewhere", loginworld.Plane} }), nil, ""},
 		{"a life of the 900 seconds asked", hostile(func(c map[string]any) {}), func(c *Config) { c.TTL = 900 * time.Second }, ""},
 
 		{"another agent", hostile(func(c map[string]any) { c["sub"] = "other-agent" }), nil, OtherAgent},
 		{"another key", hostile(func(c map[string]any) { c["lk"] = "0123456789abcdef" }), nil, OtherKey},
+		{"this plane and another", hostile(func(c map[string]any) { c["aud"] = []string{"elsewhere", loginworld.Plane} }), nil, OtherPlane},
+		{"another plane after this one", hostile(func(c map[string]any) { c["aud"] = []string{loginworld.Plane, "elsewhere"} }), nil, OtherPlane},
+		{"this plane twice", hostile(func(c map[string]any) { c["aud"] = []string{loginworld.Plane, loginworld.Plane} }), nil, OtherPlane},
+		{"this plane as text and not as a list", hostile(func(c map[string]any) { c["aud"] = loginworld.Plane }), nil, TokenUnreadable},
 		{"another plane", hostile(func(c map[string]any) { c["aud"] = []string{"elsewhere"} }), nil, OtherPlane},
 		{"no plane", hostile(func(c map[string]any) { delete(c, "aud") }), nil, OtherPlane},
 		{"an hour", hostile(func(c map[string]any) { c["exp"] = now + 3600 }), nil, TooLong},

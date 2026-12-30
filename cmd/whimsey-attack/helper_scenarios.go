@@ -25,7 +25,7 @@ import (
 
 func init() {
 	scenarios = append(scenarios,
-		scenario{"helper-lying-control-plane", "a login whose token is for another agent, key or plane, lives an hour, is not narrowed, is signed by a key that is not pinned, or is an error, a redirect, junk or too much", helperLyingControlPlane},
+		scenario{"helper-lying-control-plane", "a login whose token is for another agent or key, for another plane or for more than one, lives an hour, is not narrowed, is signed by a key that is not pinned, or is an error, a redirect, junk or too much", helperLyingControlPlane},
 		scenario{"helper-leaks-nothing", "a helper that logs in, is refused, is flooded and is answered with hostile words, looked at in its journal, state directory, output, arguments, environment and sockets", helperLeaksNothing},
 		scenario{"helper-start-refused", "a port that is taken, an address that is not loopback, a key file others can read, a link or of the wrong size, scopes that are missing, a pairing file written over, and standard input mode", helperStartRefused},
 		scenario{"helper-forwarding", "headers a client adds, a body with odd bytes, and answers of Whimsey that carry cookies, redirect, say 401 again, fail or are cut", helperForwarding},
@@ -263,16 +263,18 @@ func helperLyingControlPlane(w *world) {
 		reason string
 		change func(claims map[string]any)
 	}{
-		"a token of another agent":     {"other_agent", func(c map[string]any) { c["sub"] = intruder }},
-		"a token of another key":       {"other_key", func(c map[string]any) { c["lk"] = "key2" }},
-		"a token of another plane":     {"other_plane", func(c map[string]any) { c["aud"] = []string{"laptop"} }},
-		"a token that lives an hour":   {"too_long", func(c map[string]any) { c["iat"], c["exp"] = now.Unix(), now.Add(time.Hour).Unix() }},
-		"a token of sixteen minutes":   {"too_long", func(c map[string]any) { c["iat"], c["exp"] = now.Unix(), now.Add(16*time.Minute).Unix() }},
-		"a token that is not narrowed": {"broader_than_asked", func(c map[string]any) { delete(c, "scopes") }},
-		"a token of all tools":         {"broader_than_asked", func(c map[string]any) { c["scopes"] = []string{"*:*"} }},
-		"a token with a scope more":    {"broader_than_asked", func(c map[string]any) { c["scopes"] = []string{"github:get_issue", "github:comment_issue"} }},
-		"a token with another scope":   {"broader_than_asked", func(c map[string]any) { c["scopes"] = []string{"github:comment_issue"} }},
-		"a token with no scope at all": {"broader_than_asked", func(c map[string]any) { c["scopes"] = []string{} }},
+		"a token of another agent":               {"other_agent", func(c map[string]any) { c["sub"] = intruder }},
+		"a token of another key":                 {"other_key", func(c map[string]any) { c["lk"] = "key2" }},
+		"a token of another plane":               {"other_plane", func(c map[string]any) { c["aud"] = []string{"laptop"} }},
+		"a token of two planes":                  {"other_plane", func(c map[string]any) { c["aud"] = []string{"whimsey", "laptop"} }},
+		"a token of two planes, the other first": {"other_plane", func(c map[string]any) { c["aud"] = []string{"laptop", "whimsey"} }},
+		"a token that lives an hour":             {"too_long", func(c map[string]any) { c["iat"], c["exp"] = now.Unix(), now.Add(time.Hour).Unix() }},
+		"a token of sixteen minutes":             {"too_long", func(c map[string]any) { c["iat"], c["exp"] = now.Unix(), now.Add(16*time.Minute).Unix() }},
+		"a token that is not narrowed":           {"broader_than_asked", func(c map[string]any) { delete(c, "scopes") }},
+		"a token of all tools":                   {"broader_than_asked", func(c map[string]any) { c["scopes"] = []string{"*:*"} }},
+		"a token with a scope more":              {"broader_than_asked", func(c map[string]any) { c["scopes"] = []string{"github:get_issue", "github:comment_issue"} }},
+		"a token with another scope":             {"broader_than_asked", func(c map[string]any) { c["scopes"] = []string{"github:comment_issue"} }},
+		"a token with no scope at all":           {"broader_than_asked", func(c map[string]any) { c["scopes"] = []string{} }},
 		"a token that has run out": {"expired", func(c map[string]any) {
 			c["iat"], c["exp"] = now.Add(-10*time.Minute).Unix(), now.Add(-time.Minute).Unix()
 		}},
