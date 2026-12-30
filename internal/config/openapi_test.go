@@ -1,6 +1,7 @@
 package config
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -90,5 +91,38 @@ func TestAPIConnectionsThatDoNotLoad(t *testing.T) {
 	link, err := ParseConnection("things", []byte(strings.Replace(apiConnection, `fields = ["id"]`, `fields = []`, 1)), dir, apiRegistry(t))
 	if err != nil || link.Connection.Operations[0].Fields == nil {
 		t.Errorf("an empty list of fields: %v", err)
+	}
+}
+
+func TestAConnectionFromAnotherHostOpensNoFileOutsideItsFolders(t *testing.T) {
+	base := t.TempDir()
+	dir := filepath.Join(base, "connections")
+	write(t, dir, "things.openapi.json", apiDocument, 0o644)
+	write(t, base, "things.openapi.json", apiDocument, 0o644)
+	write(t, filepath.Dir(base), "elsewhere.json", apiDocument, 0o644)
+	with := func(path string) string {
+		return strings.Replace(apiConnection, "things.openapi.json", path, 1)
+	}
+	for name, path := range map[string]string{
+		"in its folder":        "things.openapi.json",
+		"in the folder above":  "../things.openapi.json",
+		"a plain dot segment":  "./things.openapi.json",
+		"an inner dot segment": "x/../things.openapi.json",
+	} {
+		if _, err := ParseConnectionWithin("things", []byte(with(path)), dir, base, apiRegistry(t)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, path := range map[string]string{
+		"two folders up": "../../elsewhere.json",
+		"an absolute":    filepath.Join(filepath.Dir(base), "elsewhere.json"),
+	} {
+		_, err := ParseConnectionWithin("things", []byte(with(path)), dir, base, apiRegistry(t))
+		if err == nil || !strings.Contains(err.Error(), "outside its own folders") {
+			t.Errorf("%s: %v", name, err)
+		}
+		if _, err := ParseConnection("things", []byte(with(path)), dir, apiRegistry(t)); err != nil {
+			t.Errorf("%s with no limit: %v", name, err)
+		}
 	}
 }

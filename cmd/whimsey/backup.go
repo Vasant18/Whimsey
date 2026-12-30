@@ -25,6 +25,9 @@ const (
 	maxNamedFile      = 16 << 20
 )
 
+// maxConfigTotal bounds what a backup holds in memory of the configuration; a variable so a test can lower it.
+var maxConfigTotal = 256 << 20
+
 // within is the path of target relative to base, in slash form, or false if it
 // lies elsewhere.
 func within(base, target string) (string, bool) {
@@ -80,6 +83,7 @@ func (c *cli) configSet(cfg *config.Config) (backup.ConfigSet, error) {
 	}
 	set := backup.ConfigSet{Dir: filepath.Base(connections), Connections: []backup.Connection{}}
 	seen := map[string]bool{}
+	total := 0
 	take := func(rel, what string) error {
 		if seen[rel] {
 			return nil
@@ -92,6 +96,9 @@ func (c *cli) configSet(cfg *config.Config) (backup.ConfigSet, error) {
 		content, err := readBelow(base, rel, limit)
 		if err != nil {
 			return fmt.Errorf("%s %s: %w", what, safeout.Line(rel), err)
+		}
+		if total += len(content); total > maxConfigTotal {
+			return fmt.Errorf("the configuration files together are over the limit of %d bytes", maxConfigTotal)
 		}
 		set.Files = append(set.Files, backup.ConfigFile{Path: rel, Data: content})
 		return nil
@@ -252,7 +259,7 @@ func (c *cli) restore(args []string) error {
 			if err != nil {
 				return err
 			}
-			link, err := config.ParseConnection(want.Name, data, dir, connectors)
+			link, err := config.ParseConnectionWithin(want.Name, data, dir, filepath.Dir(dir), connectors)
 			if err != nil {
 				return fmt.Errorf("connection %s is refused by this release: %w", safeout.Line(want.Name), err)
 			}

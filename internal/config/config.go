@@ -393,7 +393,24 @@ func (c *Config) Connections(registry *connector.Registry) ([]broker.Link, error
 // ParseConnection reads one connection file and checks its connector can enforce
 // it. dir is where a relative ca_file is.
 func ParseConnection(name string, data []byte, dir string, registry *connector.Registry) (broker.Link, error) {
+	return ParseConnectionWithin(name, data, dir, "", registry)
+}
+
+// ParseConnectionWithin is ParseConnection for a file that someone else wrote:
+// a file it names must lie inside root, and no other is opened. An empty root
+// is no limit.
+func ParseConnectionWithin(name string, data []byte, dir, root string, registry *connector.Registry) (broker.Link, error) {
 	none := broker.Link{}
+	inside := func(path string) error {
+		if root == "" {
+			return nil
+		}
+		rel, err := filepath.Rel(root, beside(dir, path))
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return errors.New("it names a file outside its own folders")
+		}
+		return nil
+	}
 	if !model.ValidConnectionName(name) || name == model.ReservedConnection {
 		return none, errors.New("the file's name is not a connection name")
 	}
@@ -416,6 +433,9 @@ func ParseConnection(name string, data []byte, dir string, registry *connector.R
 		if _, err := egress.Join(c.BaseURL); err != nil {
 			return none, errors.New("base_url is an https URL with a lower-case host and a plain path")
 		}
+		if err := inside(c.Document); c.Document != "" && err != nil {
+			return none, fmt.Errorf("document: %w", err)
+		}
 		if c.DocumentData, err = readDocument(dir, c.Document); err != nil {
 			return none, fmt.Errorf("document: %w", err)
 		}
@@ -434,6 +454,9 @@ func ParseConnection(name string, data []byte, dir string, registry *connector.R
 	}
 	link := broker.Link{Connection: c}
 	if c.CAFile != "" {
+		if err := inside(c.CAFile); err != nil {
+			return none, fmt.Errorf("ca_file: %w", err)
+		}
 		if link.CA, err = ReadFile(beside(dir, c.CAFile), maxCA); err != nil {
 			return none, fmt.Errorf("ca_file: %w", err)
 		}

@@ -22,6 +22,7 @@ import (
 
 	"github.com/Vasant18/whimsey/internal/backup"
 	"github.com/Vasant18/whimsey/internal/clock"
+	"github.com/Vasant18/whimsey/internal/config"
 	"github.com/Vasant18/whimsey/internal/fakegithub"
 	"github.com/Vasant18/whimsey/internal/testkit"
 )
@@ -553,4 +554,56 @@ func TestARestoreRefusesAConnectionThatChangedItsVersion(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A backup from another host names files as that host chose; restore opens none outside the folders it restores.
+func TestARestoreOpensNoFileTheArchiveNamesOutsideItsFolders(t *testing.T) {
+	u := useAHost(t, "keyfile")
+	other := filepath.Join(t.TempDir(), "elsewhere.pem")
+	if err := os.WriteFile(other, u.provider.ca, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	connection, _ := os.ReadFile(filepath.Join(u.dir, "connections", "github.toml"))
+	connection = bytes.Replace(connection, []byte(`ca_file = "../ca.pem"`), []byte(`ca_file = "`+other+`"`), 1)
+	connectors, err := registry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	link, err := config.ParseConnection("github", connection, filepath.Join(u.dir, "connections"), connectors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := backup.ConfigSet{Dir: "connections", Connections: []backup.Connection{{Name: "github", Version: link.Connection.Version}},
+		Files: []backup.ConfigFile{{Path: "connections/github.toml", Data: connection}}}
+	file := filepath.Join(u.dir, "made.bak")
+	out, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	if _, err := backup.Create(out, filepath.Join(u.dir, "data"), set, clock.System{}); err != nil {
+		t.Fatal(err)
+	}
+	u.exit(2, "", "restore", file, "--home", filepath.Join(u.dir, "home"))
+	if _, err := os.Stat(filepath.Join(u.dir, "home")); err == nil {
+		t.Error("a refused restore left a home")
+	}
+}
+
+// A backup does not hold more of the configuration in memory than its limit.
+func TestABackupStopsAtTheLimitOfTheConfigurationFiles(t *testing.T) {
+	u := useAHost(t, "keyfile")
+	out := filepath.Join(u.dir, "second.bak")
+	defer func(was int) { maxConfigTotal = was }(maxConfigTotal)
+	connection, _ := os.ReadFile(filepath.Join(u.dir, "connections", "github.toml"))
+	maxConfigTotal = len(connection) + len(u.provider.ca) - 1
+	got := u.exit(2, "", "backup", "--out", out)
+	if !strings.Contains(got, "over the limit of") {
+		t.Error(got)
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Error("a refused backup left a file")
+	}
+	maxConfigTotal = len(connection) + len(u.provider.ca)
+	u.ok("", "backup", "--out", out)
 }

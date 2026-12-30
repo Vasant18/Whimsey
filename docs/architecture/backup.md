@@ -81,6 +81,7 @@ value, no other spelling of the same value.
 | one vault entry, the header | 256 KiB, 4 KiB |
 | one state file | 4 MiB |
 | one connection file or file it names | 16 MiB |
+| all the configuration files together | 256 MiB |
 | the whole archive | 16 GiB |
 | one chain file | what is left of the archive's 16 GiB |
 
