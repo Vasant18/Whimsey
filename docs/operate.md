@@ -78,34 +78,88 @@ are dropped and every call is refused until someone unseals.
 
 ## Back up and restore
 
-Back up the whole `data_dir` as it is, with the configuration and connection
-files. Everything secret in it is sealed. Keep what opens it (the passphrase,
-the shares or the key file) somewhere else. A backup and that key together are
-the whole vault. There is no backup command yet: stop the service, or take a
-file system snapshot.
+`whimsey backup` writes one file with the sealed vault, the chain, the taint and
+daily-count files and the connection files (with the CA and API document files
+they name). It holds no key and no plain secret: it never asks for the
+passphrase, shares or key file, and it stops if a connection file or a file one
+names looks like it holds a token or a private key. It does not hold
+`whimsey.toml`, the plane token, the TLS key, held calls or anything in memory.
+Those come from your configuration and secret stores. A backup and the key that
+opens the vault are together the whole vault: keep them apart. What is in the
+file and how it is checked: [backup and restore](architecture/backup.md).
+
+### Back up
+
+The server must be stopped, so that the files are one state:
 
 ```
 sudo systemctl stop whimsey
-sudo tar -C /var/lib -czf whimsey-data.tar.gz whimsey
+sudo -u whimsey whimsey backup --out /var/backups/whimsey/$(date +%F).bak
 sudo systemctl start whimsey
-sudo whimsey unseal
+sudo -u whimsey whimsey unseal        # a key file vault is unsealed by the start
 ```
 
-Drill, on a spare host or folder, at least twice a year:
+The command never writes over a file and makes the new one mode 0600. If a
+server still runs it exits 1 and writes nothing; if the chain does not verify
+it exits 3. It prints the file's SHA-256, the chain's head and the last
+checkpoint. Keep the SHA-256 and the checkpoint line **off this host**, with the
+public checkpoint key that `init` printed: they are what makes a restore prove
+something against someone who can write the backup. Copy the file off the host
+too. Back up again after every `vault rekey`: the key that opens an archive is
+the one that was current when it was made.
 
-```
-sudo install -d -o whimsey -g whimsey -m 700 /tmp/drill
-sudo tar -C /tmp/drill -xzf whimsey-data.tar.gz
-sed 's|^data_dir = .*|data_dir = "/tmp/drill/whimsey"|' /etc/whimsey/whimsey.toml |
-  sudo tee /etc/whimsey/drill.toml >/dev/null
-sudo -u whimsey whimsey --config /etc/whimsey/drill.toml log verify --key checkpoint.pub
-sudo -u whimsey whimsey --config /etc/whimsey/drill.toml cred list
-sudo rm -rf /tmp/drill /etc/whimsey/drill.toml
-```
+### Restore drill
 
-This shows that the records verify and the credentials are there. To show that
-the key still opens the vault, serve the copy on a spare host and unseal it.
-Restore into an empty folder, never over newer files.
+Do it at least twice a year, on a spare host or folder, and again after every
+upgrade of the file formats. You need: the backup, the same or a newer whimsey,
+the saved SHA-256 and checkpoint line, `checkpoint.pub`, the key source of the
+vault (the passphrase, the shares, or the key file) and a `whimsey.toml` for the
+spare host. A restored host holds your real credentials and can reach the real
+providers: use a host you trust, and stop it when the drill is done.
+
+1. Restore into a folder that does not exist or is empty:
+
+   ```
+   whimsey restore 2027-01-05.bak --home /srv/whimsey-drill \
+     --key checkpoint.pub --checkpoint last-checkpoint.txt --sha256 <the saved SHA-256>
+   ```
+
+   It builds the folder beside `/srv/whimsey-drill`, checks every digest, the
+   vault and the chain, and only then moves it in. It exits 2 if the archive is
+   cut or changed, the home is not empty, or a connection is not one this
+   release serves, and 3 if the chain does not verify or does not hold the
+   checkpoint you saved. A refusal leaves nothing behind. It prints the
+   `data_dir` and `connections_dir` to use. It never unseals.
+2. Put the lines it printed into the spare host's `whimsey.toml`, with its own
+   `listen` port, its plane token and issuer keys. Put the key where the vault
+   needs it:
+
+   | The vault is opened by | On the spare host |
+   |---|---|
+   | `passphrase` | nothing now; you type it at `unseal` |
+   | `shamir` | nothing now; you give the threshold's number of shares at `unseal --share` |
+   | `keyfile` | the key file, mode 0600, outside the data directory, at the path `[key] file` names |
+
+3. Check the records: `whimsey --config spare.toml log verify --key checkpoint.pub`.
+   The `head` line must be the one `backup` printed.
+4. Start it: `whimsey --config spare.toml serve`. With a key file it unseals at
+   once. A key file that is missing or wrong makes `serve` exit 1 and open
+   nothing; with a passphrase or shares, `whimsey --config spare.toml unseal`
+   exits 1 on a wrong key and the vault stays sealed.
+5. Check that it serves what production serves: `whimsey --config spare.toml
+   status` lists the same connections with the same credentials and versions,
+   `cred list` the same names and versions, and for a connection you can read
+   from, `whimsey --config spare.toml selftest --live --connection NAME
+   --agent-token-file F` exits 0.
+6. Stop the spare host and remove what you made: the folder, the spare
+   configuration and any copy of the key.
+
+A new host after a real loss is the same, except that you keep it: point the
+service at the restored folders (or move them where the old ones were) and start
+it. Restore only into an empty folder, never over newer files. The restored
+chain goes on from the head the backup printed; records written after the backup
+are not in it, and an older archive restored over a newer state shows as cut
+records to `log verify --checkpoint`.
 
 ## Break glass
 
@@ -134,7 +188,7 @@ whimsey init --key passphrase
 whimsey vault import vault.wxp -key break-glass.key --from checkpoint.pub
 ```
 
-Connection files are not in an export; keep them in your configuration backup.
+Connection files are not in an export; `whimsey backup` holds them.
 An export holds every secret: delete it once it is imported. See
 [vault and keys](architecture/vault.md#break-glass-export).
 
