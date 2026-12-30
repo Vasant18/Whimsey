@@ -1,0 +1,17 @@
+#!/bin/sh
+# A stand-in for an MCP client that holds no token: mcp-client METHOD [PARAMS [NAME [JQ]]].
+# It sends one JSON-RPC request to the login helper on this container's loopback,
+# with the pairing secret as its bearer token, and prints the HTTP status and the
+# answer, or the part of it that JQ picks. It is plain curl, not a stock MCP client.
+set -eu
+method=$1 params=${2:-"{}"} name=${3:-} pick=${4:-.}
+secret=$(cat /tmp/pairing)
+body=$(jq -cn --arg method "$method" --argjson params "$params" '{jsonrpc:"2.0",id:1,method:$method,params:($params + {_meta:
+	{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}})}')
+set -- -H "Mcp-Method: $method"
+if [ -n "$name" ]; then set -- "$@" -H "Mcp-Name: $name"; fi
+code=$(curl -sS -o /tmp/mcp-answer -w '%{http_code}' -H "Authorization: Bearer $secret" \
+	-H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+	-H 'MCP-Protocol-Version: 2026-07-28' "$@" --data-binary "$body" http://127.0.0.1:18109/mcp)
+printf 'HTTP %s  ' "$code"
+jq -c "$pick" /tmp/mcp-answer

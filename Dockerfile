@@ -27,6 +27,16 @@ RUN go build -trimpath -buildvcs=false \
 FROM build AS fakes
 RUN go build -trimpath -buildvcs=false -o /out/fakesaas ./cmd/fakesaas
 
+# The login helper runs on the host of an MCP client, so the broker's image does
+# not hold it. The demo's tools image does, for the demo's agent.
+FROM build AS helper
+ARG VERSION=v0.1.0
+ARG COMMIT=unknown
+ARG DATE=unknown
+RUN go build -trimpath -buildvcs=false \
+	-ldflags "-s -w -buildid= -X main.version=${VERSION#v} -X main.commit=$COMMIT -X main.date=$DATE" \
+	-o /out/whimsey-login ./cmd/whimsey-login
+
 # AgentShield's control plane, at the version contracttest/go.mod pins.
 FROM golang:${GO_VERSION}-alpine@${GO_DIGEST} AS shield
 WORKDIR /src/contracttest
@@ -39,10 +49,12 @@ FROM alpine:${ALPINE_VERSION}@${ALPINE_DIGEST} AS demo
 RUN apk add --no-cache curl jq openssl
 COPY --from=shield /out/veilcp /out/veilctl /usr/local/bin/
 COPY --from=fakes /out/fakesaas /usr/local/bin/
+COPY --from=helper /out/whimsey-login /usr/local/bin/
 COPY --chmod=755 examples/demo/bin/ /usr/local/bin/
 # A new volume takes the owner of the folder it is mounted on.
 RUN for d in /demo/whimsey /demo/shield /demo/fake-github /demo/fake-slack /demo/fake-google \
-		/demo/operator /demo/agent /var/lib/veilcp /etc/veilcp /etc/fake /etc/operator /etc/agent; do \
+		/demo/fake-microsoft /demo/fake-atlassian /demo/operator /demo/agent /demo/helper \
+		/var/lib/veilcp /etc/veilcp /etc/fake /etc/operator /etc/agent /etc/helper; do \
 		install -d -o 65532 -g 65532 -m 700 "$d"; done
 USER 65532:65532
 

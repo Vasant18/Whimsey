@@ -1,8 +1,8 @@
 #!/bin/sh
 # Plays the person who installs the demo. `init` makes a certificate authority,
 # certificates and tokens, and puts each program's files in its own volume.
-# `config PIN` writes Whimsey's configuration once the control plane's issuer
-# key is known.
+# `config` writes Whimsey's configuration and `helper` the login helper's, once
+# the control plane's issuer key is known.
 set -eu
 umask 077
 demo=/demo
@@ -17,14 +17,14 @@ init() {
 	# The authority's key is made here, in memory, and thrown away.
 	openssl req -x509 $curve -keyout ca.key -out ca.pem -days 30 -subj "/CN=whimsey demo CA" \
 		-addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" 2>/dev/null
-	for name in whimsey shield fake-github fake-slack fake-google; do
+	for name in whimsey shield fake-github fake-slack fake-google fake-microsoft fake-atlassian; do
 		printf 'basicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:%s,DNS:localhost,IP:127.0.0.1\n' \
 			"$name" >ext
 		openssl req $curve -keyout "$demo/$name/key.pem" -out csr -subj "/CN=$name" 2>/dev/null
 		openssl x509 -req -in csr -CA ca.pem -CAkey ca.key -CAcreateserial -days 30 -extfile ext \
 			-out "$demo/$name/cert.pem" 2>/dev/null
 	done
-	for name in whimsey operator agent; do cp ca.pem "$demo/$name/ca.pem"; done
+	for name in whimsey operator agent helper; do cp ca.pem "$demo/$name/ca.pem"; done
 
 	admin=admin-$(random) approver=approver-$(random) plane=plane-$(random)
 	printf '%s\n' "$admin" >$demo/shield/admin.token
@@ -36,9 +36,14 @@ init() {
 	printf 'demo passphrase %s\n' "$(random)" >$demo/operator/passphrase
 	veilctl agent keygen -out $demo/agent/agent.key >/dev/null
 	cp $demo/agent/agent.key.pub $demo/operator/agent.key.pub
-	echo "certificates, tokens and the agent's key made"
+	# The helper is an agent of its own, so its key can be removed without the other's.
+	veilctl agent keygen -out $demo/helper/helper.key >/dev/null
+	cp $demo/helper/helper.key.pub $demo/operator/helper.key.pub
+	echo "certificates, tokens and the keys of the agent and of the helper made"
 }
 
+# config PIN TENANT INBOX: the issuer key's fingerprint, then the directory
+# and the inbox folder IDs of the fake Microsoft.
 config() {
 	cd $demo/whimsey
 	mkdir -p connections
@@ -103,14 +108,69 @@ internal_domains = ["acme.example"]
 send_to_domains = ["acme.example", "customer.example"]
 search_from_labels = ["Label_100"]
 TOML
-	echo "whimsey.toml and three connection files written"
+	cat >connections/jira.toml <<'TOML'
+schema = "whimsey.connection/1"
+connector = "jira"
+credential = "atlassian-svc"
+mode = "shared"
+cloud_id = "0e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b"
+base_url = "https://fake-atlassian:18105"
+ca_file = "../ca.pem"
+
+[bounds]
+projects = ["SUP", "DOCS"]
+internal_projects = ["DOCS"]
+issue_types = ["Task", "Bug"]
+TOML
+	cat >connections/outlook.toml <<TOML
+schema = "whimsey.connection/1"
+connector = "outlook"
+credential = "ms-support"
+mode = "user"
+user = "support@acme.example"
+tenant = "$2"
+agents = ["support-agent", "desktop-client"]
+base_url = "https://fake-microsoft:18104"
+ca_file = "../ca.pem"
+
+[bounds]
+internal_domains = ["acme.example"]
+send_to_domains = ["acme.example", "customer.example"]
+read_folders = ["$3"]
+TOML
+	echo "whimsey.toml and five connection files written"
+}
+
+# helper PIN: the login helper's file, and the secret a client pairs with it.
+helper() {
+	TMPDIR=$(mktemp -d)
+	trap 'rm -rf "$TMPDIR"' EXIT
+	cd $demo/helper
+	cat >whimsey-login.json <<JSON
+{
+  "schema": "whimsey.login/1",
+  "agent": "desktop-client",
+  "key_file": "/etc/helper/helper.key",
+  "state_dir": "/tmp/whimsey-login",
+  "agentshield": {"url": "https://shield:18107", "issuer_keys": ["sha256:$1"], "ca_file": "/etc/helper/ca.pem"},
+  "whimsey": {"url": "https://whimsey:18100", "plane": "whimsey", "ca_file": "/etc/helper/ca.pem"},
+  "scopes": ["jira:search_issues", "jira:get_issue", "outlook:list_messages", "outlook:get_message"],
+  "listen": "127.0.0.1:18109",
+  "client_secret_file": "/etc/helper/pairing"
+}
+JSON
+	# The helper reads its files from /etc/helper, which is this folder where it is made.
+	sed 's#/etc/helper/#/demo/helper/#g' whimsey-login.json >"$TMPDIR/pair.json"
+	whimsey-login pair --config "$TMPDIR/pair.json" >/dev/null
+	echo "whimsey-login.json written and a pairing secret made"
 }
 
 case "${1:-}" in
 init) init ;;
-config) config "${2:?the issuer key fingerprint}" ;;
+config) config "${2:?the issuer key fingerprint}" "${3:?the tenant}" "${4:?the inbox}" ;;
+helper) helper "${2:?the issuer key fingerprint}" ;;
 *)
-	echo "usage: demo-setup init | config PIN" >&2
+	echo "usage: demo-setup init | config PIN TENANT INBOX | helper PIN" >&2
 	exit 2
 	;;
 esac

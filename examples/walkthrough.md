@@ -1,7 +1,7 @@
 # Walkthrough with curl
 
-Run `make demo` first: it leaves the demo running, with fake GitHub, Slack and
-Google. Then work through these from the repository's top folder. You need
+Run `make demo` first: it leaves the demo running, with fake GitHub, Slack,
+Google, Microsoft and Atlassian. Then work through these from the repository's top folder. You need
 `curl` and `jq` on your machine.
 
 ## A token
@@ -70,6 +70,22 @@ printf '%s\n' "$TOKEN" | docker compose exec -T whimsey sh -c 'umask 077; cat >/
 docker compose exec whimsey whimsey selftest --live --connection github \
   --agent-token-file /tmp/agent.token
 ```
+
+## A client that holds no token, through the helper
+
+The demo runs `whimsey-login` in the agent's network, as the agent `desktop-client`
+with read tools only. The script `mcp-client` stands in for an MCP client: plain
+`curl`, with the pairing secret as its bearer token. It is not a stock client.
+
+```
+docker compose exec agent mcp-client tools/list
+docker compose exec agent mcp-client tools/call \
+  '{"name":"jira.search_issues","arguments":{"project":"SUP","words":["login"]}}' jira.search_issues
+```
+
+The first lists the tools the helper's scopes allow. The second is a Jira search,
+made by the helper's token through Whimsey to the fake Atlassian. A write the
+scopes do not name is refused, and so is a wrong pairing secret.
 
 ## Clean up
 

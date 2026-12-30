@@ -1,6 +1,12 @@
-# The demo: Whimsey, an AgentShield control plane, fake GitHub, Slack and
-# Google, a person's shell and an agent's. No real account is used. Run it with
-# `make demo`, which also does the steps a person would do.
+# The demo: Whimsey, an AgentShield control plane, fake GitHub, Slack, Google,
+# Microsoft and Atlassian, a person's shell, an agent's, and the login helper
+# beside the agent's MCP client. No real account is used. Run it with `make
+# demo`, which also does the steps a person would do.
+#
+# Ports, all of them in the range 18100 to 18109: 18100 Whimsey and 18107 the
+# control plane are published on 127.0.0.1; 18101 to 18103 GitHub, Slack and
+# Google, 18104 Microsoft and 18105 Atlassian stay inside the compose network;
+# 18109 is the helper, on the loopback of the agent's own container only.
 #
 # Each container mounts only its own secrets. `setup` is the one exception: it
 # plays the installer, writes each program's files into that program's volume,
@@ -17,7 +23,13 @@ x-hardened: &hardened
 x-tools: &tools
   <<: *hardened
   image: whimsey-demo-tools
-  build: {context: ., target: demo}
+  build:
+    context: .
+    target: demo
+    args:
+      VERSION: ${VERSION:-v0.1.0}
+      COMMIT: ${COMMIT:-unknown}
+      DATE: ${DATE:-unknown}
 
 services:
   setup:
@@ -31,8 +43,11 @@ services:
       - fake-github-etc:/demo/fake-github
       - fake-slack-etc:/demo/fake-slack
       - fake-google-etc:/demo/fake-google
+      - fake-microsoft-etc:/demo/fake-microsoft
+      - fake-atlassian-etc:/demo/fake-atlassian
       - operator-etc:/demo/operator
       - agent-etc:/demo/agent
+      - helper-etc:/demo/helper
 
   shield:
     <<: *tools
@@ -59,6 +74,18 @@ services:
     entrypoint: [fakesaas, --only, google, --listen-base, "fake-google:18103",
       --tls-cert, /etc/fake/cert.pem, --tls-key, /etc/fake/key.pem, --google-client-out, /tmp/client.json]
     volumes: ["fake-google-etc:/etc/fake:ro"]
+
+  fake-microsoft:
+    <<: *tools
+    entrypoint: [fakesaas, --only, microsoft, --listen-base, "fake-microsoft:18104",
+      --tls-cert, /etc/fake/cert.pem, --tls-key, /etc/fake/key.pem, --microsoft-client-out, /tmp/ms-client.json]
+    volumes: ["fake-microsoft-etc:/etc/fake:ro"]
+
+  fake-atlassian:
+    <<: *tools
+    entrypoint: [fakesaas, --only, atlassian, --listen-base, "fake-atlassian:18105",
+      --tls-cert, /etc/fake/cert.pem, --tls-key, /etc/fake/key.pem, --atlassian-client-out, /tmp/atlassian.json]
+    volumes: ["fake-atlassian-etc:/etc/fake:ro"]
 
   whimsey:
     <<: *hardened
@@ -91,6 +118,15 @@ services:
       SSL_CERT_FILE: /etc/agent/ca.pem
     volumes: ["agent-etc:/etc/agent:ro"]
 
+  # The login helper runs beside the agent's MCP client, in the same network
+  # namespace, so that both reach 127.0.0.1:18109. It holds the helper agent's key
+  # and no other secret. The client holds only the pairing secret.
+  helper:
+    <<: *tools
+    network_mode: "service:agent"
+    entrypoint: [whimsey-login, serve, --config, /etc/helper/whimsey-login.json]
+    volumes: ["helper-etc:/etc/helper:ro"]
+
 volumes:
   whimsey-etc:
   whimsey-data:
@@ -99,6 +135,9 @@ volumes:
   fake-github-etc:
   fake-slack-etc:
   fake-google-etc:
+  fake-microsoft-etc:
+  fake-atlassian-etc:
+  helper-etc:
   operator-etc:
   agent-etc:
 
