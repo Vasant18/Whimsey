@@ -82,6 +82,7 @@ core      internal/connector the Tool and Connector types and the registry
           internal/token     AgentShield token verification
           internal/decisions AgentShield's decision export, read for log verify
           internal/schema    the argument schema subset
+          internal/adf       Atlassian documents: plain text out, text only in
 
 base      internal/model     IDs, names, Effect, Request, error codes
           internal/strictjson  strict decoding and canonical bytes
@@ -124,7 +125,7 @@ listen and start processes.
 
 ### Release 0.2 additions
 
-Not built yet. Each package below goes into the layer table of
+Each package below that is not built yet goes into the layer table of
 `internal/archtest` when it is built, and the test fails if one is missing.
 
 ```
@@ -139,7 +140,6 @@ net       internal/agentlogin   the helper's dialer: the login to AgentShield, t
 state     internal/agentkey     the helper's key file; signs, never shows the key
 
 core      internal/connector/outlook, outlookcalendar, jira, confluence
-          internal/adf          Atlassian documents: plain text out, text only in
 ```
 
 What changes in the rules above, and nothing else:

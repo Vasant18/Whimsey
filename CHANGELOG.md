@@ -4,6 +4,13 @@
 
 ### Added
 
+- A guard read: a write can name a read that must admit it, sent after the
+  intent is recorded and before the write, and recorded as `call.guard`.
+- Sign-in and token requests that follow the provider: a JSON body or a form,
+  the client secret in the body or in a basic header, and no PKCE or revoke
+  address where the provider has none.
+- Connection keys for a tenant, a mailbox and a site, and the bounds that
+  go with them, ahead of the connectors that use them.
 - An SBOM for each release archive and for each Linux container image, and a
   build provenance statement, written by `make dist`. `make verify-release`
   rebuilds a release from its tag and compares every file. See

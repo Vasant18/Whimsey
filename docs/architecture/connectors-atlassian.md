@@ -223,8 +223,8 @@ would pass.
 **Write to an issue.** `comment_issue` names an issue that already exists, and
 the key alone cannot say where it lives now. The tool has a **guard read**
 ([connectors.md](connectors.md)): `GET …/issue/{key}?fields=project`, whose
-answer must name a listed project, sent before the approval is asked and again
-before the comment is. A comment is a document of plain text, and `visibility`
+answer must name a listed project, sent after the intent is recorded and before
+the comment, on the first call and again when a held call is resumed. A comment is a document of plain text, and `visibility`
 and `properties` are never sent.
 
 **Create.** The effect holds the project, the issue type, the summary (one line,
@@ -265,7 +265,8 @@ read as text as described above.
 **Writes name something that exists.** `comment_page` names a page by ID, and
 `create_page` may name a parent. Both have a guard read: `GET …/pages/{id}`,
 whose `spaceId` must be a listed space (and, for a parent, the space of the new
-page), sent before the approval is asked and again before the write. A comment
+page), sent after the intent is recorded and before the write, on the first call
+and again when a held call is resumed. A comment
 is a top-level footer comment on a page; no reply, attachment or inline comment.
 
 ## The fake provider (`internal/fakeatlassian`)

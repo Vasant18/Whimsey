@@ -26,6 +26,10 @@ listed test does not exist in the repository once the part that owns it is in.
 | An export is sealed to and opened with MLKEM768-X25519 keys only | `TestExportRefusesClassicalKeys` | `vault` |
 | Only a whole file signed by the named source vault is imported | `TestImportNeedsTheSourceSignature` | `vault` |
 | An import writes over no credential | `TestImportNeverOverwrites` | `vault` |
+| Each token request has the form its provider documents, and the secret of a client is sent where its credential says | `TestTokenRequestsUseTheFormTheProviderDocuments` | `mint` |
+| A client-credentials request puts the secret where the credential says | `TestClientCredentialsAskAsTheCredentialSays` | `mint` |
+| A replaced refresh token keeps the form its provider is asked in | `TestTheFormOfARequestSurvivesAReplacedToken` | `vault` |
+| A refresh token the provider cannot revoke is erased, and the provider is said to be not reached | `TestARefreshTokenWithNoRevokeEndpointIsErasedAndSaidToLive` | `broker` |
 
 ## Decisions and approvals
 
@@ -71,6 +75,9 @@ listed test does not exist in the repository once the part that owns it is in.
 | Nothing in an API document chooses a host or a header | `TestDocumentChoosesNoHost` | `openapi` |
 | A limit of a connection can only tighten what the API document says | `TestLimitsOnlyTighten` | `openapi` |
 | A changed API document is a changed connection | `TestChangedDocumentChangesTheVersion` | `config` |
+| A guard is a read built from the effect alone, and a tool that declares one is checked at registration | `TestAGuardIsAReadOfTheEffect` | `connector` |
+| A guarded write is sent only after its guard admitted it, on the first call and on resume | `TestAGuardedWriteNeedsItsGuardToAdmit` | `broker` |
+| A guard that fails, answers wrongly or cannot be read sends no write | `TestAFailedGuardSendsNoWrite` | `broker` |
 
 ## The MCP endpoint
 
@@ -122,6 +129,8 @@ listed test does not exist in the repository once the part that owns it is in.
 | A provider's error body never reaches the agent | `TestErrorBodiesAreNotPassedThrough` | `respond` |
 | Text someone else wrote cannot close the markers around it | `TestMarkersCannotBeForged` | `respond` |
 | Terminal and log output is sanitised | `TestTerminalOutputSanitised` | `safeout` |
+| A document that is sent holds only paragraphs, text and line breaks, however the text is written | `TestADocumentIsBuiltFromPlainText` | `adf` |
+| A document that is read gives all its text, counts what it does not know and stops at its limits | `TestADocumentIsReadAsText` | `adf` |
 
 ## Records and files
 
@@ -142,12 +151,15 @@ listed test does not exist in the repository once the part that owns it is in.
 | A restored vault opens only with its own key | `TestARestoredVaultNeedsItsKey` | `whimsey` |
 | A restore opens no file that a connection file in the archive names outside the restored folders | `TestARestoreOpensNoFileTheArchiveNamesOutsideItsFolders` | `whimsey` |
 | The import rules in [overview.md](overview.md) hold | `TestImportRules` | `archtest` |
+| The guard is recorded, and the intent is on disk before it goes out | `TestTheGuardIsRecordedAfterTheIntent` | `broker` |
+| A chain of the first release still verifies after the new record kind | `TestAChainOfTheFirstReleaseStillVerifies` | `chain` |
 
 ## Release 0.2
 
-The invariants of the connectors for Microsoft 365, Jira and Confluence, of the
-guard read, and of the login helper are written, each with its test, on
-[connectors.md](connectors.md), [connectors-microsoft.md](connectors-microsoft.md),
+The guard read and the documents of Atlassian are in the tables above. The
+invariants of the connectors for Microsoft 365, Jira and Confluence, and of the
+login helper, are written, each with its test, on
+[connectors-microsoft.md](connectors-microsoft.md),
 [connectors-atlassian.md](connectors-atlassian.md) and
 [login-helper.md](login-helper.md). They move into the tables above when the
 packages that own them exist, together with the entries that name those packages

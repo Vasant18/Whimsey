@@ -490,8 +490,10 @@ success. Every answer is marked untrusted, that of a write too.
 
 ## Release 0.2: Microsoft 365, Jira and Confluence
 
-Not built yet. Four connectors, each with a page of its own in the form of this
-one, and each labelled `early` until a live run has passed.
+Four connectors, each with a page of its own in the form of this one, and each
+labelled `early` until a live run has passed. None of the four is built yet; what
+they share is: the guard read, `internal/adf`, the connection and secret keys, and
+the two choices in a token request.
 
 | Connector | Page | Provider | Package | Fake |
 |---|---|---|---|---|
@@ -551,10 +553,17 @@ type Guarded interface {
   write, so a crash between the two ends as `outcome_unknown` and is not run
   again. That is the careful reading; the write may not have been sent.
 - The write is still built from the effect alone. The guard adds no field to it.
+- The guard is sent under the same rules as the write: a stored secret in its
+  address is refused when the call is rendered, and a held secret in its answer
+  fails the guard and is recorded as a leak. A guard that does not admit ends
+  the call: the intent is closed with a `call.result` of outcome `failed`, status
+  0 and the code, so the call is not left open as one that may have been done.
+  What the guard answered is hashed and counted in `call.guard` and goes nowhere
+  else; the words of a refusal are Whimsey's own.
 
 | Invariant | Test | Where |
 |---|---|---|
-| A guard is a read built from the effect alone, and a tool that declares one is checked at registration | `TestAGuardIsAReadOfTheEffect` | `connector` |
+| A guard is a read built from the effect alone, and a tool that declares one is checked at registration: a guard on a read, or half a guard, is refused | `TestAGuardIsAReadOfTheEffect` | `connector` |
 | A guarded write is sent only after its guard admitted it, on the first call and on resume | `TestAGuardedWriteNeedsItsGuardToAdmit` | `broker` |
 | A guard that fails, answers wrongly or cannot be read sends no write | `TestAFailedGuardSendsNoWrite` | `broker` |
 | The guard is recorded, and the intent is on disk before it goes out | `TestTheGuardIsRecordedAfterTheIntent` | `broker` |
@@ -564,7 +573,7 @@ type Guarded interface {
 `cred add` and the minter were written for Google. Three things in them become
 a property of the provider, set by `--provider` at sign-in and sealed with the
 credential (the keys are in
-[formats/secret-0.2.schema.json](formats/secret-0.2.schema.json)):
+[formats/secret.schema.json](formats/secret.schema.json)):
 
 | | Google | Microsoft | Atlassian 3LO | Atlassian service account |
 |---|---|---|---|---|
@@ -577,20 +586,22 @@ credential (the keys are in
 | Revoke endpoint | yes | none that Whimsey calls | none | none |
 
 The vault's secret for each stays one of the kinds it has, and no kind is added.
-`whimsey revoke` for a provider with no endpoint erases the entry and exits 1 with
-the message that the provider-side token may still work, which it already does
-when a provider cannot be reached.
+Built: the sealed `body_format` and `client_auth` that the minter follows, a
+sign-in that sends a JSON body, no verifier or no revoke address where the
+provider has none, and `whimsey revoke` that erases a refresh token with no
+revoke endpoint, reports the provider as not reached and exits 1 with the message
+that the token may still work. The `--provider` choice that sets them for
+Microsoft and Atlassian, with the authorize address, the tenant and site checks
+and the identity requests, comes with the connectors.
 
 ### What the code part must keep
 
-- A connection file takes the keys of
-  [formats/connection-0.2.schema.json](formats/connection-0.2.schema.json): the
-  four connector names, `tenant`, `mailbox`, `cloud_id`, and the bounds
-  `read_folders`, `projects`, `internal_projects`, `issue_types`,
-  `max_summary`, `spaces` and `internal_spaces`. Until they are merged into
-  `connection.schema.json` the test that compares that file to the structs
-  stays as it is; the commit that adds the fields merges the schema in the same
-  change.
+- A connection file takes the keys of the four connector names, `tenant`,
+  `mailbox`, `cloud_id` and the bounds `read_folders`, `projects`,
+  `internal_projects`, `issue_types`, `max_summary`, `spaces` and
+  `internal_spaces`, which are in `connection.schema.json` with the matching
+  fields of the structs. The five connectors of 0.1 refuse a connection that
+  sets `tenant`, `mailbox` or `cloud_id`.
 - The effect fields of the new tools are in the tables of their pages, and each
   is a key AgentShield shows: none matches its secret-name pattern, which is why
   a cursor is `page_cursor`.
