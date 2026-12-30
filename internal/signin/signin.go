@@ -56,6 +56,11 @@ type App struct {
 	// NoPKCE is for a provider that documents none: the state and the exact
 	// redirect address protect the sign-in, and no verifier is made.
 	NoPKCE bool
+	// Microsoft is for the identity platform of one tenant, which has no
+	// access_type and asks for offline_access as a scope. GraphURL is where
+	// Graph is, and Tenant the directory the sign-in is to.
+	Microsoft        bool
+	GraphURL, Tenant string
 }
 
 // ReadApp reads the client file Google gives for a desktop app.
@@ -142,10 +147,17 @@ func Start(app App, ask []string, account string, port int, listen bool) (*Flow,
 	}
 	host := "127.0.0.1:" + strconv.Itoa(port)
 	f.redirect = "http://" + host + path
+	identity := []string{"openid", "email"}
+	if app.Microsoft {
+		identity = []string{"openid", "offline_access", "User.Read"}
+	}
 	query := url.Values{
 		"client_id": {app.ClientID}, "redirect_uri": {f.redirect}, "response_type": {"code"},
-		"scope": {strings.Join(append([]string{"openid", "email"}, ask...), " ")}, "state": {f.state},
+		"scope": {strings.Join(append(identity, ask...), " ")}, "state": {f.state},
 		"access_type": {"offline"}, "prompt": {"consent"}, "login_hint": {account},
+	}
+	if app.Microsoft {
+		query.Del("access_type")
 	}
 	if !app.NoPKCE {
 		challenge := sha256.Sum256(f.verifier)

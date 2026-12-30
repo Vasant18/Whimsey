@@ -57,6 +57,9 @@ var defaultBase = map[string]string{
 	"slack":     "https://slack.com",
 	"gmail":     "https://gmail.googleapis.com",
 	"gcalendar": "https://www.googleapis.com",
+
+	"outlook":         "https://graph.microsoft.com",
+	"outlookcalendar": "https://graph.microsoft.com",
 }
 
 const (
@@ -161,6 +164,13 @@ func (m *Minter) Send(ctx context.Context, c Call) (egress.Reply, error) {
 		token, key, err = m.installation(ctx, c, target)
 	case "gmail", "gcalendar":
 		token, key, err = m.refreshed(ctx, c)
+	case "outlook", "outlookcalendar":
+		// A person's refresh token, or an application's own secret.
+		if conn.Mode == connector.ModeShared {
+			token, key, err = m.client(ctx, c)
+		} else {
+			token, key, err = m.refreshed(ctx, c)
+		}
 	case "slack":
 		return m.static(ctx, c, target, connector.Auth{Kind: "bearer"})
 	case "openapi":

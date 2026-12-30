@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/Vasant18/whimsey/internal/connector"
 	"github.com/Vasant18/whimsey/internal/egress"
 	"github.com/Vasant18/whimsey/internal/model"
 	"github.com/Vasant18/whimsey/internal/vault"
@@ -57,6 +58,9 @@ func (m *Minter) refreshed(ctx context.Context, c Call) (token egress.Token, key
 		if cred.Kind != vault.KindOAuthRefresh {
 			return refuse(model.CodeDenied, "this connection needs an oauth-refresh credential")
 		}
+		if err := inTenant(cred, c.Connection); err != nil {
+			return err
+		}
 		// The approver reads the connection's user as who acts.
 		if cred.Account != "" && !strings.EqualFold(cred.Account, c.Connection.User) {
 			return refuse(model.CodeDenied, "the credential was connected as another account than the connection's user")
@@ -87,6 +91,25 @@ func (m *Minter) refreshed(ctx context.Context, c Call) (token egress.Token, key
 		return nil
 	})
 	return token, key, err
+}
+
+// inTenant holds a connection that names a tenant to a credential whose token
+// address is that tenant's: a token of another directory is never asked for.
+func inTenant(cred vault.Credential, c connector.Connection) error {
+	if c.Tenant == "" {
+		return nil
+	}
+	if !tenantToken(cred.TokenURL, c.Tenant) {
+		return refuse(model.CodeDenied, "the credential's token address is not the connection's tenant's")
+	}
+	return nil
+}
+
+// tenantToken reports whether a token address is that of the tenant's own
+// token endpoint, with the tenant named and not "common" or "organizations".
+func tenantToken(address, tenant string) bool {
+	u, err := url.Parse(address)
+	return err == nil && u.RawQuery == "" && u.Fragment == "" && u.User == nil && u.EscapedPath() == "/"+tenant+"/oauth2/v2.0/token"
 }
 
 func reconnect() *Error {
@@ -224,6 +247,9 @@ func (m *Minter) client(ctx context.Context, c Call) (token egress.Token, key st
 	err = m.vault.Use(c.Connection.Credential, func(cred vault.Credential) error {
 		if cred.Kind != vault.KindOAuthClient {
 			return refuse(model.CodeDenied, "client-credentials needs an oauth-client credential")
+		}
+		if err := inTenant(cred, c.Connection); err != nil {
+			return err
 		}
 		key = digest([]byte(identity(cred, nil)), c.CA)
 		var ok bool

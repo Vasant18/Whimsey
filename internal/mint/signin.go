@@ -43,6 +43,12 @@ type SignIn struct {
 	// NoRevoke is for a provider with no endpoint to revoke a token at, so that
 	// a missing revoke URL is said and not forgotten.
 	NoRevoke bool `json:"no_revoke,omitempty"`
+
+	// Microsoft is for the identity platform: the ID token must name Tenant,
+	// and Graph, at GraphURL, must say that Account is who signed in.
+	Microsoft bool   `json:"microsoft,omitempty"`
+	Tenant    string `json:"tenant,omitempty"`
+	GraphURL  string `json:"graph_url,omitempty"`
 }
 
 // Destinations are where a new credential may be sent.
@@ -52,7 +58,14 @@ type Destinations struct{ Origins, AllowPrivate []string }
 // consented. Google names the second one either way.
 var identityScopes = []string{"openid", "email", "https://www.googleapis.com/auth/userinfo.email"}
 
+// microsoftScopes are asked besides the API's: the ID token, a refresh token,
+// and the right to read who signed in.
+var microsoftScopes = []string{"openid", "profile", "email", "offline_access", "User.Read"}
+
+const graphScope = "https://graph.microsoft.com/"
+
 var (
+	tenantID    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 	redirectURI = regexp.MustCompile(`^http://127\.0\.0\.1:[1-9][0-9]{0,4}/callback$`)
 	verifierOf  = regexp.MustCompile(`^[A-Za-z0-9._~-]{43,128}$`)
 )
@@ -81,6 +94,14 @@ func (s SignIn) check() error {
 		return errors.New("the scopes are missing")
 	case len(s.Account) == 0 || len(s.Account) > 254:
 		return errors.New("the account is missing")
+	case s.Microsoft && (!tenantID.MatchString(s.Tenant) || !tenantToken(s.TokenURL, s.Tenant)):
+		return errors.New("the token address is not the tenant's own")
+	case s.Microsoft && !s.NoRevoke:
+		return errors.New("Microsoft has no endpoint to revoke a token at")
+	case s.Microsoft && !strings.HasPrefix(s.GraphURL, "https://"):
+		return errors.New("Graph is reached over https")
+	case !s.Microsoft && (s.Tenant != "" || s.GraphURL != ""):
+		return errors.New("a tenant and a Graph address are for Microsoft")
 	}
 	return nil
 }
@@ -122,8 +143,8 @@ func (m *Minter) SignIn(ctx context.Context, credential string, s SignIn, to *De
 	}
 	// Both, before the code is spent: a token that cannot be revoked later is
 	// not asked for.
-	if !sealed.Allows(s.TokenURL) || !s.NoRevoke && !sealed.Allows(s.RevokeURL) {
-		return nil, refuse(model.CodeBadRequest, "the origins of the credential must include those of the token and revoke URLs")
+	if !sealed.Allows(s.TokenURL) || !s.NoRevoke && !sealed.Allows(s.RevokeURL) || s.Microsoft && !sealed.Allows(s.GraphURL+"/v1.0/me") {
+		return nil, refuse(model.CodeBadRequest, "the origins of the credential must include those of the token, revoke and Graph URLs")
 	}
 	body, contentType, err := s.request()
 	if err != nil {
@@ -150,7 +171,7 @@ func (m *Minter) SignIn(ctx context.Context, credential string, s SignIn, to *De
 	default:
 		return nil, refuse(model.CodeUpstreamError, "the token endpoint failed")
 	}
-	return m.granted(credential, s, response.Body)
+	return m.granted(ctx, credential, s, sealed, response.Body)
 }
 
 // request is the exchange of the code, in the form the provider documents.
@@ -176,7 +197,7 @@ func (s SignIn) request() (body []byte, contentType string, err error) {
 
 // granted reads the answer to a code and holds it to what was asked: the named
 // account, and exactly the scopes asked.
-func (m *Minter) granted(credential string, s SignIn, data []byte) ([]byte, error) {
+func (m *Minter) granted(ctx context.Context, credential string, s SignIn, sealed egress.Sealed, data []byte) ([]byte, error) {
 	fail := func(what string) ([]byte, error) { return nil, refuse(model.CodeUpstreamError, what) }
 	answer, err := parseObject(data, "access_token", "token_type", "expires_in", "refresh_token", "scope", "id_token")
 	if err != nil {
@@ -200,23 +221,36 @@ func (m *Minter) granted(credential string, s SignIn, data []byte) ([]byte, erro
 		}
 	}
 	id, _, ok := answer.text("id_token")
-	if !ok || !consented(id, s.ClientID, s.Account) {
+	if s.Microsoft {
+		if !ok || !signedInTo(id, s.ClientID, s.Tenant) {
+			return fail("the sign-in is not to the tenant named, or to this application: sign in to the tenant's directory")
+		}
+	} else if !ok || !consented(id, s.ClientID, s.Account) {
 		return fail("the account that consented is not the one named: sign in as that account")
 	}
 	given, _, ok := answer.text("scope")
 	if !ok {
 		return fail("the provider does not say what was granted")
 	}
-	granted := strings.Fields(string(given))
+	granted, alongside := strings.Fields(string(given)), identityScopes
+	if s.Microsoft {
+		granted, alongside = microsoftGranted(granted), microsoftScopes
+	}
 	for _, scope := range s.Scopes {
-		if !slices.Contains(granted, scope) {
+		if !slices.ContainsFunc(granted, func(v string) bool { return sameScope(s.Microsoft, v, scope) }) {
 			return fail("not every permission asked for was granted: allow each one when signing in")
 		}
 	}
 	if slices.ContainsFunc(granted, func(v string) bool {
-		return !slices.Contains(s.Scopes, v) && !slices.Contains(identityScopes, v)
+		return !slices.ContainsFunc(s.Scopes, func(a string) bool { return sameScope(s.Microsoft, v, a) }) &&
+			!slices.ContainsFunc(alongside, func(a string) bool { return sameScope(s.Microsoft, v, a) })
 	}) {
 		return fail("the provider granted more than was asked, so the token is not kept")
+	}
+	if s.Microsoft {
+		if err := m.whoSignedIn(ctx, s, sealed, g.access); err != nil {
+			return nil, err
+		}
 	}
 
 	out := append(make([]byte, 0, 4096), '{')
@@ -273,4 +307,74 @@ func consented(id []byte, client, account string) bool {
 	}
 	// The same length too: no letter outside ASCII then folds into one.
 	return ok && also && string(aud) == client && len(email) == len(account) && strings.EqualFold(string(email), account)
+}
+
+// sameScope compares two names of a permission. Microsoft's are not case
+// sensitive.
+func sameScope(microsoft bool, a, b string) bool {
+	if microsoft {
+		return strings.EqualFold(a, b)
+	}
+	return a == b
+}
+
+// microsoftGranted writes the scopes of an answer without the resource's
+// address, which an answer may or may not put before them.
+func microsoftGranted(scopes []string) []string {
+	out := make([]string, len(scopes))
+	for i, v := range scopes {
+		out[i] = strings.TrimPrefix(v, graphScope)
+	}
+	return out
+}
+
+// signedInTo reads from the ID token which application and which directory the
+// person signed in to. It came from the token endpoint over TLS, which is why
+// its signature is not checked.
+func signedInTo(id []byte, client, tenant string) bool {
+	parts := bytes.Split(id, []byte{'.'})
+	if len(parts) != 3 {
+		return false
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(string(parts[1]))
+	if err != nil {
+		return false
+	}
+	claims, err := parseObject(payload, "aud", "tid")
+	if err != nil {
+		return false
+	}
+	aud, _, ok := claims.text("aud")
+	tid, _, also := claims.text("tid")
+	return ok && also && string(aud) == client && string(tid) == tenant
+}
+
+// whoSignedIn asks Graph, with the new access token, who it is for. The ID
+// token's name for the account can be written by the person, so it is not
+// relied on.
+func (m *Minter) whoSignedIn(ctx context.Context, s SignIn, sealed egress.Sealed, access []byte) error {
+	no := func(what string) error { return refuse(model.CodeUpstreamError, what) }
+	token := egress.NewToken(access, sealed)
+	reply, err := m.net.SendToken(ctx, "sign-in", egress.Target{BaseURL: s.GraphURL, RootCAs: s.CA}, model.Request{
+		Method: "GET", ReadOnly: true, Path: []model.Segment{model.Lit("v1.0"), model.Lit("me")},
+		Query:  url.Values{"$select": {"userPrincipalName"}},
+		Header: map[string]string{"Accept": "application/json"},
+	}, token)
+	if err != nil {
+		return no("Graph could not be asked who signed in")
+	}
+	if reply.Status != 200 {
+		return no("Graph would not say who signed in: allow User.Read when signing in")
+	}
+	answer, err := parseObject(reply.Body, "userPrincipalName")
+	if err != nil {
+		return no("Graph's answer cannot be read")
+	}
+	defer answer.wipe()
+	who, _, ok := answer.text("userPrincipalName")
+	// The same length too: no letter outside ASCII then folds into one.
+	if !ok || len(who) != len(s.Account) || !strings.EqualFold(string(who), s.Account) {
+		return no("the account that signed in is not the one named: sign in as that account")
+	}
+	return nil
 }
