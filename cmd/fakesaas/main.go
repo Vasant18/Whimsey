@@ -25,6 +25,7 @@ import (
 
 	"github.com/Vasant18/whimsey/internal/clock"
 	"github.com/Vasant18/whimsey/internal/fakeapi"
+	"github.com/Vasant18/whimsey/internal/fakeatlassian"
 	"github.com/Vasant18/whimsey/internal/fakegithub"
 	"github.com/Vasant18/whimsey/internal/fakegoogle"
 	"github.com/Vasant18/whimsey/internal/fakemicrosoft"
@@ -48,7 +49,7 @@ func run(ctx context.Context, args []string, out io.Writer) int {
 	fs := flag.NewFlagSet("fakesaas", flag.ContinueOnError)
 	fs.SetOutput(out)
 	address := fs.String("listen-base", "", "address of the first fake, such as 127.0.0.1:18101")
-	only := fs.String("only", "github", "the fake to serve: github, slack, google, microsoft or openapi")
+	only := fs.String("only", "github", "the fake to serve: github, slack, google, microsoft, atlassian or openapi")
 	cert := fs.String("tls-cert", "", "TLS certificate file")
 	key := fs.String("tls-key", "", "TLS key file")
 	appKeyOut := fs.String("app-key-out", "", "where to write the fake GitHub App's private key")
@@ -56,6 +57,7 @@ func run(ctx context.Context, args []string, out io.Writer) int {
 	apiKeyOut := fs.String("api-key-out", "", "where to write the fake billing API's key")
 	clientOut := fs.String("google-client-out", "", "where to write the fake Google desktop app's client file")
 	msClientOut := fs.String("microsoft-client-out", "", "where to write the fake Microsoft app's client file")
+	atlassianOut := fs.String("atlassian-client-out", "", "where to write the fake Atlassian app's client file; the service account's goes beside it, ending .service")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -68,12 +70,13 @@ func run(ctx context.Context, args []string, out io.Writer) int {
 		"slack":     {tokenOut, "--slack-token-out", slack},
 		"google":    {clientOut, "--google-client-out", func(out string) (http.Handler, error) { return google(out, "https://"+*address) }},
 		"microsoft": {msClientOut, "--microsoft-client-out", func(out string) (http.Handler, error) { return microsoft(out, "https://"+*address) }},
+		"atlassian": {atlassianOut, "--atlassian-client-out", func(out string) (http.Handler, error) { return atlassian(out, "https://"+*address) }},
 		"openapi":   {apiKeyOut, "--api-key-out", billing},
 	}
 	chosen, known := fakes[*only]
 	switch {
 	case !known:
-		fmt.Fprintln(out, "fakesaas: github, slack, google, microsoft and openapi are the fakes built")
+		fmt.Fprintln(out, "fakesaas: github, slack, google, microsoft, atlassian and openapi are the fakes built")
 		return 2
 	case *address == "" || *cert == "" || *key == "" || *chosen.secretOut == "" || fs.NArg() != 0:
 		fmt.Fprintf(out, "fakesaas: --listen-base, --tls-cert, --tls-key and %s are needed\n", chosen.flag)
@@ -242,6 +245,69 @@ func slack(tokenOut string) (http.Handler, error) {
 	mux.HandleFunc("GET /_posted", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(fake.Posted())
+	})
+	mux.Handle("/", withLedger(fake, func() any { return fake.Ledger() }))
+	return mux, nil
+}
+
+// atlassian is a fake with one site, two projects and two spaces that the
+// agent's accounts see, and one of each they do not. A person's app consents to
+// every sign-in at once, and a service account has a client of its own.
+func atlassian(clientOut, base string) (http.Handler, error) {
+	random := make([]byte, 24)
+	rand.Read(random)
+	secret := hex.EncodeToString(random)
+	rand.Read(random)
+	service := hex.EncodeToString(random)
+	app := fakeatlassian.App{ClientID: "atlassian-demo-app", ClientSecret: secret}
+	client, err := json.Marshal(map[string]string{
+		"client_id": app.ClientID, "client_secret": app.ClientSecret,
+		"auth_uri": base + "/authorize", "token_uri": base + "/oauth/token", "api_uri": base,
+	})
+	if err != nil {
+		return nil, err
+	}
+	account, err := json.Marshal(map[string]any{
+		"client_id": "atlassian-demo-service", "client_secret": service, "token_url": base + "/oauth/token", "client_auth": "body",
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := writeSecret(clientOut, client); err != nil {
+		return nil, err
+	}
+	if err := writeSecret(clientOut+".service", account); err != nil {
+		return nil, err
+	}
+	const (
+		cloud  = "0e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b"
+		person = "support@acme.example"
+		robot  = "agent@sa.atlassian.example"
+	)
+	scopes := []string{"read:jira-work", "write:jira-work", "read:page:confluence", "write:page:confluence",
+		"write:comment:confluence", "read:space:confluence", "search:confluence"}
+	fake := fakeatlassian.New(app, clock.System{})
+	fake.AddSite(cloud)
+	for _, p := range []fakeatlassian.Project{{Key: "SUP", Name: "Support"}, {Key: "DOCS", Name: "Docs"}, {Key: "HR", Name: "People"}} {
+		fake.AddProject(cloud, p)
+	}
+	for _, sp := range []fakeatlassian.Space{{ID: "1000001", Key: "ENG", Name: "Engineering"}, {ID: "1000002", Key: "HELP", Name: "Help"}, {ID: "1000003", Key: "HR", Name: "People"}} {
+		fake.AddSpace(cloud, sp)
+	}
+	reach := fakeatlassian.Reach{Projects: []string{"SUP", "DOCS"}, Spaces: []string{"ENG", "HELP"}}
+	fake.AddAccount(fakeatlassian.Account{ID: "acc-person", Email: person, Name: "Support", Sites: map[string]fakeatlassian.Reach{cloud: reach}})
+	fake.AddAccount(fakeatlassian.Account{ID: "acc-robot", Email: robot, Name: "Agent", Sites: map[string]fakeatlassian.Reach{cloud: reach}})
+	fake.AddService(fakeatlassian.Service{ClientID: "atlassian-demo-service", ClientSecret: service, Email: robot, Scopes: scopes})
+	fake.Consent(person, cloud)
+	fake.AddIssue(cloud, "SUP", fakeatlassian.Issue{Type: "Bug", Summary: "Login fails", Description: map[string]any{"type": "doc", "version": 1, "content": []any{
+		map[string]any{"type": "paragraph", "content": []any{map[string]any{"type": "text", "text": "The page says no."}}}}}})
+	fake.AddIssue(cloud, "HR", fakeatlassian.Issue{Type: "Task", Summary: "Payroll login"})
+	fake.AddPage(cloud, fakeatlassian.Page{ID: "900001", SpaceID: "1000001", Title: "Architecture", Body: map[string]any{"type": "doc", "version": 1, "content": []any{
+		map[string]any{"type": "paragraph", "content": []any{map[string]any{"type": "text", "text": "The login service."}}}}}})
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /_stored", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(fake.Stored())
 	})
 	mux.Handle("/", withLedger(fake, func() any { return fake.Ledger() }))
 	return mux, nil

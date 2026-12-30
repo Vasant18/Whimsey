@@ -18,9 +18,11 @@ import (
 	"github.com/Vasant18/whimsey/internal/admin"
 	"github.com/Vasant18/whimsey/internal/config"
 	"github.com/Vasant18/whimsey/internal/connector"
+	"github.com/Vasant18/whimsey/internal/connector/confluence"
 	"github.com/Vasant18/whimsey/internal/connector/gcalendar"
 	"github.com/Vasant18/whimsey/internal/connector/github"
 	"github.com/Vasant18/whimsey/internal/connector/gmail"
+	"github.com/Vasant18/whimsey/internal/connector/jira"
 	"github.com/Vasant18/whimsey/internal/connector/openapi"
 	"github.com/Vasant18/whimsey/internal/connector/outlook"
 	"github.com/Vasant18/whimsey/internal/connector/outlookcalendar"
@@ -75,6 +77,7 @@ const usage = `usage: whimsey [--config FILE] <command>
   cred add NAME --kind api-key|app-key|oauth-client --origin URL... [--allow-private CIDR] [--file F]
   cred add NAME --kind oauth-refresh --origin URL... --account EMAIL --scope S... --file CLIENT.json
        [--redirect-port N | --paste] [--ca-file F]     (cred rotate NAME takes the same, without --origin)
+       [--provider atlassian --cloud-id ID]            (the origins default to Atlassian's two hosts)
   cred list [--json]     cred rotate NAME [--file F] | --confirm     cred remove NAME
   revoke --connection NAME | --all
   connector enable CONNECTOR --connection NAME --file F
@@ -192,7 +195,7 @@ func set(name string) *flag.FlagSet { return flag.NewFlagSet(name, flag.Continue
 
 func registry() (*connector.Registry, error) {
 	return connector.NewRegistry(github.New(), slack.New(), gmail.New(), gcalendar.New(), openapi.New(),
-		outlook.New(), outlookcalendar.New())
+		outlook.New(), outlookcalendar.New(), jira.New(), confluence.New())
 }
 
 func (c *cli) load() (*config.Config, error) {

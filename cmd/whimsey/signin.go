@@ -28,11 +28,11 @@ const signInTime = 5 * time.Minute
 // signInFlags are those of cred add and cred rotate for an oauth-refresh
 // credential.
 type signInFlags struct {
-	scopes           list
-	account, caFile  string
-	provider, tenant string
-	port             int
-	paste            bool
+	scopes                    list
+	account, caFile           string
+	provider, tenant, cloudID string
+	port                      int
+	paste                     bool
 }
 
 func (f *signInFlags) register(fs *flag.FlagSet) {
@@ -43,10 +43,11 @@ func (f *signInFlags) register(fs *flag.FlagSet) {
 	fs.BoolVar(&f.paste, "paste", false, "")
 	fs.StringVar(&f.provider, "provider", "", "")
 	fs.StringVar(&f.tenant, "tenant", "", "")
+	fs.StringVar(&f.cloudID, "cloud-id", "", "")
 }
 
 func (f signInFlags) given() bool {
-	return f.scopes != nil || f.account != "" || f.caFile != "" || f.port != 0 || f.paste || f.provider != "" || f.tenant != ""
+	return f.scopes != nil || f.account != "" || f.caFile != "" || f.port != 0 || f.paste || f.provider != "" || f.tenant != "" || f.cloudID != ""
 }
 
 // appFile reads the OAuth client file, from a file or a pipe.
@@ -76,16 +77,21 @@ func (c *cli) signIn(name string, renew bool, origins, private []string, file st
 	if err != nil {
 		return wrongUse("give the address of the account to connect with --account")
 	}
-	microsoft := f.provider == "microsoft"
+	microsoft, atlassian := f.provider == "microsoft", f.provider == "atlassian"
 	switch {
-	case f.provider != "" && f.provider != "google" && !microsoft:
-		return wrongUse("--provider is google or microsoft")
+	case f.provider != "" && f.provider != "google" && !microsoft && !atlassian:
+		return wrongUse("--provider is google, microsoft or atlassian")
 	case microsoft != (f.tenant != ""):
 		return wrongUse("--tenant is the directory ID of a Microsoft sign-in, and only of one")
+	case atlassian != (f.cloudID != ""):
+		return wrongUse("--cloud-id is the site's ID, and goes with --provider atlassian")
 	}
 	scopes, err := signin.Scopes(f.scopes)
-	if microsoft {
+	switch {
+	case microsoft:
 		scopes, err = signin.MicrosoftScopes(f.scopes)
+	case atlassian:
+		scopes, err = signin.AtlassianScopes(f.scopes)
 	}
 	if err != nil {
 		return wrongUse("%v", err)
@@ -93,7 +99,7 @@ func (c *cli) signIn(name string, renew bool, origins, private []string, file st
 	if f.paste && file == "" {
 		return wrongUse("--paste reads the address from standard input, so give the client file with --file")
 	}
-	if !renew && len(origins) == 0 {
+	if !renew && len(origins) == 0 && !atlassian {
 		return wrongUse("an oauth-refresh credential needs --origin for the APIs and for the token URL")
 	}
 	// What the server would refuse is refused before a person signs in.
@@ -119,13 +125,19 @@ func (c *cli) signIn(name string, renew bool, origins, private []string, file st
 	}
 	defer clear(data)
 	app, err := signin.ReadApp(data)
-	if microsoft {
+	switch {
+	case microsoft:
 		app, err = signin.ReadMicrosoftApp(data, f.tenant)
+	case atlassian:
+		app, err = signin.ReadAtlassianApp(data)
 	}
 	if err != nil {
 		return fail(exitUsage, what, err)
 	}
 	defer clear(app.ClientSecret)
+	if atlassian && !renew && len(origins) == 0 {
+		origins = app.Origins()
+	}
 	var ca []byte
 	if f.caFile != "" {
 		if ca, err = readBounded(f.caFile); err != nil {
@@ -164,11 +176,16 @@ func (c *cli) signIn(name string, renew bool, origins, private []string, file st
 	}
 	defer clear(code)
 
-	body, err := json.Marshal(mint.SignIn{
+	in := mint.SignIn{
 		ClientID: app.ClientID, ClientSecret: app.ClientSecret, TokenURL: app.TokenURL, RevokeURL: app.RevokeURL,
 		Code: code, Verifier: flow.Verifier(), RedirectURI: flow.RedirectURI(), Scopes: scopes, Account: account, CA: ca,
 		Microsoft: app.Microsoft, Tenant: app.Tenant, GraphURL: app.GraphURL, NoRevoke: app.Microsoft,
-	})
+	}
+	if atlassian {
+		in.BodyFormat, in.NoPKCE, in.NoRevoke = "json", true, true
+		in.Atlassian = &mint.AtlassianSite{CloudID: f.cloudID, APIBase: app.APIBase}
+	}
+	body, err := json.Marshal(in)
 	if err != nil {
 		return fail(exitFailed, what, err)
 	}
