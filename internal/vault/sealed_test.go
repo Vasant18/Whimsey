@@ -81,6 +81,13 @@ func TestTheSealedFilesAreRefusedWhenAnythingIsOff(t *testing.T) {
 		"no entries": func(t *testing.T) {
 			must(t, os.RemoveAll(e.generation()))
 		},
+		"an empty generation": func(t *testing.T) {
+			paths, err := filepath.Glob(filepath.Join(e.generation(), "*.json"))
+			must(t, err)
+			for _, p := range paths {
+				must(t, os.Remove(p))
+			}
+		},
 		"a header with a key it does not know": func(t *testing.T) {
 			path := filepath.Join(e.data, "vault", headerName)
 			writeRaw(t, path, bytes.Replace(readRaw(t, path), []byte("{"), []byte(`{"x":1,`), 1))
@@ -135,6 +142,24 @@ func TestOtherGenerationsAreCountedNotRead(t *testing.T) {
 	for _, name := range s.Files() {
 		if strings.Contains(name, "entries.9") {
 			t.Errorf("read %s", name)
+		}
+	}
+}
+
+func TestSealedFilesNeedTheLockAndOnlyOpenTheirOwn(t *testing.T) {
+	e := newEnv(t, SourceKeyFile)
+	e.open()
+	if s, err := OpenSealed(e.data, nil); err == nil {
+		s.Close()
+		t.Error("read without the lock")
+	}
+	s, err := OpenSealed(e.data, e.lock)
+	must(t, err)
+	defer s.Close()
+	for _, name := range []string{"../vault.json", "vault.json/x", "entries.1/../../x", "lock", "", "entries.1/" + strings.Repeat("0", 32) + ".1.json"} {
+		if f, err := s.Open(name); err == nil {
+			f.Close()
+			t.Errorf("opened %q", name)
 		}
 	}
 }

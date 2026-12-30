@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -826,4 +827,88 @@ func FuzzReadArchive(f *testing.F) {
 			t.Fatal("accepted an archive whose trailer is not the digest of what comes before it")
 		}
 	})
+}
+
+// A file that is not what its digest said when it is written stops the backup.
+func TestABackupStopsWhenAFileChangesUnderIt(t *testing.T) {
+	h := newHost(t)
+	path := filepath.Join(h.data, "state", "taint.json")
+	afterDigests = func() {
+		must(t, os.WriteFile(path, []byte(`{"schema":"whimsey.taint/1","agents":{"a":1}}`), 0o600))
+	}
+	defer func() { afterDigests = func() {} }()
+	if _, err := Create(io.Discard, h.data, configSet(), clock.System{}); err == nil || !strings.Contains(err.Error(), "changed while it was written") {
+		t.Errorf("%v", err)
+	}
+}
+
+// zeros never ends, and says how much of it was read.
+type zeros struct{ read int }
+
+func (z *zeros) Read(p []byte) (int, error) {
+	z.read += len(p)
+	clear(p)
+	return len(p), nil
+}
+
+// A manifest that claims four gibibytes is refused without reading them.
+func TestAManifestLengthIsHeldBeforeItIsRead(t *testing.T) {
+	z := &zeros{}
+	head := append([]byte(Magic), binary.BigEndian.AppendUint32(nil, 1<<32-1)...)
+	_, _, err := Read(io.MultiReader(bytes.NewReader(head), z), DefaultMaxBytes, func(File, io.Reader) error { return nil })
+	if !errors.Is(err, ErrArchive) || z.read > 1<<17 {
+		t.Errorf("%v after %d bytes", err, z.read)
+	}
+}
+
+// Each count has its own limit, and the refusal gives the count and the limit.
+func TestEveryLimitIsHeldAndReportsItsCount(t *testing.T) {
+	archive := newHost(t).archive(t)
+	good := parse(t, archive)
+	refusal := func(m Manifest, want string) {
+		t.Helper()
+		_, err := parseManifest(m.encodeT(t), DefaultMaxBytes)
+		if !errors.Is(err, ErrArchive) || !strings.Contains(err.Error(), want) {
+			t.Errorf("want %q: %v", want, err)
+		}
+	}
+	many := func(area Area, name func(i int) string, n int) Manifest {
+		m := good.m
+		m.Files = slices.Clone(good.m.Files)
+		for i := range n {
+			m.Files = append(m.Files, File{Area: area, Path: name(i), SHA256: strings.Repeat("0", 64)})
+		}
+		slices.SortFunc(m.Files, func(a, b File) int {
+			x, y := sortKey(a)
+			z, v := sortKey(b)
+			if x != z {
+				return x - z
+			}
+			return strings.Compare(y, v)
+		})
+		return m
+	}
+	entry := func(i int) string {
+		return "entries." + fmt.Sprint(good.m.Generation) + "/" + hex.EncodeToString(binary.BigEndian.AppendUint64(make([]byte, 8), uint64(i))) + ".1.json"
+	}
+	refusal(many(AreaVault, entry, maxVaultEntries), "vault files, over the limit of 1000")
+	refusal(many(AreaConfig, func(i int) string { return fmt.Sprintf("f%d", i) }, maxConfigFiles+1), "configuration files, over the limit of 1000")
+	conns := good.m
+	conns.Files = slices.Clone(good.m.Files)
+	for i := range maxConnections + 1 {
+		conns.Connections = append(slices.Clone(conns.Connections), Connection{Name: fmt.Sprintf("c%03d", i), Version: "0123456789abcdef"})
+	}
+	refusal(conns, "connections, over the limit of 100")
+
+	var total int64
+	for _, f := range good.m.Files {
+		total += f.Size
+	}
+	_, _, err := Read(bytes.NewReader(archive), total-1, func(_ File, r io.Reader) error { return nil })
+	if !errors.Is(err, ErrArchive) || !strings.Contains(err.Error(), "the files hold") {
+		t.Errorf("the total: %v", err)
+	}
+	if _, _, err := Read(bytes.NewReader(archive), total, func(_ File, r io.Reader) error { return nil }); err != nil {
+		t.Errorf("exactly the total: %v", err)
+	}
 }

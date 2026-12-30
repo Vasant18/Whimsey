@@ -75,6 +75,9 @@ func (c *counter) Write(p []byte) (int, error) {
 	return n, err
 }
 
+// afterDigests runs between the two reads of each file. Tests replace it.
+var afterDigests = func() {}
+
 // Create writes the archive of a data directory and the connection files. It
 // takes the directory's lock, reads the vault without a key and verifies the
 // chain, and writes nothing before all of that is done.
@@ -172,6 +175,7 @@ func Create(w io.Writer, dataDir string, cfg ConfigSet, clk clock.Clock) (res Re
 		}
 		m.Files[i].SHA256 = hex.EncodeToString(sum.Sum(nil))
 	}
+	afterDigests()
 	head, err := m.encode()
 	if err != nil {
 		return res, err

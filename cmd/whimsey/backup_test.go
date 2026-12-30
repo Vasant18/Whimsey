@@ -20,6 +20,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Vasant18/whimsey/internal/backup"
 	"github.com/Vasant18/whimsey/internal/clock"
 	"github.com/Vasant18/whimsey/internal/fakegithub"
 	"github.com/Vasant18/whimsey/internal/testkit"
@@ -508,5 +509,48 @@ func TestABackupRefusesWhatAConnectionNamesOutsideItsFolders(t *testing.T) {
 	got := u.exit(2, "", "backup", "--out", filepath.Join(u.dir, "second.bak"))
 	if strings.Contains(got, token) || !strings.Contains(got, "ca.pem") {
 		t.Error(got)
+	}
+}
+
+// A damaged chain is not backed up, and says so with the code of a failed check.
+func TestABackupOfADamagedChainExitsThree(t *testing.T) {
+	u := useAHost(t, "keyfile")
+	path := filepath.Join(u.dir, "data", "chain", "000001.jsonl")
+	data, _ := os.ReadFile(path)
+	os.WriteFile(path, bytes.Replace(data, []byte(`"kind":"vault.init"`), []byte(`"kind":"vault.seal"`), 1), 0o600)
+	u.exit(3, "", "backup", "--out", filepath.Join(u.dir, "second.bak"))
+	if _, err := os.Stat(filepath.Join(u.dir, "second.bak")); err == nil {
+		t.Error("a backup of a damaged chain was left")
+	}
+}
+
+// A connection that this release reads differently from the backup is refused.
+func TestARestoreRefusesAConnectionThatChangedItsVersion(t *testing.T) {
+	u := useAHost(t, "keyfile")
+	file := filepath.Join(u.dir, "made.bak")
+	out, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connection, _ := os.ReadFile(filepath.Join(u.dir, "connections", "github.toml"))
+	ca, _ := os.ReadFile(filepath.Join(u.dir, "ca.pem"))
+	for name, set := range map[string]backup.ConfigSet{
+		"another version": {Dir: "connections", Connections: []backup.Connection{{Name: "github", Version: "0123456789abcdef"}},
+			Files: []backup.ConfigFile{{Path: "ca.pem", Data: ca}, {Path: "connections/github.toml", Data: connection}}},
+		"a file this release refuses": {Dir: "connections", Connections: []backup.Connection{{Name: "github", Version: "0123456789abcdef"}},
+			Files: []backup.ConfigFile{{Path: "connections/github.toml", Data: append([]byte("force = true\n"), connection...)}}},
+	} {
+		out.Truncate(0)
+		out.Seek(0, 0)
+		if _, err := backup.Create(out, filepath.Join(u.dir, "data"), set, clock.System{}); err != nil {
+			t.Fatal(name, err)
+		}
+		u.exit(2, "", "restore", file, "--home", filepath.Join(u.dir, "home-"+strings.ReplaceAll(name, " ", "-")))
+		entries, _ := os.ReadDir(u.dir)
+		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), "home-") || strings.HasPrefix(e.Name(), ".whimsey-restore-") {
+				t.Errorf("%s: left %s", name, e.Name())
+			}
+		}
 	}
 }
