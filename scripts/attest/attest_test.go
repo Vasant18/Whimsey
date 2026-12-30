@@ -199,6 +199,19 @@ func TestSBOMRefusals(t *testing.T) {
 	}
 }
 
+func TestALocalReplacementIsNamedAsOne(t *testing.T) {
+	sum := "h1:" + strings.Repeat("B", 43) + "="
+	for _, r := range []debug.Module{{Path: "../krypt"}, {Path: "localdir"}, {Path: "bad name", Version: "v0.1.1", Sum: sum}} {
+		path := r.Path
+		in := testInput()
+		in.info.Deps[0].Replace = &r
+		_, err := buildSBOM(in)
+		if err == nil || !strings.Contains(err.Error(), "replaced by a local path") {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}
+
 func setting(l []debug.BuildSetting, k, v string) []debug.BuildSetting {
 	for i := range l {
 		if l[i].Key == k {

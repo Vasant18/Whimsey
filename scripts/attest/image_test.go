@@ -135,6 +135,18 @@ func TestImageSBOMIsTheSameTwice(t *testing.T) {
 	if err != nil || bytes.Equal(a, c) {
 		t.Errorf("a changed Dockerfile gave the same SBOM: %v", err)
 	}
+	serial := func(b []byte) string {
+		var d struct {
+			SerialNumber string `json:"serialNumber"`
+		}
+		if err := json.Unmarshal(b, &d); err != nil {
+			t.Fatal(err)
+		}
+		return d.SerialNumber
+	}
+	if serial(a) == serial(c) {
+		t.Error("a changed Dockerfile gave the same serial number")
+	}
 }
 
 func TestImageSBOMRefusals(t *testing.T) {
