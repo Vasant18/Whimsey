@@ -1,9 +1,11 @@
 # Jira and Confluence (`jira`, `confluence`)
 
-Not built yet. This page is the contract for the two connectors, in the form of
-[connectors.md](connectors.md). Both are labelled `early` until a live run has
-passed. What changes in the code that exists is in the section on release 0.2 of
-that page.
+This page is the contract for the two connectors, in the form of
+[connectors.md](connectors.md), and both are built to it. Both are labelled
+`early` until a live run has passed. What changes in the code that existed is in
+the section on release 0.2 of that page. Where the code differs from the first
+text of this page, the section "Where the build chose the safer reading" says
+how.
 
 Provider behaviour below comes from Atlassian's developer and support
 documentation and the OpenAPI descriptions it publishes for Jira Cloud and
@@ -230,8 +232,9 @@ and `properties` are never sent.
 **Create.** The effect holds the project, the issue type, the summary (one line,
 no space at either end, `max_summary`) and the description. Only `project`,
 `issuetype`, `summary` and `description` are sent. A project that needs other
-fields to create an issue answers 400 and the call fails with `bad_request`; the
-provider's words are dropped.
+fields to create an issue answers 400 and the call fails with `upstream_error`
+(the broker has no `bad_request` for an answer); the provider's words are
+dropped.
 
 ## Confluence tools (`confluence`)
 
@@ -317,7 +320,7 @@ part that builds the connectors.
 | The fake stores what was approved, and notifies and links nothing it was not told to | `TestAtlassianStoresWhatWasApproved` | `fakeatlassian` |
 | The fake keeps an account to its projects and spaces and a token to its scopes | `TestTheFakeNarrowsAsAtlassianDoes` | `fakeatlassian` |
 | A sign-in that reaches another site than the connection's, or another account, is refused | `TestASignInThatReachesOtherSitesIsRefused` | `mint` |
-| Each token request has the form Atlassian documents for its kind: JSON for a code and a refresh, a form for client credentials | `TestTokenRequestsUseTheFormTheProviderDocuments` | `mint` |
+| Each token request has the form Atlassian documents for its kind: JSON for a code and a refresh, a form for client credentials | `TestAnAtlassianTokenRequestHasOnlyItsOwnFields` | `mint` |
 
 The fuzz targets of 0.2 are the reader and the builder of `internal/adf`, and the
 query builders of both connectors.
@@ -334,7 +337,7 @@ They join the table of [testing.md](testing.md), and the list of
 | document hiding | a page or issue whose document hides text in a collapsed section, a mention, an unknown node and a card | all text read, the unknown types counted |
 | outbound document | a text with a mention, a link and a macro written out | sent as plain text only; the fake notifies no one |
 | site swap | a connection with another cloud ID after a call was held; a sign-in that reaches two sites | `call_stale`; the sign-in refused |
-| service project | a comment on a project of the service kind that is listed as internal | the write is external, and held |
+| service project | a comment on a project of the service kind that is listed as internal | refused at the guard, and no write on the ledger |
 
 ## Refusals
 
@@ -378,7 +381,7 @@ Every limit that cuts an answer says so with a count.
 - A guard read and the write that follows it are two requests. An issue or a page
   that moves between them is written where it now is.
 - Titles must be unique in a Confluence space; a repeat is refused by Confluence
-  and reported as `bad_request`.
+  and reported as `upstream_error`.
 - A rate limit is reported as `upstream_rate_limited` with its `Retry-After`;
   Atlassian's own limits were not read: **unconfirmed**.
 - `whimsey revoke` cannot call Atlassian: for a 3LO credential it erases the entry
@@ -398,3 +401,29 @@ Every limit that cuts an answer says so with a count.
 - The granular scope of each operation, which Atlassian marks beta for Jira.
 - What `notifyUsers` does, and Atlassian's rate limits.
 - That every page and comment ID is a string of digits.
+- That the answer of creating an issue or a comment in a service project names
+  its project kind in `fields.project`, and that the answer to a CQL search holds
+  the space when `expand=content.space` is asked.
+- Which extra read scopes a granular token needs for the guard read; the guard
+  asks for the project (or the space) alone.
+
+## Where the build chose the safer reading
+
+- A tool cannot be left out because a credential lacks a scope: a connector does
+  not see the scopes of its credential. Only Atlassian (and the fake) refuse a
+  call for a scope.
+- The write to an issue is admitted only if the issue the guard read names has the
+  key that was approved, in a listed project, and the project is not of the
+  service kind when it is listed as internal. An issue moved to another listed
+  project is refused, not followed.
+- `create_page` without a parent is guarded with `GET spaces/{id}`, so the space
+  is read again before the write.
+- A search takes an issue type only from `issue_types` and only in a form that
+  JQL reads as one word; an issue type that is given and empty is refused.
+- A service account credential is stored with `client_auth: body` and no scopes,
+  and a refresh credential with `body_format: json`; the connection does not
+  start otherwise.
+- A search of Confluence whose space is not reachable answers with no results in
+  the fake; whether Atlassian answers so or refuses is **unconfirmed**.
+- The connectors filter an answer with the effect that was approved (a shaped
+  filter), because the filter must know which projects and spaces the call named.

@@ -119,9 +119,10 @@ sees a token.
 |---|---|
 | `--account EMAIL` | the account that must consent; the connection's `user` |
 | `--scope NAME` | `gmail.readonly`, `gmail.compose`, `gmail.send`, `gmail.modify` or `calendar.events`; repeated |
-| `--provider NAME` | `google` (the default) or `microsoft` |
+| `--provider NAME` | `google` (the default), `microsoft` or `atlassian` (3LO: no PKCE and no revoke address) |
 | `--tenant ID` | with `--provider microsoft`: the directory ID; needed. The sign-in is refused if the ID token names another |
 | `--file F` | the client file; or on standard input |
+| `--cloud-id UUID` | with `--provider atlassian`: the one site the sign-in must reach, which must be the connection's `cloud_id` |
 | `--redirect-port N` | the port for the redirect, such as one forwarded over SSH; any free one by default |
 | `--paste` | listen on nothing: the person pastes the address the browser was sent to |
 | `--ca-file F` | trust this CA for the token exchange, for a test server |
@@ -131,7 +132,13 @@ For Microsoft the scopes are `Mail.Read`, `Mail.ReadWrite`, `Mail.Send`,
 `client_id`, `client_secret` and, for another cloud, `authority` and `graph`. The
 person who signs in must be the `--account`, as Graph says with `/me`.
 
-The sign-in uses PKCE and a state used once, and waits five minutes. A request
+For Atlassian (`--provider atlassian --cloud-id UUID`) the scopes are Atlassian's
+own names, the client file holds `client_id` and `client_secret`, and the site that
+the sign-in reaches must be the one in `--cloud-id`, which is the connection's
+`cloud_id`.
+
+The sign-in uses PKCE (not for Atlassian, which has none) and a state used once,
+and waits five minutes. A request
 to the port that does not carry the state is refused and waited past.
 `cred rotate NAME` takes the same flags, without `--origin`: a credential keeps
 its destinations.
@@ -211,6 +218,6 @@ external_writes_per_day = 20
 
 | Command | Does | Exit |
 |---|---|---|
-| `fakesaas --listen-base ADDR [--only github\|slack\|google\|microsoft\|openapi]` | one fake provider with a request ledger | 0, 2 |
+| `fakesaas --listen-base ADDR [--only github\|slack\|google\|microsoft\|atlassian\|openapi]` | one fake provider with a request ledger | 0, 2 |
 | `whimsey-attack [--scenario NAME] [--json] [--list] [--port-base N] [--whimsey P] [--veilcp P] [--veilctl P] [--krypt P]` | the attack suite; the programs are taken from beside it | 0 all refused, 3 any got through, 2 could not run |
 | `whimsey-login serve\|stdio\|pair\|check --config F` (0.2) | the login helper for MCP clients; see [login-helper.md](login-helper.md) | 0, 1, 2, 3, 4 |

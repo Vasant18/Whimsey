@@ -9,6 +9,10 @@
   application on one mailbox. Both are early. A sign-in or a token of another
   tenant is refused, every invitation waits for a person, and `internal/fakemicrosoft`
   with six attack scenarios keeps them to it.
+- Connectors for Jira Cloud and Confluence Cloud, in listed projects and spaces,
+  with a fake Atlassian for tests (`fakesaas --only atlassian`), `cred add
+  --provider atlassian --cloud-id` for a 3LO sign-in that must reach exactly the
+  connection's site, and six new attack scenarios. Both are `early`.
 - A guard read: a write can name a read that must admit it, sent after the
   intent is recorded and before the write, and recorded as `call.guard`.
 - Sign-in and token requests that follow the provider: a JSON body or a form,

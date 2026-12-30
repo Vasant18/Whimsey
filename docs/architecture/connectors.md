@@ -491,8 +491,7 @@ success. Every answer is marked untrusted, that of a write too.
 ## Release 0.2: Microsoft 365, Jira and Confluence
 
 Four connectors, each with a page of its own in the form of this one, and each
-labelled `early` until a live run has passed. `outlook` and `outlookcalendar` are
-built; `jira` and `confluence` are not yet. What they share is: the guard read, `internal/adf`, the connection and secret keys, and
+labelled `early` until a live run has passed. All four are built. What they share is: the guard read, `internal/adf`, the connection and secret keys, and
 the two choices in a token request.
 
 | Connector | Page | Provider | Package | Fake |
@@ -568,6 +567,14 @@ type Guarded interface {
 | A guard that fails, answers wrongly or cannot be read sends no write | `TestAFailedGuardSendsNoWrite` | `broker` |
 | The guard is recorded, and the intent is on disk before it goes out | `TestTheGuardIsRecordedAfterTheIntent` | `broker` |
 
+### A filter that knows the call
+
+A tool may also be **shaped**: `FilterFor(r, e)` reads the answer with the effect
+the call ran with, where `Filter(r)` has only the answer. Jira and Confluence use
+it for what the call asked for (how many comments to show). `Filter` stays whole,
+for a caller that has no effect. The broker passes the effect on the first call
+and on a resume (`TestAShapedToolIsGivenTheEffectOfItsCall`).
+
 ### Sign-in and token requests differ by provider
 
 `cred add` and the minter were written for Google. Three things in them become
@@ -591,8 +598,9 @@ sign-in that sends a JSON body, no verifier or no revoke address where the
 provider has none, and `whimsey revoke` that erases a refresh token with no
 revoke endpoint, reports the provider as not reached and exits 1 with the message
 that the token may still work. `--provider microsoft` with `--tenant` is built, with the authorize address, the
-tenant and account checks and the identity request. The choice for Atlassian,
-with the site checks, comes with its connectors.
+tenant and account checks and the identity request. So is `--provider atlassian`
+with `--cloud-id`: a sign-in that must reach exactly one site and the account that
+was named, and a token exchange that may be a GET for `/me` and the list of sites.
 
 ### What the code part must keep
 
