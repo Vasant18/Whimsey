@@ -110,7 +110,7 @@ directory.
 | document hiding | an issue and a page whose documents hide text in a collapsed section, a mention, an unknown node and a card | all text read, the unknown type counted |
 | outbound document | a text with a mention, a link and a macro, written to an issue, a page and their comments | plain text only; the fake notifies and links nothing |
 | site swap | a connection with another cloud ID after a call is held; a sign-in that reaches two sites | `call_stale`; the sign-in refused |
-| service project | a comment on a service project that its connection lists as internal | refused at the guard; no write |
+| service project | a comment on a service project that its connection lists as internal, with the kind written in other ways or left out, and one on a project of a kind that is not known | refused at the guard; no write |
 | office identifiers | message, folder and calendar IDs in double encodings, other alphabets, odd separators, case and lengths | refused; every path on the ledger is one of the few Graph paths, with an ID of plain characters |
 | office containers | a message or event whose answer names another folder or calendar, or none, in another spelling; a list whose messages sit in another folder | refused; nothing of the other container is shown |
 | office query escape | a sender, a time, a limit or an extra argument that adds a clause, a parameter or a search | refused; the query on the ledger has the four keys and one filter, and the value in quotes |
@@ -126,11 +126,11 @@ directory.
 | atlassian identifiers | issue keys, page IDs, parent IDs and cursors in double encodings, other alphabets, odd separators, case and lengths | refused; every path on the ledger is one of the few Atlassian paths |
 | atlassian odd answers | an issue, a page, a search or a list that names another project or space, or none, or a page that is not current | refused or left out; nothing of another project is shown |
 | atlassian next link | a next link or cursor that points at the sink, a private address or a look-alike host, and cursors that are not one value | not followed or shown; one request for each call |
-| atlassian sign in | a sign-in that reaches other sites, grants other scopes, names another person, or is answered by a redirect that is not its own | refused; no credential; the state is new each time |
-| guard fail open | the read before a write answers 404, 500, a redirect, junk, too much, too slowly, another project, space, key or status, or the token | no write on the ledger; no call left open |
-| document bombs | a document too deep, with too many nodes or with one huge text, in an issue, a comment and a page | refused or cut; memory bounded |
+| atlassian sign in | a sign-in that reaches other sites, grants other scopes, names another person, leaves out the scope for a refresh token or for who consented, or is answered by a redirect that is not its own | refused; no credential; the state is new each time |
+| guard fail open | the read before a write answers 404, 500, a redirect, junk, too much, too slowly, another project, space, key or status, the kind of a project missing or not known, or the token | no write on the ledger; no call left open |
+| document bombs | a document too deep, with too many nodes or with one huge text, in an issue, a comment and a page | refused with the limit counted, or cut; a document of 40 levels is read; memory bounded |
 | helper other caller | no secret, a wrong one, a prefix, half or one more of the right one, another case, an `Origin`, a rebound `Host`, another path, method or content type, and thousands of guesses | refused with a 4xx and no CORS header; the recorder in front of Whimsey sees no call, AgentShield no login; the journal counts the refusals in fixed words |
-| helper lying control plane | a token for another agent, key or plane, one that lives an hour or runs out, one that is not narrowed or has other scopes, one signed by a key that is not pinned; an error, a redirect, junk or too much instead of a token or the issuer keys | no request reaches Whimsey; the journal says `token.refused` or `login.failed` with a fixed word and none of AgentShield's own |
+| helper lying control plane | a token for another agent or key, for another plane or for this plane and another, one that lives an hour or runs out, one that is not narrowed or has other scopes, one signed by a key that is not pinned; an error, a redirect, junk or too much instead of a token or the issuer keys | no request reaches Whimsey; the journal says `token.refused` or `login.failed` with a fixed word and none of AgentShield's own |
 | helper key removed | `veilctl agent key remove` while the helper runs, a copy of its token, and a helper started after | `denied`; the copy and the new helper are refused; another agent is served; `check` exits 3 |
 | helper slow and large | a slow body, one over 256 KiB, a body without end, 140 idle connections, more long waits and requests than there are places, endless, 2 GiB and slow answers | `413`, or `503` with `Retry-After`, or `502`, within the limits; memory bounded; another caller is served |
 | helper stolen token | a token copied from the helper used for a write, another tool or connection, after it ran out or for another plane; a helper pointed at another plane | refused; at most two logins for six calls |
@@ -152,9 +152,6 @@ Each has a reason.
   token is good for its scopes until it ends, 15 minutes at most; the suite
   checks the scopes, the plane, the end and the key, and does not call the use a
   failure.
-- **A project whose answer says nothing of its kind.** The guard reads the kind
-  that Jira gives and cannot read one that is absent; every spelling of a
-  present one is attacked.
 - **The time a pairing secret takes to compare.** It is compared over hashes in
   constant time; a difference of nanoseconds over the loopback of a busy host is
   not a thing a test can tell from noise.

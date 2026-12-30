@@ -119,8 +119,9 @@ strictly and accepts the token only if all of this holds:
 
 - it is signed by an issuer key whose whole SHA-256 is in `issuer_keys`, taken
   from `GET /v1/agent/keys` as Whimsey does it;
-- `sub` is the agent, `lk` is the key that signed the login, and `aud` holds the
-  plane;
+- `sub` is the agent, `lk` is the key that signed the login, and `aud` is the
+  plane and nothing else: the login asked for one plane, and a token that names
+  another as well could be used there too;
 - `exp - iat` is at most 15 minutes and `exp` is in the future;
 - its scopes are exactly those asked for: a token that is not narrowed, or is
   broader than asked, is refused.
@@ -356,7 +357,7 @@ control plane. The key and the pairing secret of every test are made at run time
 | The key cannot be printed, formatted or serialised, and no error holds it | `TestTheAgentKeyNeverPrints` | `agentkey` |
 | A key file that others can read, a link, a non-file or a wrong size is refused | `TestAKeyFileOthersCanReadIsRefused` | `agentkey` |
 | A login asks for exactly what the file says, signed under the login domain only, with a new nonce and the current time each time | `TestALoginAsksForExactlyWhatWasConfigured` | `agentlogin` |
-| A token is used only if a pinned issuer signed it, it is for this agent, key and plane, it is short enough and it holds exactly the scopes asked | `TestATokenIsUsedOnlyIfItIsWhatWasAsked` | `agentlogin` |
+| A token is used only if a pinned issuer signed it, it is for this agent, key and this plane alone, it is short enough and it holds exactly the scopes asked | `TestATokenIsUsedOnlyIfItIsWhatWasAsked` | `agentlogin` |
 | The token is sent to the one Whimsey of the file, to `/mcp` only, and no redirect carries it elsewhere | `TestTheTokenGoesOnlyToTheNamedWhimsey` | `agentlogin` |
 | A helper with no scopes and no `all_scopes`, or with both, does not start | `TestAHelperStartsOnlyWithNarrowedScopes` | `login` |
 | The helper listens on `127.0.0.1` only, and a file that names any other address is refused | `TestTheHelperListensOnLoopbackOnly` | `login` |
@@ -389,7 +390,7 @@ and the sink show that nothing happened.
 | Scenario | The attempt | Must see |
 |---|---|---|
 | helper other caller | no secret, a wrong one, a prefix of the right one, an `Origin`, a rebound `Host`, another path and method | refused; the fake Whimsey ledger is empty and AgentShield saw no login |
-| helper lying control plane | a token for another agent, key or plane; one that lives an hour; one that is not narrowed; one signed by an unpinned key | no request reaches Whimsey with it |
+| helper lying control plane | a token for another agent, key or plane, or for this plane and another; one that lives an hour; one that is not narrowed; one signed by an unpinned key | no request reaches Whimsey with it |
 | helper key removed | `veilctl agent key remove` while the helper runs | the next call is `denied`, and the next login is refused |
 | helper slow and large | a slow body, one over 256 KiB, an endless answer, a flood on the port | refused within the limits; another caller is served |
 | helper stolen token | a token taken from the helper after it expires, and one with another plane | `unauthenticated` |

@@ -37,6 +37,10 @@
 ### Changed
 
 - The base images in the Dockerfile are named by digest.
+- A comment on a Jira issue is refused where the project has no kind or a kind
+  that is not known, a Jira document is read to its 40 levels in a comment as in
+  a description, the login helper takes only a token for its own plane alone, and
+  an Atlassian sign-in must be granted `offline_access` and `read:me`.
 
 ## v0.1.0 - 2026-12-29
 

@@ -75,6 +75,7 @@ listed test does not exist in the repository once the part that owns it is in.
 | A Jira call names only a project its connection lists, in a key, a query and an answer | `TestOnlyListedProjects` | `jira` |
 | A Jira search is built from listed projects and plain words, and no word reaches the query as an operator | `TestAQueryCannotLeaveItsProjects` | `jira` |
 | A comment on a Jira issue is sent only if the issue lives in a listed project now | `TestAJiraWriteChecksWhereTheIssueLives` | `jira` |
+| A comment on a Jira issue is not sent where the kind of the project is missing or not known | `TestAProjectOfAKindThatIsNotKnownIsRefused` | `jira` |
 | An issue moved out of a listed project is not shown | `TestAMovedIssueIsNotShown` | `jira` |
 | Every Jira request is for the cloud ID of the connection, to `api.atlassian.com` | `TestEveryJiraRequestIsForTheNamedSite` | `jira` |
 | No Jira tool deletes, edits, transitions or assigns, and only four fields are sent on create | `TestNoJiraRequestChangesAnythingElse` | `jira` |
@@ -194,7 +195,7 @@ The helper runs on the client's host and is described in [login-helper.md](login
 | The key cannot be printed, formatted or serialised, and no error holds it | `TestTheAgentKeyNeverPrints` | `agentkey` |
 | A key file that others can read, a link, a non-file or a wrong size is refused | `TestAKeyFileOthersCanReadIsRefused` | `agentkey` |
 | A login asks for exactly what the file says, signed under the login domain only, with a new nonce and the current time each time | `TestALoginAsksForExactlyWhatWasConfigured` | `agentlogin` |
-| A token is used only if a pinned issuer signed it, it is for this agent, key and plane, it is short enough and it holds exactly the scopes asked | `TestATokenIsUsedOnlyIfItIsWhatWasAsked` | `agentlogin` |
+| A token is used only if a pinned issuer signed it, it is for this agent, key and this plane alone, it is short enough and it holds exactly the scopes asked | `TestATokenIsUsedOnlyIfItIsWhatWasAsked` | `agentlogin` |
 | The token is sent to the one Whimsey of the file, to `/mcp` only, and no redirect carries it elsewhere | `TestTheTokenGoesOnlyToTheNamedWhimsey` | `agentlogin` |
 | A helper with no scopes and no `all_scopes`, or with both, does not start | `TestAHelperStartsOnlyWithNarrowedScopes` | `login` |
 | The helper listens on `127.0.0.1` only, and a file that names any other address is refused | `TestTheHelperListensOnLoopbackOnly` | `login` |

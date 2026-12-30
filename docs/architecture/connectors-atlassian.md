@@ -87,7 +87,10 @@ exact callback address protect it. Then:
   other site may be**: a consent that reaches more is refused, and the person
   signs in again choosing one site. Whimsey does not rely on the `selectedIds`
   parameter to narrow a grant (that it does is **unconfirmed**);
-- exactly the scopes asked must be granted.
+- exactly the scopes asked must be granted: each scope of the API, and
+  `offline_access` and `read:me`, with no other. A grant that leaves out
+  either of the two is refused, though the answer holds a refresh token, and
+  that Atlassian names both in its answer is **unconfirmed**.
 
 The redirect address is registered with the app in Atlassian's developer
 console. That the console accepts an `http://127.0.0.1` address is
@@ -179,8 +182,10 @@ and hidden text does not hide from the agent. A node that carries its words in
 an attribute (a mention, an emoji, a status, a card) shows those words. A node
 Whimsey does not know is read through, if it has children, and its type is
 counted in `notes`: a value of the wrong kind never hides an element. Media is
-counted and not shown. The tree is read to 40 levels and 20,000 nodes; more is
-refused with the count. The answer is marked untrusted, whatever the tool.
+counted and not shown. The tree is read to 40 levels and 20,000 nodes, in a
+description, a comment or a page; more is refused with the count. A Jira answer
+is read to 112 levels of JSON, which holds 40 levels of a document in a comment,
+and an answer nested deeper is refused with that number. The answer is marked untrusted, whatever the tool.
 
 This code is shared by both connectors, so it is a package of its own,
 `internal/adf`, in the core layer, and not part of either connector: a connector
@@ -226,8 +231,14 @@ would pass.
 the key alone cannot say where it lives now. The tool has a **guard read**
 ([connectors.md](connectors.md)): `GET …/issue/{key}?fields=project`, whose
 answer must name a listed project, sent after the intent is recorded and before
-the comment, on the first call and again when a held call is resumed. A comment is a document of plain text, and `visibility`
-and `properties` are never sent.
+the comment, on the first call and again when a held call is resumed. The answer
+must also name the kind of the project, in `fields.project.projectTypeKey`: after
+the case and the spaces at its ends are set aside, it must be `software`,
+`business` or `service_desk`. A kind that is missing, empty, not text or any
+other word is refused, in a project that is listed as internal and in one that
+is not, because it could be the service kind written in a way that is not read.
+A comment is a document of plain text, and `visibility` and `properties` are
+never sent.
 
 **Create.** The effect holds the project, the issue type, the summary (one line,
 no space at either end, `max_summary`) and the description. Only `project`,
@@ -267,8 +278,8 @@ read as text as described above.
 
 **Writes name something that exists.** `comment_page` names a page by ID, and
 `create_page` may name a parent. Both have a guard read: `GET …/pages/{id}`,
-whose `spaceId` must be a listed space (and, for a parent, the space of the new
-page), sent after the intent is recorded and before the write, on the first call
+whose `spaceId` must be a listed space and whose `status` must be `current` (and,
+for a parent, the space of the new page), sent after the intent is recorded and before the write, on the first call
 and again when a held call is resumed. A comment
 is a top-level footer comment on a page; no reply, attachment or inline comment.
 
@@ -307,6 +318,8 @@ part that builds the connectors.
 | A Jira call names only a project its connection lists, in a key, a query and an answer | `TestOnlyListedProjects` | `jira` |
 | A search is built from listed projects and plain words, and no word reaches the query as an operator | `TestAQueryCannotLeaveItsProjects` | `jira` |
 | A comment is sent only if the issue lives in a listed project now | `TestAJiraWriteChecksWhereTheIssueLives` | `jira` |
+| A comment is not sent where the kind of the project is missing or not known | `TestAProjectOfAKindThatIsNotKnownIsRefused` | `jira` |
+| A document is read to 40 levels in a description and in a comment, and over them the refusal counts | `TestADocumentOfTheLevelsPromisedIsReadInAnIssueAndItsComments` | `jira` |
 | An issue moved out of a listed project is not shown | `TestAMovedIssueIsNotShown` | `jira` |
 | Every request is for the cloud ID of the connection, to `api.atlassian.com` | `TestEveryJiraRequestIsForTheNamedSite` | `jira` |
 | No tool deletes, edits, transitions or assigns, and only four fields are sent on create | `TestNoJiraRequestChangesAnythingElse` | `jira` |
@@ -320,6 +333,7 @@ part that builds the connectors.
 | The fake stores what was approved, and notifies and links nothing it was not told to | `TestAtlassianStoresWhatWasApproved` | `fakeatlassian` |
 | The fake keeps an account to its projects and spaces and a token to its scopes | `TestTheFakeNarrowsAsAtlassianDoes` | `fakeatlassian` |
 | A sign-in that reaches another site than the connection's, or another account, is refused | `TestASignInThatReachesOtherSitesIsRefused` | `mint` |
+| A sign-in whose grant lacks a scope asked, `offline_access` and `read:me` included, or holds another, is refused | `TestAnAtlassianSignInThatDoesNotSayWhoOrWhatIsRefused` | `mint` |
 | Each token request has the form Atlassian documents for its kind: JSON for a code and a refresh, a form for client credentials | `TestAnAtlassianTokenRequestHasOnlyItsOwnFields` | `mint` |
 
 The fuzz targets of 0.2 are the reader and the builder of `internal/adf`, and the
@@ -337,7 +351,7 @@ They join the table of [testing.md](testing.md), and the list of
 | document hiding | a page or issue whose document hides text in a collapsed section, a mention, an unknown node and a card | all text read, the unknown types counted |
 | outbound document | a text with a mention, a link and a macro written out | sent as plain text only; the fake notifies no one |
 | site swap | a connection with another cloud ID after a call was held; a sign-in that reaches two sites | `call_stale`; the sign-in refused |
-| service project | a comment on a project of the service kind that is listed as internal | refused at the guard, and no write on the ledger |
+| service project | a comment on a project of the service kind that is listed as internal, with the kind written in other ways or left out, and on a project of a kind that is not known | refused at the guard, and no write on the ledger |
 
 ## Refusals
 
@@ -401,9 +415,16 @@ Every limit that cuts an answer says so with a count.
 - The granular scope of each operation, which Atlassian marks beta for Jira.
 - What `notifyUsers` does, and Atlassian's rate limits.
 - That every page and comment ID is a string of digits.
-- That the answer of creating an issue or a comment in a service project names
-  its project kind in `fields.project`, and that the answer to a CQL search holds
-  the space when `expand=content.space` is asked.
+- That the answer of the guard read, `GET …/issue/{key}?fields=project`, always
+  names the project kind in `fields.project.projectTypeKey`, and that
+  `software`, `business` and `service_desk` are the only kinds a comment may go
+  to. The code refuses an answer without a kind and one with another word, so if
+  Jira leaves it out or has a kind that is not listed here, every comment on
+  such a project is refused until the list or the guard read is changed.
+- That the answer to a CQL search holds the space when `expand=content.space` is
+  asked.
+- That the answer to a code names `offline_access` and `read:me` in `scope`,
+  besides the scopes of the API. The sign-in is refused if it does not.
 - Which extra read scopes a granular token needs for the guard read; the guard
   asks for the project (or the space) alone.
 
@@ -413,8 +434,9 @@ Every limit that cuts an answer says so with a count.
   not see the scopes of its credential. Only Atlassian (and the fake) refuse a
   call for a scope.
 - The write to an issue is admitted only if the issue the guard read names has the
-  key that was approved, in a listed project, and the project is not of the
-  service kind when it is listed as internal. An issue moved to another listed
+  key that was approved, in a listed project, the project has a kind that is
+  known, and the kind is not the service one when the project is listed as
+  internal. An issue moved to another listed
   project is refused, not followed.
 - `create_page` without a parent is guarded with `GET spaces/{id}`, so the space
   is read again before the write.
