@@ -72,6 +72,19 @@ listed test does not exist in the repository once the part that owns it is in.
 | A Slack call names only a channel its connection lists, by its ID, and never a user or a direct message | `TestOnlyListedChannels` | `slack` |
 | A Slack message is sent so that no mention, disguised link or date in it is read as one | `TestNothingIsAControlSequence` | `slack` |
 | What Slack shows of a posted message is what was approved; it notifies nobody and fetches no address | `TestSlackShowsWhatWasApproved` | `fakeslack` |
+| A Jira call names only a project its connection lists, in a key, a query and an answer | `TestOnlyListedProjects` | `jira` |
+| A Jira search is built from listed projects and plain words, and no word reaches the query as an operator | `TestAQueryCannotLeaveItsProjects` | `jira` |
+| A comment on a Jira issue is sent only if the issue lives in a listed project now | `TestAJiraWriteChecksWhereTheIssueLives` | `jira` |
+| An issue moved out of a listed project is not shown | `TestAMovedIssueIsNotShown` | `jira` |
+| Every Jira request is for the cloud ID of the connection, to `api.atlassian.com` | `TestEveryJiraRequestIsForTheNamedSite` | `jira` |
+| No Jira tool deletes, edits, transitions or assigns, and only four fields are sent on create | `TestNoJiraRequestChangesAnythingElse` | `jira` |
+| A Confluence call names only a space its connection lists, by key and by ID | `TestOnlyListedSpaces` | `confluence` |
+| A Confluence search is built from listed spaces and plain words | `TestASearchCannotLeaveItsSpaces` | `confluence` |
+| A page or a comment is written only if the page is in a listed space now | `TestAConfluenceWriteChecksWhereThePageLives` | `confluence` |
+| Every Confluence request is for the cloud ID of the connection | `TestEveryConfluenceRequestIsForTheNamedSite` | `confluence` |
+| No Confluence tool updates, moves, trashes or deletes | `TestNoConfluenceRequestChangesAnythingElse` | `confluence` |
+| What Atlassian stores of a document is what was approved; it notifies and links nothing that was not told to | `TestAtlassianStoresWhatWasApproved` | `fakeatlassian` |
+| The fake keeps an account to its projects and spaces and a token to its scopes | `TestTheFakeNarrowsAsAtlassianDoes` | `fakeatlassian` |
 | A write that the provider may have done is kept as unresolved, not as failed | `TestAnAnswerThatDoesNotSayWhatBecameOfAWrite` | `broker` |
 | A listed operation that cannot be held to a closed schema stops its connection, and is named with the reason | `TestRefusalsAreListed` | `openapi` |
 | A path value cannot reach another path of an API document | `TestPathValuesReachNoOtherOperation` | `openapi` |
@@ -140,6 +153,8 @@ listed test does not exist in the repository once the part that owns it is in.
 | Text shaped like a known token is found, with unseen characters anywhere in it | `TestNoUnseenCharacterAnywhereHidesAToken` | `scan` |
 | A token shape cut over several values is not shown | `TestATokenShapeCutIntoPartsIsRefused` | `respond` |
 | Every secret the vault opens is searched for | `TestTheScannerKnowsWhatTheVaultHolds` | `vault` |
+| A sign-in that reaches another site than the connection's, or another account, is refused | `TestASignInThatReachesOtherSitesIsRefused` | `mint` |
+| Each token request has the form Atlassian documents for its kind: JSON for a code and a refresh, a form for client credentials | `TestAnAtlassianTokenRequestHasOnlyItsOwnFields` | `mint` |
 | Every minted access token is searched for | `TestTheScannerKnowsEveryAccessToken` | `mint` |
 | A result over its cap is cut and says what was left out | `TestAResultOverItsCapIsCutAndSaysSo` | `respond` |
 | A provider's error body never reaches the agent | `TestErrorBodiesAreNotPassedThrough` | `respond` |
@@ -199,12 +214,9 @@ The helper runs on the client's host and is described in [login-helper.md](login
 ## Release 0.2
 
 The guard read, the documents of Atlassian, the login helper and the connectors
-for Microsoft 365 are in the tables above. The invariants of Jira and Confluence are
-written, each with its test, on [connectors-atlassian.md](connectors-atlassian.md).
-They move into the tables above when the
-packages that own them exist, together with the entries that name those packages
-in `internal/archtest`: the check of this page reads the owners from there, and a
-row for a package that is not yet in it would fail.
+for Microsoft 365, Jira and Confluence are in the tables above. The check of this
+page reads the owners from `internal/archtest`: a row for a package that is not
+in it would fail.
 
 ## Who is defended against
 

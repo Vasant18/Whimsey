@@ -1,0 +1,8 @@
+args    {"space":"ENG","limit":5,"page_cursor":"eyJpZCI6Ij0ifQ"}
+tree    {"ctx":{"connection":"confluence","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"limit":5,"page_cursor":"eyJpZCI6Ij0ifQ","risk":"read","space":"ENG","space_id":"1000001","tool":"list_pages","tool_version":1}}
+
+GET /ex/confluence/{0e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b}/wiki/api/v2/spaces/{1000001}/pages?cursor=eyJpZCI6Ij0ifQ&limit=5&status=current
+Accept: application/json
+read only: true
+
+

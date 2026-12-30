@@ -1,0 +1,8 @@
+args    {"key":"DOCS-7"}
+tree    {"ctx":{"connection":"jira","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"key":"DOCS-7","max_comments":10,"risk":"read","tool":"get_issue","tool_version":1}}
+
+GET /ex/jira/{0e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b}/rest/api/3/issue/{DOCS-7}?fields=summary%2Cdescription%2Cstatus%2Cissuetype%2Cproject%2Creporter%2Ccreated%2Cupdated%2Ccomment
+Accept: application/json
+read only: true
+
+

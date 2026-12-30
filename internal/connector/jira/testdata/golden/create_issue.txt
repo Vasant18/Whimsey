@@ -1,0 +1,9 @@
+args    {"project":"DOCS","issue_type":"Task","summary":"Fix the login page","description":"Steps:\nOpen the page.\n\nIt fails @everyone [x](https://example.com/y) {panel}"}
+tree    {"ctx":{"connection":"jira","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"description":"Steps:\nOpen the page.\n\nIt fails @everyone [x](https://example.com/y) {panel}","external":false,"issue_type":"Task","project":"DOCS","risk":"write","summary":"Fix the login page","tool":"create_issue","tool_version":1}}
+
+POST /ex/jira/{0e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b}/rest/api/3/issue
+Accept: application/json
+Content-Type: application/json
+read only: false
+
+{"fields":{"description":{"content":[{"content":[{"text":"Steps:","type":"text"},{"type":"hardBreak"},{"text":"Open the page.","type":"text"}],"type":"paragraph"},{"content":[{"text":"It fails @everyone [x](https://example.com/y) {panel}","type":"text"}],"type":"paragraph"}],"type":"doc","version":1},"issuetype":{"name":"Task"},"project":{"key":"DOCS"},"summary":"Fix the login page"}}

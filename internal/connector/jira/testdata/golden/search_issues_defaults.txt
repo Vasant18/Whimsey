@@ -1,0 +1,8 @@
+args    {}
+tree    {"ctx":{"connection":"jira","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"issue_type":"","limit":20,"page_cursor":"","projects":["SUP","DOCS","OPS"],"risk":"read","tool":"search_issues","tool_version":1,"updated_after_days":0,"words":[]}}
+
+GET /ex/jira/{0e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b}/rest/api/3/search/jql?fields=summary%2Cstatus%2Cissuetype%2Cproject%2Cupdated&jql=project+in+%28%22SUP%22%2C%22DOCS%22%2C%22OPS%22%29+ORDER+BY+updated+DESC&maxResults=20
+Accept: application/json
+read only: true
+
+

@@ -1,0 +1,8 @@
+args    {"words":["login"]}
+tree    {"ctx":{"connection":"confluence","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"limit":25,"risk":"read","spaces":["ENG","HELP","HR"],"start":0,"tool":"search_pages","tool_version":1,"words":["login"]}}
+
+GET /ex/confluence/{0e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b}/wiki/rest/api/search?cql=type+%3D+page+AND+space+in+%28%22ENG%22%2C%22HELP%22%2C%22HR%22%29+AND+text+~+%22login%22&expand=content.space&limit=25&start=0
+Accept: application/json
+read only: true
+
+

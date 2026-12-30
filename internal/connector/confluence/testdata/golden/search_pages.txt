@@ -1,0 +1,8 @@
+args    {"space":"HELP","words":["login","timeout"],"limit":5,"start":10}
+tree    {"ctx":{"connection":"confluence","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"limit":5,"risk":"read","spaces":["HELP"],"start":10,"tool":"search_pages","tool_version":1,"words":["login","timeout"]}}
+
+GET /ex/confluence/{0e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b}/wiki/rest/api/search?cql=type+%3D+page+AND+space+%3D+%22HELP%22+AND+text+~+%22login%22+AND+text+~+%22timeout%22&expand=content.space&limit=5&start=10
+Accept: application/json
+read only: true
+
+

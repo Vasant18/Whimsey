@@ -1,0 +1,16 @@
+args    {"space":"ENG","title":"Notes","body":"Hello."}
+tree    {"ctx":{"connection":"confluence","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"body":"Hello.","external":false,"parent_id":"","risk":"write","space":"ENG","space_id":"1000001","title":"Notes","tool":"create_page","tool_version":1}}
+
+POST /ex/confluence/{0e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b}/wiki/api/v2/pages
+Accept: application/json
+Content-Type: application/json
+read only: false
+
+{"body":{"representation":"atlas_doc_format","value":"{\"content\":[{\"content\":[{\"text\":\"Hello.\",\"type\":\"text\"}],\"type\":\"paragraph\"}],\"type\":\"doc\",\"version\":1}"},"spaceId":"1000001","status":"current","title":"Notes"}
+
+guard
+GET /ex/confluence/{0e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b}/wiki/api/v2/spaces/{1000001}
+Accept: application/json
+read only: true
+
+

@@ -1,0 +1,16 @@
+args    {"page_id":"12345","body":"Looking into it.\n\nWill report back."}
+tree    {"ctx":{"connection":"confluence","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"body":"Looking into it.\n\nWill report back.","external":true,"page_id":"12345","risk":"write","tool":"comment_page","tool_version":1}}
+
+POST /ex/confluence/{0e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b}/wiki/api/v2/footer-comments
+Accept: application/json
+Content-Type: application/json
+read only: false
+
+{"body":{"representation":"atlas_doc_format","value":"{\"content\":[{\"content\":[{\"text\":\"Looking into it.\",\"type\":\"text\"}],\"type\":\"paragraph\"},{\"content\":[{\"text\":\"Will report back.\",\"type\":\"text\"}],\"type\":\"paragraph\"}],\"type\":\"doc\",\"version\":1}"},"pageId":"12345"}
+
+guard
+GET /ex/confluence/{0e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b}/wiki/api/v2/pages/{12345}
+Accept: application/json
+read only: true
+
+
