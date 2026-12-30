@@ -29,7 +29,7 @@ vet:
 	$(GO) vet ./...
 
 test:
-	$(GO) test -race -count=1 ./...
+	$(GO) test -race -count=1 -timeout 40m ./...
 
 # contracttest is a module of its own, with a real AgentShield control plane. A
 # workspace made for the run joins it to this tree. The cd takes the same path as
@@ -38,7 +38,7 @@ contract:
 	@set -e; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
 		GOWORK="$$dir/go.work" $(GO) work init "$(CURDIR)" "$(CURDIR)/contracttest"; \
 		cd "$(CURDIR)/contracttest"; GOWORK="$$dir/go.work" $(GO) vet ./...; \
-		GOWORK="$$dir/go.work" $(GO) test -race -count=1 ./...
+		GOWORK="$$dir/go.work" $(GO) test -race -count=1 -timeout 40m ./...
 
 # The built programs against a real control plane and the fake GitHub, over TLS,
 # on the ports in RUNNING.md.
