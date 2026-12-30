@@ -22,7 +22,7 @@ var (
 // owners maps the Where column of security.md to the folder whose tests keep
 // the promise. The promise is due once that folder exists.
 var owners = map[string]string{
-	"archtest": "internal/archtest", "broker": "internal/broker", "chain": "internal/chain",
+	"adf": "internal/adf", "archtest": "internal/archtest", "broker": "internal/broker", "chain": "internal/chain",
 	"connector": "internal/connector", "contracttest": "contracttest", "egress": "internal/egress",
 	"export": "internal/broker", "fakeslack": "internal/fakeslack", "slack": "internal/connector/slack",
 	"github": "internal/connector/github", "gmail": "internal/connector/gmail", "gcalendar": "internal/connector/gcalendar",
