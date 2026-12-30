@@ -204,3 +204,49 @@ func TestDocumentedEffectFields(t *testing.T) {
 		t.Fatalf("only %d fields were read from connectors.md", found)
 	}
 }
+
+// The keys that name a directory, a mailbox or a site are checked in their form
+// before any connector sees them.
+func TestTheKeysOfASiteAreChecked(t *testing.T) {
+	const id = "abcdef01-abcd-4bcd-8bcd-abcdef012345"
+	c := conn()
+	c.Tenant, c.CloudID, c.Mailbox = id, id, "support@acme.example"
+	if err := c.Check(); err != nil {
+		t.Fatal(err)
+	}
+	if !c.NamesASite() || conn().NamesASite() {
+		t.Error("NamesASite")
+	}
+	for _, only := range []Connection{{Tenant: id}, {Mailbox: "a@b.example"}, {CloudID: id}} {
+		if !only.NamesASite() {
+			t.Errorf("%+v names no site", only)
+		}
+	}
+	// A capital in any one group is refused.
+	parts := strings.Split(id, "-")
+	for i := range parts {
+		loud := slices.Clone(parts)
+		loud[i] = strings.ToUpper(loud[i])
+		c := conn()
+		c.Tenant = strings.Join(loud, "-")
+		if err := c.Check(); err == nil {
+			t.Errorf("a capital in group %d accepted", i)
+		}
+	}
+	for name, change := range map[string]func(*Connection){
+		"a tenant in capitals":    func(c *Connection) { c.Tenant = strings.ToUpper(id) },
+		"a short tenant":          func(c *Connection) { c.Tenant = id[1:] },
+		"a tenant with a suffix":  func(c *Connection) { c.Tenant = id + "0" },
+		"a tenant that is a name": func(c *Connection) { c.Tenant = "common" },
+		"a tenant with a line":    func(c *Connection) { c.Tenant = id + "\n" },
+		"a cloud ID in capitals":  func(c *Connection) { c.CloudID = strings.ToUpper(id) },
+		"a cloud ID with spaces":  func(c *Connection) { c.CloudID = " " + id },
+		"a long mailbox":          func(c *Connection) { c.Mailbox = strings.Repeat("a", 255) },
+	} {
+		c := conn()
+		change(&c)
+		if err := c.Check(); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}

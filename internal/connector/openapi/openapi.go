@@ -89,8 +89,8 @@ func check(c connector.Connection) error {
 	switch {
 	case c.Connector != connectorName:
 		return errors.New("the connection is for another connector")
-	case c.AppID != 0 || c.InstallationID != 0:
-		return errors.New("an openapi connection takes no app or installation")
+	case c.AppID != 0 || c.InstallationID != 0 || c.NamesASite():
+		return errors.New("an openapi connection takes no app, installation, tenant, mailbox or cloud_id")
 	case c.Document == "" || len(c.DocumentData) == 0:
 		return errors.New("the connection names no document, or it was not read")
 	case len(c.Operations) == 0:

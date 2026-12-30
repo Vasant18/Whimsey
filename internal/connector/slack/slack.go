@@ -88,8 +88,8 @@ func read(c connector.Connection) (settings, error) {
 	switch {
 	case c.Connector != connectorName:
 		return fail("the connection is for another connector")
-	case c.AppID != 0 || c.InstallationID != 0 || c.Auth != (connector.Auth{}) || c.Document != "" || c.Operations != nil:
-		return fail("a slack connection takes no app, installation, auth, document or operation")
+	case c.AppID != 0 || c.InstallationID != 0 || c.Auth != (connector.Auth{}) || c.Document != "" || c.Operations != nil || c.NamesASite():
+		return fail("a slack connection takes no app, installation, auth, document, operation, tenant, mailbox or cloud_id")
 	case len(s.channels) == 0:
 		return fail("channels lists no channel")
 	case s.text < 0 || s.text > maxSent:

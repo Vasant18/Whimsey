@@ -7,7 +7,7 @@
   "required": ["schema", "connector", "credential", "mode"],
   "properties": {
     "schema": { "const": "whimsey.connection/1" },
-    "connector": { "enum": ["github", "slack", "gmail", "gcalendar", "openapi"] },
+    "connector": { "enum": ["github", "slack", "gmail", "gcalendar", "openapi", "outlook", "outlookcalendar", "jira", "confluence"] },
     "credential": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
     "mode": { "enum": ["shared", "user"] },
     "user": { "type": "string", "maxLength": 254 },
@@ -17,6 +17,21 @@
     "app_id": { "type": "integer", "minimum": 1 },
     "installation_id": { "type": "integer", "minimum": 1 },
     "document": { "type": "string", "description": "openapi: path of the JSON document" },
+    "tenant": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "outlook, outlookcalendar: the directory the credential belongs to, lower case. The credential's token address must name it."
+    },
+    "mailbox": {
+      "type": "string",
+      "maxLength": 254,
+      "description": "outlook, outlookcalendar: the one mailbox of an app-only connection, as an address in the form of the other connectors. Never with user."
+    },
+    "cloud_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "jira, confluence: the site's cloud ID, lower case. It is the only one that appears in a path."
+    },
     "auth": {
       "type": "object",
       "additionalProperties": false,
@@ -37,6 +52,16 @@
       "properties": { "target": { "type": "string" } }
     }
   },
+  "allOf": [
+    {
+      "if": { "properties": { "connector": { "enum": ["outlook", "outlookcalendar"] } }, "required": ["connector"] },
+      "then": { "required": ["tenant"] }
+    },
+    {
+      "if": { "properties": { "connector": { "enum": ["jira", "confluence"] } }, "required": ["connector"] },
+      "then": { "required": ["cloud_id"] }
+    }
+  ],
   "$defs": {
     "strings": { "type": "array", "items": { "type": "string" } },
     "bounds": {
@@ -69,7 +94,51 @@
         "max_subject": { "type": "integer", "minimum": 1, "maximum": 998 },
         "max_body": { "type": "integer", "minimum": 1, "maximum": 65536 },
         "max_text": { "type": "integer", "minimum": 1, "maximum": 40000 },
-        "footer": { "type": "boolean" }
+        "footer": { "type": "boolean" },
+        "read_folders": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9_=-]{1,512}$" },
+          "description": "outlook: folder IDs, as a message names them in parentFolderId."
+        },
+        "projects": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,9}$" },
+          "description": "jira: project keys."
+        },
+        "internal_projects": {
+          "type": "array",
+          "maxItems": 50,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{1,9}$" },
+          "description": "jira: projects whose writes are not external. Each is also in projects."
+        },
+        "issue_types": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 60 },
+          "description": "jira: issue type names create_issue may use."
+        },
+        "max_summary": { "type": "integer", "minimum": 1, "maximum": 255, "default": 200 },
+        "spaces": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 20,
+          "propertyNames": { "pattern": "^[A-Za-z0-9~][A-Za-z0-9_.-]{0,254}$" },
+          "additionalProperties": { "type": "string", "pattern": "^[1-9][0-9]{0,18}$" },
+          "description": "confluence: space key to the space's numeric ID."
+        },
+        "internal_spaces": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": { "type": "string" },
+          "description": "confluence: space keys whose writes are not external. Each is also a key of spaces."
+        }
       }
     },
     "operation": {

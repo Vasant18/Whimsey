@@ -4,10 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"regexp"
 	"slices"
 
 	"github.com/Vasant18/whimsey/internal/model"
 )
+
+var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 // Mode says who a connection acts for.
 type Mode string
@@ -39,6 +42,9 @@ type Connection struct {
 	AppID          int64       `toml:"app_id"`
 	InstallationID int64       `toml:"installation_id"`
 	Document       string      `toml:"document"`
+	Tenant         string      `toml:"tenant"`
+	Mailbox        string      `toml:"mailbox"`
+	CloudID        string      `toml:"cloud_id"`
 	Auth           Auth        `toml:"auth"`
 	Bounds         Bounds      `toml:"bounds"`
 	Operations     []Operation `toml:"operation"`
@@ -46,6 +52,10 @@ type Connection struct {
 	RecordContent  bool        `toml:"record_content"`
 	Selftest       Selftest    `toml:"selftest"`
 }
+
+// NamesASite reports a key that names a Microsoft directory, a mailbox or an
+// Atlassian site. Only the connectors of those providers take one.
+func (c Connection) NamesASite() bool { return c.Tenant != "" || c.Mailbox != "" || c.CloudID != "" }
 
 // Auth is how the generic connector sends its credential.
 type Auth struct {
@@ -80,6 +90,13 @@ type Bounds struct {
 	MaxBody          int               `toml:"max_body"`
 	MaxText          int               `toml:"max_text"`
 	Footer           bool              `toml:"footer"`
+	ReadFolders      []string          `toml:"read_folders"`
+	Projects         []string          `toml:"projects"`
+	InternalProjects []string          `toml:"internal_projects"`
+	IssueTypes       []string          `toml:"issue_types"`
+	MaxSummary       int               `toml:"max_summary"`
+	Spaces           map[string]string `toml:"spaces"`
+	InternalSpaces   []string          `toml:"internal_spaces"`
 }
 
 // Only refuses a bound that is set and not in the list.
@@ -133,6 +150,12 @@ func (c Connection) Check() error {
 		return fail("agents is empty; remove the key to serve every agent")
 	case c.Mode == ModeUser && (c.User == "" || len(c.User) > 254 || len(c.Agents) == 0):
 		return fail("a user connection needs a user and the agents that may use it")
+	case c.Tenant != "" && !uuid.MatchString(c.Tenant):
+		return fail("tenant is a directory ID in lower case: eight, four, four, four and twelve hexadecimal digits")
+	case c.CloudID != "" && !uuid.MatchString(c.CloudID):
+		return fail("cloud_id is a site's ID in lower case: eight, four, four, four and twelve hexadecimal digits")
+	case len(c.Mailbox) > 254:
+		return fail("mailbox is at most 254 characters")
 	}
 	for _, a := range c.Agents {
 		if !model.ValidAgentName(a) {

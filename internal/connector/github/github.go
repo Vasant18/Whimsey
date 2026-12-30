@@ -88,8 +88,8 @@ func read(c connector.Connection) (settings, error) {
 		return fail("the connection is for another connector")
 	case c.AppID <= 0 || c.InstallationID <= 0:
 		return fail("a github connection needs app_id and installation_id")
-	case c.Auth != (connector.Auth{}) || c.Document != "" || c.Operations != nil:
-		return fail("a github connection takes no auth, document or operation")
+	case c.Auth != (connector.Auth{}) || c.Document != "" || c.Operations != nil || c.NamesASite():
+		return fail("a github connection takes no auth, document, operation, tenant, mailbox or cloud_id")
 	case len(s.repos) == 0:
 		return fail("repos lists no repository")
 	case s.title < 0 || s.title > maxTitle:

@@ -95,8 +95,8 @@ func read(c connector.Connection) (settings, error) {
 		return fail("the connection is for another connector")
 	case c.Mode != connector.ModeUser:
 		return fail("a gmail connection acts for one person: mode is user")
-	case c.AppID != 0 || c.InstallationID != 0 || c.Auth != (connector.Auth{}) || c.Document != "" || c.Operations != nil:
-		return fail("a gmail connection takes no app, installation, auth, document or operation")
+	case c.AppID != 0 || c.InstallationID != 0 || c.Auth != (connector.Auth{}) || c.Document != "" || c.Operations != nil || c.NamesASite():
+		return fail("a gmail connection takes no app, installation, auth, document, operation, tenant, mailbox or cloud_id")
 	case s.subject < 0 || s.subject > mostSubject:
 		return fail(fmt.Sprintf("max_subject is from 1 to %d", mostSubject))
 	case s.body < 0 || s.body > mostBody:
