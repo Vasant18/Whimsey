@@ -259,3 +259,38 @@ func TestAPortAlreadyInUseIsAnError(t *testing.T) {
 		t.Error("listened twice")
 	}
 }
+
+// A provider that documents no PKCE is sent none, and the others are sent it.
+func TestAProviderWithNoPKCEIsSentNone(t *testing.T) {
+	with, err := Start(app(t), asked(t), "support@acme.example", 0, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(with.URL())
+	if u.Query().Get("code_challenge") == "" || u.Query().Get("code_challenge_method") != "S256" || len(with.Verifier()) == 0 {
+		t.Errorf("a provider that takes PKCE got none: %s", with.URL())
+	}
+
+	a := app(t)
+	a.NoPKCE = true
+	without, err := Start(a, asked(t), "support@acme.example", 0, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ = url.Parse(without.URL())
+	for key := range u.Query() {
+		if strings.HasPrefix(key, "code_") {
+			t.Errorf("%s was sent to a provider that documents no PKCE", key)
+		}
+	}
+	if len(without.Verifier()) != 0 || u.Query().Get("state") == "" || u.Query().Get("redirect_uri") != without.RedirectURI() {
+		t.Errorf("verifier %q: %s", without.Verifier(), without.URL())
+	}
+	// The state still protects the redirect, with or without PKCE.
+	if _, err := without.Pasted(without.RedirectURI() + "?code=abc&state=other"); err == nil {
+		t.Error("a redirect with another state was taken")
+	}
+	if code, err := without.Pasted(without.RedirectURI() + "?code=abc&state=" + u.Query().Get("state")); err != nil || string(code) != "abc" {
+		t.Errorf("%q %v", code, err)
+	}
+}

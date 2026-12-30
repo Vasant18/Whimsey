@@ -35,14 +35,18 @@ type document struct {
 	revokeURL    []byte
 	account      []byte
 	seed         []byte
-	scopes       []string
+	// bodyFormat and clientAuth say how a provider is asked for tokens. They are
+	// nil where the entry says nothing, which reads as the first release did.
+	bodyFormat []byte
+	clientAuth []byte
+	scopes     []string
 }
 
 // encodeRefresh writes an oauth-refresh document, again without making a string
 // of a secret. The caller overwrites it.
 func (d *document) encodeRefresh() ([]byte, error) {
 	size := 256
-	for _, b := range [][]byte{d.clientID, d.clientSecret, d.refreshToken, d.tokenURL, d.revokeURL, d.account} {
+	for _, b := range [][]byte{d.clientID, d.clientSecret, d.refreshToken, d.tokenURL, d.revokeURL, d.account, d.bodyFormat} {
 		size += 6*len(b) + 2
 	}
 	for _, s := range d.scopes {
@@ -69,6 +73,9 @@ func (d *document) encodeRefresh() ([]byte, error) {
 	}
 	if d.account != nil {
 		add("account", d.account)
+	}
+	if d.bodyFormat != nil {
+		add("body_format", d.bodyFormat)
 	}
 	out = append(out, `,"scopes":[`...)
 	for i, s := range d.scopes {
@@ -146,6 +153,10 @@ func (d *document) field(name string) *[]byte {
 		return &d.revokeURL
 	case d.kind == KindOAuthRefresh && name == "account":
 		return &d.account
+	case d.kind == KindOAuthRefresh && name == "body_format":
+		return &d.bodyFormat
+	case d.kind == KindOAuthClient && name == "client_auth":
+		return &d.clientAuth
 	}
 	return nil
 }
@@ -292,6 +303,12 @@ func (d *document) check(seen map[string]bool) error {
 		if seen["account"] && !text(d.account, 3, 254) {
 			return d.fail("account must be the address that consented")
 		}
+		if seen["body_format"] && string(d.bodyFormat) != "form" && string(d.bodyFormat) != "json" {
+			return d.fail("body_format is form or json")
+		}
+		if seen["client_auth"] && string(d.clientAuth) != "basic" && string(d.clientAuth) != "body" {
+			return d.fail("client_auth is basic or body")
+		}
 	}
 	return nil
 }
@@ -330,4 +347,11 @@ func httpsURL(b []byte) bool {
 	}
 	u, err := url.Parse(string(b))
 	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Opaque == ""
+}
+
+func orDefault(b []byte, fallback string) string {
+	if b == nil {
+		return fallback
+	}
+	return string(b)
 }

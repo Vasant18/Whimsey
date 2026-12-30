@@ -53,6 +53,9 @@ type App struct {
 	ClientID                     string
 	ClientSecret                 []byte
 	AuthURL, TokenURL, RevokeURL string
+	// NoPKCE is for a provider that documents none: the state and the exact
+	// redirect address protect the sign-in, and no verifier is made.
+	NoPKCE bool
 }
 
 // ReadApp reads the client file Google gives for a desktop app.
@@ -78,7 +81,7 @@ func ReadApp(data []byte) (App, error) {
 	if !found {
 		return App{}, bad
 	}
-	return App{in.ClientID, []byte(in.ClientSecret), in.AuthURI, in.TokenURI, base + "/revoke"}, nil
+	return App{ClientID: in.ClientID, ClientSecret: []byte(in.ClientSecret), AuthURL: in.AuthURI, TokenURL: in.TokenURI, RevokeURL: base + "/revoke"}, nil
 }
 
 // endpoint reports an https URL with nothing after its path and nothing that
@@ -122,7 +125,10 @@ func Start(app App, ask []string, account string, port int, listen bool) (*Flow,
 	if port < 0 || port > 65535 {
 		return nil, errors.New("the port is from 1 to 65535")
 	}
-	f := &Flow{state: random(), verifier: []byte(random()), result: make(chan result, 1)}
+	f := &Flow{state: random(), result: make(chan result, 1)}
+	if !app.NoPKCE {
+		f.verifier = []byte(random())
+	}
 	var listener net.Listener
 	if listen {
 		var err error
@@ -136,13 +142,17 @@ func Start(app App, ask []string, account string, port int, listen bool) (*Flow,
 	}
 	host := "127.0.0.1:" + strconv.Itoa(port)
 	f.redirect = "http://" + host + path
-	challenge := sha256.Sum256(f.verifier)
-	f.address = app.AuthURL + "?" + url.Values{
+	query := url.Values{
 		"client_id": {app.ClientID}, "redirect_uri": {f.redirect}, "response_type": {"code"},
 		"scope": {strings.Join(append([]string{"openid", "email"}, ask...), " ")}, "state": {f.state},
-		"code_challenge": {base64.RawURLEncoding.EncodeToString(challenge[:])}, "code_challenge_method": {"S256"},
 		"access_type": {"offline"}, "prompt": {"consent"}, "login_hint": {account},
-	}.Encode()
+	}
+	if !app.NoPKCE {
+		challenge := sha256.Sum256(f.verifier)
+		query.Set("code_challenge", base64.RawURLEncoding.EncodeToString(challenge[:]))
+		query.Set("code_challenge_method", "S256")
+	}
+	f.address = app.AuthURL + "?" + query.Encode()
 	if listener != nil {
 		f.server = &http.Server{
 			Handler: f.handler(host), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 10 * time.Second,

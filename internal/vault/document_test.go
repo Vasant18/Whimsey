@@ -206,6 +206,9 @@ func FuzzDocument(f *testing.F) {
 			f.Add(i, doc(f, fields))
 		}
 	}
+	f.Add(2, []byte(`{"client_id":"c","client_secret":"cccccccc","refresh_token":"rrrrrrrr","token_url":"https://x.example/t","scopes":["a"],"body_format":"json"}`))
+	f.Add(3, []byte(`{"client_id":"c","client_secret":"cccccccc","token_url":"https://x.example/t","scopes":["a"],"client_auth":"body"}`))
+	f.Add(2, []byte(`{"client_id":"c","client_secret":"cccccccc","refresh_token":"rrrrrrrr","token_url":"https://x.example/t","scopes":["a"],"body_format":"xml"}`))
 	f.Fuzz(func(t *testing.T, i int, data []byte) {
 		kind := kinds[uint(i)%uint(len(kinds))]
 		d, err := parseDocument(kind, data)
@@ -221,5 +224,16 @@ func FuzzDocument(f *testing.F) {
 		if tree[key] != string(d.primary()) {
 			t.Errorf("read another value than JSON does: %q", data)
 		}
+		if v, ok := tree["body_format"]; ok && kind == KindOAuthRefresh && (v != string(d.bodyFormat) || v != "form" && v != "json") {
+			t.Errorf("body_format %v read as %q: %q", v, d.bodyFormat, data)
+		}
+		if v, ok := tree["client_auth"]; ok && kind == KindOAuthClient && (v != string(d.clientAuth) || v != "basic" && v != "body") {
+			t.Errorf("client_auth %v read as %q: %q", v, d.clientAuth, data)
+		}
+		if has(tree, "body_format") && kind != KindOAuthRefresh || has(tree, "client_auth") && kind != KindOAuthClient {
+			t.Errorf("a key of another kind was accepted: %q", data)
+		}
 	})
 }
+
+func has(tree map[string]any, key string) bool { _, ok := tree[key]; return ok }

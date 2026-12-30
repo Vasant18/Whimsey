@@ -442,6 +442,9 @@ func (b *Broker) Revoke(ctx context.Context, connection string) ([]Revoked, erro
 			b.logf("revoking %s: %v", name, err)
 		case asked:
 			r.Answer = "the provider revoked the refresh token"
+		case info.Kind == vault.KindOAuthRefresh:
+			// A refresh token lives on at a provider that has no call to end it.
+			r.Reached, r.Answer = false, "the provider has no call for this: the token may still work there until the app is removed in the provider's settings"
 		}
 		if err := b.erase(info, r.Answer); err != nil {
 			return out, err

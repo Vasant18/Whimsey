@@ -34,6 +34,15 @@ type SignIn struct {
 	Account string `json:"account"`
 	// CA is trusted for this exchange, in place of the system's roots.
 	CA []byte `json:"ca,omitempty"`
+
+	// BodyFormat is how the code is exchanged, and how the credential's refresh
+	// tokens are then asked for: "form", the default, or "json".
+	BodyFormat string `json:"body_format,omitempty"`
+	// NoPKCE is for a provider that documents none: no verifier is sent.
+	NoPKCE bool `json:"no_pkce,omitempty"`
+	// NoRevoke is for a provider with no endpoint to revoke a token at, so that
+	// a missing revoke URL is said and not forgotten.
+	NoRevoke bool `json:"no_revoke,omitempty"`
 }
 
 // Destinations are where a new credential may be sent.
@@ -58,7 +67,13 @@ func (s SignIn) check() error {
 		return errors.New("the client ID or client secret is missing")
 	case !visibleText(s.Code, 2048):
 		return errors.New("there is no code")
-	case !verifierOf.Match(s.Verifier):
+	case s.BodyFormat != "" && s.BodyFormat != "form" && s.BodyFormat != "json":
+		return errors.New("the body format is form or json")
+	case s.NoRevoke && s.RevokeURL != "":
+		return errors.New("a revoke URL was given for a provider that has none")
+	case s.NoPKCE && len(s.Verifier) > 0:
+		return errors.New("a verifier was given for a provider that takes none")
+	case !s.NoPKCE && !verifierOf.Match(s.Verifier):
 		return errors.New("the verifier is not one of PKCE")
 	case !redirectURI.MatchString(s.RedirectURI):
 		return errors.New("the redirect is not to this machine")
@@ -107,17 +122,17 @@ func (m *Minter) SignIn(ctx context.Context, credential string, s SignIn, to *De
 	}
 	// Both, before the code is spent: a token that cannot be revoked later is
 	// not asked for.
-	if !sealed.Allows(s.TokenURL) || !sealed.Allows(s.RevokeURL) {
+	if !sealed.Allows(s.TokenURL) || !s.NoRevoke && !sealed.Allows(s.RevokeURL) {
 		return nil, refuse(model.CodeBadRequest, "the origins of the credential must include those of the token and revoke URLs")
 	}
-	body := []byte(url.Values{
-		"grant_type": {"authorization_code"}, "code": {string(s.Code)}, "code_verifier": {string(s.Verifier)},
-		"client_id": {s.ClientID}, "client_secret": {string(s.ClientSecret)}, "redirect_uri": {s.RedirectURI},
-	}.Encode())
+	body, contentType, err := s.request()
+	if err != nil {
+		return nil, refuse(model.CodeBadRequest, "the sign-in is not whole: a value is not text")
+	}
 	defer clear(body)
 	response, err := m.net.Exchange(context.WithoutCancel(ctx), egress.Exchange{
 		Conn: "sign-in", URL: s.TokenURL, RootCAs: s.CA, Sealed: sealed, Body: body,
-		Header: map[string]string{"Accept": "application/json", "Content-Type": formType},
+		Header: map[string]string{"Accept": "application/json", "Content-Type": contentType},
 	})
 	if err != nil {
 		return nil, unreached("the token request", err)
@@ -136,6 +151,27 @@ func (m *Minter) SignIn(ctx context.Context, credential string, s SignIn, to *De
 		return nil, refuse(model.CodeUpstreamError, "the token endpoint failed")
 	}
 	return m.granted(credential, s, response.Body)
+}
+
+// request is the exchange of the code, in the form the provider documents.
+func (s SignIn) request() (body []byte, contentType string, err error) {
+	if s.BodyFormat == "json" {
+		pairs := []pair{{"grant_type", []byte("authorization_code")}, {"code", s.Code}}
+		if !s.NoPKCE {
+			pairs = append(pairs, pair{"code_verifier", s.Verifier})
+		}
+		pairs = append(pairs, pair{"client_id", []byte(s.ClientID)}, pair{"client_secret", s.ClientSecret}, pair{"redirect_uri", []byte(s.RedirectURI)})
+		body, err = jsonObject(pairs...)
+		return body, jsonType, err
+	}
+	form := url.Values{
+		"grant_type": {"authorization_code"}, "code": {string(s.Code)},
+		"client_id": {s.ClientID}, "client_secret": {string(s.ClientSecret)}, "redirect_uri": {s.RedirectURI},
+	}
+	if !s.NoPKCE {
+		form.Set("code_verifier", string(s.Verifier))
+	}
+	return []byte(form.Encode()), formType, nil
 }
 
 // granted reads the answer to a code and holds it to what was asked: the named
@@ -189,11 +225,18 @@ func (m *Minter) granted(credential string, s SignIn, data []byte) ([]byte, erro
 		value []byte
 	}{{"client_id", []byte(s.ClientID)}, {"client_secret", s.ClientSecret}, {"refresh_token", refresh},
 		{"token_url", []byte(s.TokenURL)}, {"revoke_url", []byte(s.RevokeURL)}, {"account", []byte(s.Account)}} {
+		// A provider with no endpoint to revoke at has none to seal.
+		if field.key == "revoke_url" && s.NoRevoke {
+			continue
+		}
 		out = append(append(append(out, '"'), field.key...), '"', ':')
 		if out, err = jsontext.AppendQuote(out, field.value); err != nil {
 			return fail("a value is not text")
 		}
 		out = append(out, ',')
+	}
+	if s.BodyFormat == "json" {
+		out = append(out, `"body_format":"json",`...)
 	}
 	out = append(out, `"scopes":[`...)
 	for i, scope := range s.Scopes {

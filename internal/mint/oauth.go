@@ -3,6 +3,7 @@ package mint
 import (
 	"bytes"
 	"context"
+	"encoding/json/jsontext"
 	"errors"
 	"net/url"
 	"strings"
@@ -12,7 +13,37 @@ import (
 	"github.com/Vasant18/whimsey/internal/vault"
 )
 
-const formType = "application/x-www-form-urlencoded"
+const (
+	formType = "application/x-www-form-urlencoded"
+	jsonType = "application/json"
+)
+
+type pair struct {
+	key   string
+	value []byte
+}
+
+// jsonObject writes pairs as a JSON object without making a string of a value.
+// The caller overwrites it.
+func jsonObject(pairs ...pair) ([]byte, error) {
+	size := 2
+	for _, p := range pairs {
+		size += 6*len(p.value) + len(p.key) + 8
+	}
+	out := append(make([]byte, 0, size), '{')
+	var err error
+	for i, p := range pairs {
+		if i > 0 {
+			out = append(out, ',')
+		}
+		out = append(append(append(out, '"'), p.key...), '"', ':')
+		if out, err = jsontext.AppendQuote(out, p.value); err != nil {
+			clear(out[:cap(out)])
+			return nil, err
+		}
+	}
+	return append(out, '}'), nil
+}
 
 // refreshed gives an access token from a refresh token.
 func (m *Minter) refreshed(ctx context.Context, c Call) (token egress.Token, key string, err error) {
@@ -76,18 +107,32 @@ func (m *Minter) spent(id string) *Error {
 	return reconnect()
 }
 
+// refreshRequest is the request for a new access token, in the form the
+// credential says its provider documents.
+func refreshRequest(cred vault.Credential) (body []byte, contentType string, err error) {
+	if cred.BodyFormat == "json" {
+		body, err = jsonObject(pair{"grant_type", []byte("refresh_token")}, pair{"refresh_token", cred.RefreshToken.Reveal()},
+			pair{"client_id", []byte(cred.ClientID)}, pair{"client_secret", cred.ClientSecret.Reveal()})
+		return body, jsonType, err
+	}
+	return []byte(url.Values{
+		"grant_type":    {"refresh_token"},
+		"refresh_token": {string(cred.RefreshToken.Reveal())},
+		"client_id":     {cred.ClientID},
+		"client_secret": {string(cred.ClientSecret.Reveal())},
+	}.Encode()), formType, nil
+}
+
 // exchangeRefresh offers the refresh token once. It returns the grant and the
 // identity of the credential as it is now stored.
 func (m *Minter) exchangeRefresh(ctx context.Context, c Call, cred vault.Credential) (grant, string, error) {
 	name, from := cred.Name, cred.Version
 	current := identity(cred, cred.RefreshToken.Reveal())
 	fail := func(err error) (grant, string, error) { return grant{}, "", err }
-	body := []byte(url.Values{
-		"grant_type":    {"refresh_token"},
-		"refresh_token": {string(cred.RefreshToken.Reveal())},
-		"client_id":     {cred.ClientID},
-		"client_secret": {string(cred.ClientSecret.Reveal())},
-	}.Encode())
+	body, contentType, err := refreshRequest(cred)
+	if err != nil {
+		return fail(refuse(model.CodeInternal, "the token request cannot be written"))
+	}
 	defer clear(body)
 	if err := m.journal.RefreshStart(name, from); err != nil {
 		return fail(refuse(model.CodeChainUnavailable, "the exchange cannot be recorded"))
@@ -103,7 +148,7 @@ func (m *Minter) exchangeRefresh(ctx context.Context, c Call, cred vault.Credent
 	// copy of the next token. Egress still bounds the time.
 	response, err := m.net.Exchange(context.WithoutCancel(ctx), egress.Exchange{
 		Conn: c.Connection.Name, URL: cred.TokenURL, RootCAs: c.CA, Sealed: egress.SealedBy(cred), Body: body,
-		Header: map[string]string{"Accept": "application/json", "Content-Type": formType},
+		Header: map[string]string{"Accept": "application/json", "Content-Type": contentType},
 	})
 	if err != nil {
 		var e *egress.Error
@@ -189,13 +234,19 @@ func (m *Minter) client(ctx context.Context, c Call) (token egress.Token, key st
 		if len(cred.Scopes) > 0 {
 			form.Set("scope", strings.Join(cred.Scopes, " "))
 		}
-		response, err := m.net.Exchange(ctx, egress.Exchange{
+		x := egress.Exchange{
 			Conn: c.Connection.Name, URL: cred.TokenURL, RootCAs: c.CA, Sealed: egress.SealedBy(cred),
-			// RFC 6749 section 2.3.1 form-encodes both before Basic.
-			BasicUser: url.QueryEscape(cred.ClientID), BasicKey: url.QueryEscape(string(cred.ClientSecret.Reveal())),
-			Body:   []byte(form.Encode()),
 			Header: map[string]string{"Accept": "application/json", "Content-Type": formType},
-		})
+		}
+		if cred.ClientAuth == "body" {
+			form.Set("client_id", cred.ClientID)
+			form.Set("client_secret", string(cred.ClientSecret.Reveal()))
+		} else {
+			// RFC 6749 section 2.3.1 form-encodes both before Basic.
+			x.BasicUser, x.BasicKey = url.QueryEscape(cred.ClientID), url.QueryEscape(string(cred.ClientSecret.Reveal()))
+		}
+		x.Body = []byte(form.Encode())
+		response, err := m.net.Exchange(ctx, x)
 		if err != nil {
 			return unreached("the token request", err)
 		}

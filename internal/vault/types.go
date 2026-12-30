@@ -56,4 +56,9 @@ type Credential struct {
 	Scopes        []string
 	// Account is who consented to a refresh token, where a sign-in learned it.
 	Account string
+	// BodyFormat is how a refresh request is encoded: "form" or "json".
+	BodyFormat string
+	// ClientAuth is where client credentials go: "basic", as HTTP Basic, or
+	// "body", as two form fields.
+	ClientAuth string
 }
