@@ -327,4 +327,6 @@ versions get fixes and how files change: [support](docs/support.md).
 [Research](docs/research.md), [design](DESIGN.md), [architecture](docs/architecture/overview.md),
 [API](docs/architecture/api.md), [CLI](docs/architecture/cli.md),
 [connectors](docs/architecture/connectors.md), [contributing](CONTRIBUTING.md),
-[tests and ports](RUNNING.md). MIT licence: see [LICENSE](LICENSE).
+[tests and ports](RUNNING.md),
+[data handling](docs/data-handling.md): what is stored and what leaves the
+machine. MIT licence: see [LICENSE](LICENSE).
