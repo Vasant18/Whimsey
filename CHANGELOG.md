@@ -8,6 +8,9 @@
   build provenance statement, written by `make dist`. `make verify-release`
   rebuilds a release from its tag and compares every file. See
   [docs/release.md](docs/release.md).
+- `whimsey backup` and `whimsey restore`: one file with the sealed vault, the
+  chain and the connection files, which holds no key and no plain secret, and
+  its restore into an empty home after every digest and the chain are checked.
 
 ### Changed
 
