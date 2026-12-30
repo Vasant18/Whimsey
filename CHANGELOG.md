@@ -20,6 +20,19 @@
   address where the provider has none.
 - Connection keys for a tenant, a mailbox and a site, and the bounds that
   go with them, ahead of the connectors that use them.
+- `whimsey-login` in every release archive, next to `whimsey`: the SBOM lists it
+  as a second program of the archive and the provenance names both. The container
+  image still holds the broker only.
+- The Docker demo serves fake Microsoft and fake Atlassian, with an Outlook and a
+  Jira connection, and runs the helper beside the demo agent: a client reaches
+  Whimsey through it, with a read allowed, a write outside its scopes refused and a
+  wrong pairing secret refused.
+- Example configurations of the helper and, for Claude Code, Claude Desktop,
+  Cursor and Visual Studio Code, in `docs/examples`, and a Microsoft 365 and
+  Atlassian company example in `examples/microsoft-atlassian`. No stock client has
+  loaded them.
+- Pages on creating the Microsoft 365 and Atlassian applications, and on running
+  the helper, in the deploy, configure and operate pages.
 - An SBOM for each release archive and for each Linux container image, and a
   build provenance statement, written by `make dist`. `make verify-release`
   rebuilds a release from its tag and compares every file. See

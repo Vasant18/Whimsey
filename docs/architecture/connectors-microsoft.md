@@ -287,7 +287,7 @@ is refused.
 ## The fake provider (`internal/fakemicrosoft`)
 
 Served by `cmd/fakesaas` on 17950 in the end-to-end script and the attack suite,
-from the shapes above. The demo does not serve it yet. It checks what Microsoft would:
+from the shapes above. The demo serves it on 18104 inside its network. It checks what Microsoft would:
 
 - the token endpoint at `/{tenant}/oauth2/v2.0/token` for a code, a refresh and
   client credentials, with the tenant in the address; an ID token that names the

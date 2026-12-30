@@ -52,7 +52,13 @@ The demo keeps to 18100 to 18109. Check they are free before you start it
 | 18101 | fake GitHub | no, inside the compose network |
 | 18102 | fake Slack | no |
 | 18103 | fake Google | no |
+| 18104 | fake Microsoft | no |
+| 18105 | fake Atlassian | no |
 | 18107 | AgentShield control plane | yes |
+| 18109 | the login helper | no: it listens on 127.0.0.1 inside the agent's container, which no other container or the host can reach |
+
+Ports 18104, 18105 and 18109 are served by the demo as of 0.2. 18106 and 18108
+are not used.
 
 Both keep their files, keys and certificate authority in a directory of their
 own under `/tmp` and remove it when they end.

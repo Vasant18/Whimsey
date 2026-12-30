@@ -71,10 +71,70 @@ signed. Look at them with `whimsey log show`; once you understand them, pass the
 provider is not reached it says so and exits 1: revoke there by hand. GitHub
 App keys and Slack tokens are also removed in the provider's own settings.
 
+### Microsoft 365, Jira and Confluence
+
+All four connectors are `early`. What to watch:
+
+| Connection | What ends a sign-in | Do |
+|---|---|---|
+| `outlook`, `outlookcalendar`, one person | the refresh token lapses after about 90 days, or the person or an administrator removes the consent | `needs_reconnect`: `whimsey cred rotate NAME` with the same sign-in flags |
+| `jira`, `confluence`, one person (3LO) | the refresh token lapses after 90 days of no use, or the person changes the password | the same |
+| `jira`, `confluence`, service account | an administrator revokes the credential; the client secret has no expiry that was found | make a new credential, `whimsey cred rotate NAME`, remove the old one in Atlassian |
+| `outlook`, application on one mailbox | an administrator removes the role assignment | check the Exchange role assignment; a change takes 30 minutes to 2 hours |
+
+`whimsey revoke` erases the entry. Neither Microsoft nor Atlassian has a revoke
+call that Whimsey makes, so the command says so: remove the application's
+consent in Microsoft's or Atlassian's own settings as well. A sign-in that
+reaches another tenant or another site than the connection names is refused at
+the sign-in and at every use, so a credential made for one cannot be pointed at
+the other.
+
+## The login helper
+
+`whimsey-login` runs on the host of an MCP client, not on the broker's host.
+Setup is in [deploy.md](deploy.md#the-login-helper-for-mcp-clients). It has no
+health endpoint and no log: it has an exit code and a journal.
+
+| Task | Command or place |
+|---|---|
+| prove the whole path | `whimsey-login check --config FILE`: logs in once, checks the token, asks Whimsey for its tools; exit 3 for a login or token that is refused, 4 for a destination it cannot reach |
+| run it | `whimsey-login serve --config FILE` (one loopback port, `127.0.0.1:18109` unless the file says another) or `whimsey-login stdio --config FILE`, which the client starts and which ends when its input closes |
+| see what it did | `state_dir/journal.jsonl`, one record a line |
+| new pairing secret | `whimsey-login pair --config FILE` refuses an existing file: remove `client_secret_file`, run `pair`, put the new secret in the client's configuration, restart the helper |
+| stop a lost key | `veilctl agent key remove`: every token made with that key ends at the next call, and its next login is refused |
+
+**The journal** says what the helper did: when it started and stopped, each
+login (token ID, issue and end time, key ID), each login that failed and the
+reason, each token it refused, the key file it refused, and how many requests
+it served or refused, once a minute. It holds no token, key, pairing secret or
+text of a request or an answer. It is not chained or signed, and the user who
+runs the helper can change it, so it is an account, not evidence: the evidence
+is Whimsey's own record and AgentShield's decision log, which see every call.
+The file has no size limit and grows by about 13 lines a minute at its worst.
+
+**The key file** is the agent's private key. Keep it apart from other keys,
+mode 0600 in a folder only its user reaches, and give the agent only the roles
+its client needs. Whoever reads the file can log in as that agent, for any scope
+its roles grant, until you remove the key at AgentShield. A stolen key of an
+agent with read roles can read, and anything it can write waits for a person.
+Move to a new key with `veilctl agent keygen`, `veilctl agent add`, a new
+`key_file` and a restart; then remove the old key.
+
+**The pairing secret** lets the client use a running helper from this host and
+nothing else. Anyone who can read the client's configuration has it. Run the
+helper for as long as the client runs: it serves anyone with the secret, and
+logs in again for the next request. In `stdio` mode it ends with its input.
+
+**The clock.** AgentShield refuses a login more than 60 seconds off its own
+clock. The helper says so in the journal and waits 60 seconds. Fix the host's
+time.
+
 ## Stop an agent
 
 Revoke it in AgentShield. To stop all agents at once, `whimsey seal`: the keys
-are dropped and every call is refused until someone unseals.
+are dropped and every call is refused until someone unseals. To stop the
+helper's agent alone, remove its key (`veilctl agent key remove`) or stop the
+helper.
 
 ## Back up and restore
 
@@ -226,6 +286,13 @@ The record chain is one file, `chain/000001.jsonl`, and grows with every call
 | `rate_limited` | a Whimsey limit | wait, or raise it in `[limits]` |
 | `chain_unavailable` | the record cannot be written | free disk space, fix permissions, restart |
 | `serve` refuses a connection | it cannot enforce what the file says | the message names the key or operation |
+| the helper exits 2 at start | its file, key file or pairing secret is refused: unknown key, readable by others, a link, no scopes and no `all_scopes`, a listen address that is not `127.0.0.1`, no locked memory | read the message and the journal's `key.refused`; fix the file |
+| the helper exits 1 at start | its port is taken | free `127.0.0.1:18109`, or name another port in the file and in the client |
+| a client gets `unauthenticated` from the helper | the pairing secret is wrong or missing, or Whimsey answers 401 twice | pair again and update the client; run `whimsey-login check` |
+| a client gets `denied` for a tool it should have | the tool is not in the helper's `scopes`, or the agent's roles do not grant it | add the scope to the file and restart; check the roles |
+| a client gets `control_plane_unavailable` or `control_plane_refused` from the helper | AgentShield cannot be reached, refuses the login (a removed key, a clock off by more than 60 seconds), or its token was not the one asked for | `whimsey-login check`; read the journal's `login.failed` and `token.refused` |
+| a client gets `upstream_error` or `outcome_unknown` | Whimsey cannot be reached, or the connection ended after a request went out | for a write, look at the provider before you ask again; the helper never sends a request twice except after a plain 401 |
+| a client gets `busy` | more than 8 requests at once, or 4 long waits | slow the client down |
 | socket path too long | `data_dir` is deep | use a shorter path |
 
 Every code is in the [API](architecture/api.md#errors), every exit code in the

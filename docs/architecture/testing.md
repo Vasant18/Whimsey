@@ -50,12 +50,12 @@ uses fixed ports and checks them first.
 | 17941 | fake GitHub | 18101 | fake GitHub |
 | 17942 | fake Slack | 18102 | fake Slack |
 | 17943 | fake Google | 18103 | fake Google |
-| 17944 | fake REST | 18104 | not used |
-| 17945 | AgentShield | 18105 | not used |
+| 17944 | fake REST | 18104 | fake Microsoft |
+| 17945 | AgentShield | 18105 | fake Atlassian |
 | 17946 | attacker sink | 18106 | not used |
 | 17947 | redirect and metadata target | 18107 | AgentShield |
 | 17948 | sign-in redirect | 18108 | not used |
-| 17949 | gate in front of AgentShield | 18109 | not used |
+| 17949 | gate in front of AgentShield | 18109 | the login helper |
 
 The end-to-end script and the demo make a certificate authority at run time; the
 fakes and the control plane serve TLS, and connection files name it in
@@ -191,19 +191,19 @@ that are not named here.
 The ten ports of the end-to-end script and the attack suite are all taken, so
 0.2 takes a block next to them, 17950 to 17959, which no other product uses.
 `whimsey-attack --port-base N` moves the ten of the first block, and the 0.2
-ports with it, at the same offsets plus ten. The demo uses two of its ports
+ports with it, at the same offsets plus ten. The demo uses three of its ports
 that were not used.
 
 | Port | Test | Port | Demo |
 |---|---|---|---|
-| 17950 | fake Microsoft | 18104 | not used yet |
+| 17950 | fake Microsoft | 18104 | fake Microsoft |
 | 17951 | fake Atlassian | 18105 | fake Atlassian |
 | 17952 | the login helper | 18109 | the login helper |
 | 17953 | a recorder in front of Whimsey, for the helper | | |
 | 17954 to 17959 | not used | | |
 
 All are on 127.0.0.1. Unit, integration and contract tests listen on port 0.
-RUNNING.md lists them when the parts that use them are built.
+RUNNING.md lists them.
 
 ## What cannot be verified without real accounts
 

@@ -47,6 +47,12 @@ whimsey --version
 On Linux arm64 take the `linux-arm64` archive. The commands below are run from
 inside the unpacked folder.
 
+The archives of release 0.2 and later hold a second program, `whimsey-login`,
+the [helper for MCP clients](#the-login-helper-for-mcp-clients). It goes on the
+host of the client, not on the broker's host, so install it there:
+`sudo install -m 755 whimsey-login /usr/local/bin/whimsey-login`. It has no
+container image.
+
 ## Install with systemd
 
 ### 1. A user and the folders
@@ -216,6 +222,109 @@ sudo rm /tmp/client.json
 Sign in as the named account. Ask for fewer scopes if you remove tools from the
 connection.
 
+### Microsoft 365: Outlook mail and calendar
+
+Early: it has only met a fake Microsoft, never a real tenant. Try it on a test
+mailbox first. Prefer the delegated way, in which Whimsey acts as one person
+and can reach only what that person can. The connection files are in
+[examples/microsoft-atlassian](../examples/microsoft-atlassian).
+
+1. In your own Microsoft Entra tenant, register an application for **accounts
+   in this directory only**, and make a client secret.
+2. Under API permissions add the *delegated* Microsoft Graph permissions the
+   tools need and no more: `Mail.Read` (list and read), `Mail.Send` (send),
+   `Mail.ReadWrite` (drafts only), `Calendars.Read` or `Calendars.ReadWrite`.
+   Consent for them, as the person or as an administrator. Whimsey asks for
+   `openid`, `offline_access` and `User.Read` besides.
+3. Add the redirect address `http://127.0.0.1:PORT/callback`, with the port you
+   will give `--redirect-port`. The portal's text box does not take an `http`
+   address for `127.0.0.1`; edit it in the application manifest.
+4. Write the client file, `{"client_id": "...", "client_secret": "..."}`, and give
+   the directory ID (the tenant) in lower case:
+
+```
+sudo install -o whimsey -m 600 ms-client.json /tmp/ms-client.json
+sudo -u whimsey whimsey cred add ms-support --kind oauth-refresh \
+  --origin https://graph.microsoft.com --origin https://login.microsoftonline.com \
+  --provider microsoft --tenant 00000000-0000-0000-0000-000000000000 \
+  --account support@acme.example \
+  --scope Mail.Read --scope Mail.Send --scope Calendars.ReadWrite \
+  --file /tmp/ms-client.json --paste
+sudo rm /tmp/ms-client.json
+```
+
+Sign in as the named account. The sign-in is refused, and nothing is sealed, if
+the ID token names another tenant, another application or another person, or if
+other scopes are granted than the ones asked.
+
+In `outlook.toml` and `outlookcalendar.toml` name the `tenant`, and list what
+the agent may reach, by the IDs Microsoft Graph gives (`GET /me/mailFolders` and
+`GET /me/calendars` in Graph Explorer show them; a name such as `inbox` is
+refused):
+
+| Allow list | Key | Effect of leaving it out |
+|---|---|---|
+| folders the agent may read | `read_folders` | nothing is read |
+| calendars | `calendars` | the calendar connection does not start |
+| recipients and attendees | `send_to_domains`, `send_to_addresses`, `internal_domains` | the connection does not start |
+
+Every calendar invitation waits for a person: Microsoft mails each attendee and
+cannot be told not to. The other way, an application on one mailbox
+(`mode = "shared"`, an `oauth-client` credential), needs an Exchange
+administrator to limit the application to that mailbox, and a stolen secret
+otherwise reads every mailbox of the tenant. Read
+[connectors-microsoft.md](architecture/connectors-microsoft.md) before you use it.
+
+### Jira and Confluence Cloud
+
+Early: they have only met a fake Atlassian. Use a **service account**: it is
+the one way to give an agent an account that has only the projects and spaces it
+needs. A scope does not limit a project or a space; the account's own roles do,
+and Whimsey's lists are the second limit.
+
+1. In Atlassian Administration make a service account and give it product
+   access to Jira and Confluence on the one site. Add it to the listed projects
+   and spaces only, with the narrowest role that works.
+2. Make an OAuth 2.0 credential for it and note the client ID and secret.
+   Scopes for Confluence: `read:page:confluence`, `write:page:confluence`,
+   `read:comment:confluence`, `write:comment:confluence`,
+   `read:space:confluence` and `search:confluence`. For Jira, `read:jira-work`
+   and `write:jira-work`: the second also allows a delete, which Whimsey never
+   sends but a stolen token is not held to. Granular Jira scopes are narrower
+   and are marked beta by Atlassian.
+3. Find the site's `cloud_id` (the UUID shown by
+   `https://api.atlassian.com/oauth/token/accessible-resources` for that
+   account's token, or by the site's own `/_edge/tenant_info`), and the numeric
+   ID of each space (`GET /wiki/api/v2/spaces?keys=ENG`).
+4. Write the credential file and give it to Whimsey:
+
+```
+{"client_id": "...", "client_secret": "...", "token_url": "https://auth.atlassian.com/oauth/token", "client_auth": "body"}
+```
+
+```
+sudo -u whimsey whimsey cred add atlassian-svc --kind oauth-client \
+  --origin https://api.atlassian.com --origin https://auth.atlassian.com < atlassian-service.json
+shred -u atlassian-service.json
+```
+
+In `jira.toml` and `confluence.toml` name the `cloud_id` and list what the agent
+may reach:
+
+| Allow list | Key | Effect of leaving it out |
+|---|---|---|
+| Jira projects | `projects` | the connection does not start |
+| issue types a new issue may have | `issue_types` | no `create_issue` tool |
+| Confluence spaces, key to ID | `[bounds.spaces]` | the connection does not start |
+| projects and spaces that count as internal | `internal_projects`, `internal_spaces` | every write waits for a person |
+
+Do not list a Jira Service Management project as internal: a comment on one is
+visible to the customer. A person's own sign-in (`--provider atlassian --cloud-id
+UUID`, OAuth 2.0 3LO) also works; it reaches one site only, and a consent that
+reaches another site is refused. No tool edits, moves, transitions or deletes
+anything. See
+[connectors-atlassian.md](architecture/connectors-atlassian.md).
+
 ### A REST API with an OpenAPI document
 
 See [Generic REST](architecture/connectors.md#generic-rest-openapi) for the
@@ -233,6 +342,61 @@ The agent asks AgentShield for a token with `aud` `whimsey`, then either calls
 `Authorization: Bearer <token>`. A token lasts at most 15 minutes, so the agent
 must be able to renew the header. See the [API](architecture/api.md) and the
 [walkthrough](../examples/walkthrough.md).
+
+### The login helper for MCP clients
+
+A stock MCP client cannot sign a login or set a fresh header for each request.
+`whimsey-login` does both for it, on the client's own host. It holds one agent
+key, logs in to AgentShield when a request needs a token, checks the token, and
+forwards the client's request to Whimsey's `/mcp`. It adds no way into Whimsey
+and holds no provider credential. Which stock clients work with it is
+**unconfirmed**: it has been run against its own tests and a real AgentShield
+control plane, and with `curl` as the client, and not against a stock client.
+
+1. **Make the helper an agent of its own**, with its own key and only the roles
+   the client needs, so that removing its key ends its tokens and nothing else:
+
+```
+veilctl agent keygen -out agent.key
+veilctl agent add desktop-client -owner alice -role support-readonly -key agent.key.pub
+```
+
+   Put `agent.key` on the client's host, where only its user can read it (mode
+   0600, in a folder of its own). A key that others can read is refused.
+
+2. **Write `whimsey-login.json`** from
+   [docs/examples/whimsey-login.json](examples/whimsey-login.json): the agent
+   and the key, the control plane and its `issuer_keys` (the same fingerprints
+   as Whimsey's), Whimsey's address and plane, and the **scopes**: the tools the
+   client may call. A stock client cannot ask for a narrower token, so the
+   helper does, and it refuses to start with no scopes unless the file says
+   `"all_scopes": true`. List read tools for a client that only reads.
+3. **Pair the client with the helper.** The pairing secret is the one thing the
+   client holds:
+
+```
+whimsey-login pair --config ~/.config/whimsey-login/whimsey-login.json
+```
+
+   It writes the secret to `client_secret_file` (mode 0600, never over a file
+   that exists) and prints it once. Put it in the client's configuration, and
+   nowhere else.
+4. **Check the path** without a client: `whimsey-login check --config FILE` logs
+   in once, checks the token, asks Whimsey for its tools and prints how many came
+   back, the token's ID, its scopes and its end time.
+5. **Start it**, or let the client start it:
+   - `whimsey-login stdio --config FILE`: the client starts the program and
+     talks to it on standard input and output. No port is opened. Prefer this
+     where the client allows it.
+   - `whimsey-login serve --config FILE`: listens on `127.0.0.1:18109` only, and
+     the client connects to `http://127.0.0.1:18109/mcp` with
+     `Authorization: Bearer <pairing secret>`.
+
+Example configurations for several clients are in
+[docs/examples](examples/README.md). All say how far they are confirmed. The
+helper is for the plain `/mcp` path only; a client of the HTTP API holds its own
+key. How to run it day to day is in
+[operate.md](operate.md#the-login-helper).
 
 ## Install with Docker
 

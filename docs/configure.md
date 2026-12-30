@@ -46,7 +46,7 @@ policy and the agent call it; `whimsey` is reserved. At most 100.
 | Key | Meaning |
 |---|---|
 | `schema` | `"whimsey.connection/1"` |
-| `connector` | `github`, `slack`, `gmail`, `gcalendar`, `outlook`, `outlookcalendar` or `openapi` |
+| `connector` | `github`, `slack`, `gmail`, `gcalendar`, `outlook`, `outlookcalendar`, `jira`, `confluence` or `openapi` |
 | `credential` | the name given to `whimsey cred add` |
 | `mode` | `shared`, or `user` for one person's account |
 | `user` | that person's address, for `user` mode |
@@ -115,6 +115,29 @@ reaches that mailbox only. See
 Every invitation is held for a person, because Microsoft mails each attendee and
 cannot be told not to.
 
+### jira and confluence
+
+Both are `early`: they have only met a fake Atlassian. A connection names the
+site with `cloud_id` (the site's UUID, needed) and is `mode = "shared"`, for a
+service account, or `mode = "user"` for one person's sign-in. Whimsey writes
+every query itself, sends plain text only, and never sends an edit, a
+transition, a delete or a mention. See
+[connectors-atlassian.md](architecture/connectors-atlassian.md).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `cloud_id` | required | the site, as a UUID; it is in no argument and no answer |
+| `projects` (jira) | required | project keys, such as `SUP`, at most 50; a key or an answer outside the list is refused |
+| `internal_projects` (jira) | none | projects whose writes are not external. Do not list a Jira Service Management project: a comment there is visible to the customer |
+| `issue_types` (jira) | none | issue type names `create_issue` may use, at most 20; with none, there is no `create_issue` |
+| `spaces` (confluence) | required | space key to the space's numeric ID, as a table `[bounds.spaces]`, at most 20; Whimsey uses both and cannot check at start that they belong together, so copy them from the same page |
+| `internal_spaces` (confluence) | none | space keys whose writes are not external |
+| `max_summary` (jira) | 200 | characters, at most 255 |
+| `max_title` (confluence), `max_body`, `footer` | 200, 16000, false | as above |
+
+Every write is external unless its project or space is listed as internal, so
+a forgotten line asks a person. A document is plain text in both directions.
+
 ### openapi
 
 `base_url` and `document` (an OpenAPI 3.0 or 3.1 file in JSON) are needed, and
@@ -133,6 +156,37 @@ cannot be told not to.
 
 What the importer refuses is listed in
 [connectors](architecture/connectors.md#generic-rest-openapi).
+
+## whimsey-login.json
+
+The login helper reads one file, strict JSON like every other: a key it does not
+know, a repeated key or one that differs only in case stops it. The helper is a
+separate program and takes no part of `whimsey.toml`. The JSON Schema is
+[login.schema.json](architecture/formats/login.schema.json); a file to start
+from is [examples/whimsey-login.json](examples/whimsey-login.json). The helper
+holds no provider credential and no setting of the broker.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `schema` | required | `"whimsey.login/1"` |
+| `agent` | required | the AgentShield agent the helper logs in as; one helper is one agent |
+| `key_file` | required | that agent's private key, as `veilctl agent keygen` writes it; mode 0600, a file and not a link |
+| `state_dir` | required | holds the journal; mode 0700 |
+| `agentshield.url` | required | the control plane, `https` (`http` to a loopback address only) |
+| `agentshield.issuer_keys` | required | `sha256:` fingerprints of the issuer keys a token may be signed with: the same as Whimsey's `issuer_keys`, 1 to 8 |
+| `agentshield.ca_file` | system roots | authority of the control plane's certificate |
+| `whimsey.url` | required | the Whimsey the helper forwards to, `https` (`http` to a loopback address only) |
+| `whimsey.plane` | required | the name in the token's `aud`: Whimsey's `[agentshield] plane` |
+| `whimsey.ca_file` | system roots | authority of Whimsey's certificate |
+| `scopes` | required | what every token asks for, as `connection:tool`, at most 32 |
+| `all_scopes` | `false` | `true` asks for a token that is not narrowed below the agent's roles; refused together with `scopes`, and one of the two is needed |
+| `ttl_s` | 300 | a token's life in seconds, 60 to 900 |
+| `listen` | `127.0.0.1:18109` | for `serve`: a loopback IPv4 address and a port, and nothing else |
+| `client_secret_file` | none | for `serve`: the pairing secret the client sends; mode 0600; made by `whimsey-login pair` |
+
+`url` and `ca_file` are the only destinations: no request, redirect or answer
+can change them. A key file or a pairing secret that others can read is
+refused at start.
 
 ## Fixed limits
 

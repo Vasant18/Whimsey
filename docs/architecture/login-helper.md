@@ -45,7 +45,7 @@ takes these, in the same ranges as the rest of the product:
 | Where | Port | Used by |
 |---|---|---|
 | a real host | 18109 by default; any loopback port in the file | `whimsey-login serve` |
-| `make demo` | 18109, published on 127.0.0.1 | the helper in the demo |
+| `make demo` | 18109, on the loopback of the agent's container; not published | the helper in the demo |
 | `make e2e`, `make attack` | 17952 | the helper under test |
 | unit and integration tests | 0 | the helper in process |
 

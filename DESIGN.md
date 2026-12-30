@@ -612,8 +612,8 @@ format, not a toy API:
 | GitHub | App JWT verification, `POST /app/installations/{id}/access_tokens` with `repositories` and `permissions` narrowing and an expiry, issues, comments, pull requests, rate headers, the `ghs_` format | 18101 |
 | Slack | Web API envelope (`ok`, `error`), `chat.postMessage`, `conversations.history`, rate limits with `Retry-After` | 18102 |
 | Google | OAuth token endpoint with **refresh-token rotation**, Gmail messages list, get, send (raw MIME), drafts, labels, Calendar events | 18103 |
-| Microsoft | Entra token endpoint, Graph mail and calendar (later connector) | 18104 |
-| Atlassian | OAuth 2.0, Jira issues and comments, Confluence pages (later connector) | 18105 |
+| Microsoft | Entra token endpoint, Graph mail and calendar | 18104 |
+| Atlassian | OAuth 2.0, Jira issues and comments, Confluence pages | 18105 |
 | Generic | a small REST API with an OpenAPI file, for the generic connector | 18106 |
 
 Fakes record every request they receive, so tests assert on what *reached the
@@ -727,7 +727,7 @@ Per `PRODUCT-STANDARD`:
   | 18106 | fake REST service |
   | 18107 | AgentShield control plane |
   | 18108 | attacker's sink (collects whatever the hostile agent manages to send) |
-  | 18109 | demo agent |
+  | 18109 | the login helper in the demo |
 
   **Each container mounts only its own secrets.** The vault volume is mounted
   only in Whimsey, the agent has only its own key, and no demo secret is baked

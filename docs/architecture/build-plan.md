@@ -138,7 +138,7 @@ Several parts need the owner, an outside reviewer or a customer.
 - **MCP clients and short tokens.** AgentShield tokens live at most 15 minutes
   and stock MCP clients cannot sign a new login. v0.1 serves clients that can
   set the header per request. The helper in [login-helper.md](login-helper.md)
-  closes the gap in release 0.2; it is not built yet.
+  closes the gap in release 0.2.
 - **Approval size.** Settled: AgentShield shows a long call in pages and the
   person approves the hash of the whole text. The limit is now 1 MiB of text.
 - **A data plane cannot force an ask.** Settled: AgentShield takes
