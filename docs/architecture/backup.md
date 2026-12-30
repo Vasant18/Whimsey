@@ -151,7 +151,7 @@ a refusal removes the new folder.
 | the vault files do not read as a sealed vault, or are not the vault, key source and generation the manifest names | exit 2 |
 | the chain does not verify, or its records, checkpoints, head or last checkpoint are not what the manifest says | exit 3 |
 | `--key` is not one of the chain's keys, or `--checkpoint` names a record the chain does not hold or hold as another | exit 3 |
-| a connection file is refused by this release, or has another version than the manifest says | exit 2 |
+| a connection file is refused by this release, names a file outside the restored folders, or has another version than the manifest says | exit 2 |
 | another process makes DIR non-empty before the folder is moved in | exit 2 |
 
 Bytes are written only from the archive's own stream. A file is made with
@@ -210,5 +210,6 @@ configuration store and the secret store, as they did for the first host.
 | Nothing is written outside the new home, whatever names the archive holds | `TestAHostileArchiveWritesNothingOutsideItsHome` | `backup` |
 | A restore never writes over a home, and a refusal leaves nothing behind | `TestARestoreNeverWritesOverAHome` | `backup` |
 | A restored vault with a wrong key opens nothing | `TestARestoredVaultNeedsItsKey` | `whimsey` |
+| A restore opens no file that a connection file in the archive names outside the restored folders | `TestARestoreOpensNoFileTheArchiveNamesOutsideItsFolders` | `whimsey` |
 | A restore verifies the chain against a pinned key and a saved checkpoint | `TestARestoreChecksTheChainAgainstWhatItIsGiven` | `backup` |
 | The archive reader takes any bytes and writes only what it was told is whole | `FuzzReadArchive` | `backup` |

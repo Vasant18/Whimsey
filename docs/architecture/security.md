@@ -140,6 +140,7 @@ listed test does not exist in the repository once the part that owns it is in.
 | A restore writes over no home, and a refusal leaves nothing behind | `TestARestoreNeverWritesOverAHome` | `backup` |
 | A restore checks the chain against a pinned key and a saved checkpoint | `TestARestoreChecksTheChainAgainstWhatItIsGiven` | `backup` |
 | A restored vault opens only with its own key | `TestARestoredVaultNeedsItsKey` | `whimsey` |
+| A restore opens no file that a connection file in the archive names outside the restored folders | `TestARestoreOpensNoFileTheArchiveNamesOutsideItsFolders` | `whimsey` |
 | The import rules in [overview.md](overview.md) hold | `TestImportRules` | `archtest` |
 
 ## Release 0.2
