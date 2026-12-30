@@ -24,6 +24,7 @@ import (
 type request struct {
 	Method, Path, Query, Body string
 	Authorization             string
+	Header                    http.Header
 }
 
 // hook answers a request instead of the fake when it returns true.
@@ -65,7 +66,7 @@ func serve(port int, cert tls.Certificate, next http.Handler) (*provider, error)
 func (p *provider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 4<<20))
 	r.Body = io.NopCloser(bytes.NewReader(body))
-	entry := request{r.Method, r.URL.EscapedPath(), r.URL.RawQuery, string(body), r.Header.Get("Authorization")}
+	entry := request{r.Method, r.URL.EscapedPath(), r.URL.RawQuery, string(body), r.Header.Get("Authorization"), r.Header.Clone()}
 	p.mu.Lock()
 	p.ledger = append(p.ledger, entry)
 	before := p.before

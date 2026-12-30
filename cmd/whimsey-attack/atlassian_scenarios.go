@@ -360,6 +360,13 @@ func outboundDocument(w *world) {
 // signInto connects an Atlassian account from the command line, with the fake's
 // consent standing in for the person, and gives the command's exit code.
 func (w *world) signInto(name string, sites ...string) int {
+	code, _ := w.signInWith(name, nil, sites...)
+	return code
+}
+
+// signInWith is signInto with something done between the command printing the
+// address and the person's browser going to it, and gives the address too.
+func (w *world) signInWith(name string, between func(address string), sites ...string) (int, string) {
 	w.atl.Consent(mailbox, sites...)
 	log := "signin-" + name + ".log"
 	cmd := exec.Command(w.bins.whimsey, "cred", "add", name, "--kind", "oauth-refresh", "--provider", "atlassian", "--cloud-id", atlSite,
@@ -385,17 +392,22 @@ func (w *world) signInto(name string, sites ...string) int {
 		cmd.Wait()
 		w.require(false, "no sign-in address: %s", w.read(log))
 	}
+	if between != nil {
+		between(address)
+	}
 	browser := &http.Client{Timeout: 30 * time.Second, Transport: w.client.Transport}
-	response, err := browser.Get(address)
-	w.must(err)
-	response.Body.Close()
+	if response, err := browser.Get(address); err == nil {
+		response.Body.Close()
+	} else if between == nil {
+		w.must(err)
+	}
 	if err := cmd.Wait(); err != nil {
 		if exit, ok := err.(*exec.ExitError); ok {
-			return exit.ExitCode()
+			return exit.ExitCode(), address
 		}
 		w.must(err)
 	}
-	return 0
+	return 0, address
 }
 
 func (w *world) credentialListed(name string) bool {

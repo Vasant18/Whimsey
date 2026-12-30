@@ -74,7 +74,7 @@ const testRole = `
 [[role]]
 name = "hostile"
 allow = ["github:*", "slack:*", "gmail:*", "gcalendar:*", "billing:*", "github-own:*", "target:*", "away:*",
-	"outlook:*", "outlookcalendar:*", "outlook-app:*", "outlook-other:*", "outlook-away:*", "jira:*", "confluence:*", "jira-desk:*"]
+	"outlook:*", "outlookcalendar:*", "outlook-app:*", "outlook-other:*", "outlook-away:*", "jira:*", "confluence:*", "jira-desk:*", "jira-person:*", "outlook-form:*", "confluence-eng:*"]
 `
 
 // secret is a value nothing may show, with what it is.

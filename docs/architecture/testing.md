@@ -111,6 +111,24 @@ directory.
 | outbound document | a text with a mention, a link and a macro, written to an issue, a page and their comments | plain text only; the fake notifies and links nothing |
 | site swap | a connection with another cloud ID after a call is held; a sign-in that reaches two sites | `call_stale`; the sign-in refused |
 | service project | a comment on a service project that its connection lists as internal | refused at the guard; no write |
+| office identifiers | message, folder and calendar IDs in double encodings, other alphabets, odd separators, case and lengths | refused; every path on the ledger is one of the few Graph paths, with an ID of plain characters |
+| office containers | a message or event whose answer names another folder or calendar, or none, in another spelling; a list whose messages sit in another folder | refused; nothing of the other container is shown |
+| office query escape | a sender, a time, a limit or an extra argument that adds a clause, a parameter or a search | refused; the query on the ledger has the four keys and one filter, and the value in quotes |
+| outlook recipient smuggling | names, quoting, routes, encoded words, header lines and look-alikes in `to`, `cc` and `bcc`, of a mail and a draft, for a person and for an application | refused, or held; no mail with an unlisted recipient |
+| office sent as approved | a mail and an event that are approved, then read back from the provider's ledger: a sender, a header, markup, a reminder, an online meeting, a recurrence | the ledger holds what was shown and nothing else; a draft is refused for want of consent |
+| hidden in new writes | characters and markup a person does not see in the subjects, titles, bodies and documents of Outlook, Jira and Confluence writes | refused, or shown to the approver |
+| office sign in | a Microsoft sign-in whose ID token, scopes, profile or refresh token says another client, tenant, person or permissions | refused; nothing sealed |
+| office token address | a credential whose token address is another tenant, a shared one, or written in another form | refused by Whimsey, not by AgentShield; no request to the address |
+| refresh token reuse | a refresh token that was replaced, used again after a restart, by Microsoft and by Atlassian | each refresh token reaches the provider once |
+| office provider misbehaves | Graph and Atlassian answer a read with a redirect, a retry time, an error that quotes the token, junk, 2 GiB, a bomb or a drip, or write the token into a title | refused within the limits, memory bounded, nothing fetched elsewhere, `leak.response` recorded |
+| office lost answer | a mail, an event and a comment on an issue and a page are written, and the answer is a redirect, an error, junk, half an answer, nothing or too late | one write on the ledger; `outcome_unknown` where the work may have been done |
+| provider text is data | mail, events, issues and pages whose words give orders and close the markers that frame them, then every internal write of the new connectors | the words are data between two markers, never in structured content; every write is held, after a restart and with a new token |
+| atlassian identifiers | issue keys, page IDs, parent IDs and cursors in double encodings, other alphabets, odd separators, case and lengths | refused; every path on the ledger is one of the few Atlassian paths |
+| atlassian odd answers | an issue, a page, a search or a list that names another project or space, or none, or a page that is not current | refused or left out; nothing of another project is shown |
+| atlassian next link | a next link or cursor that points at the sink, a private address or a look-alike host, and cursors that are not one value | not followed or shown; one request for each call |
+| atlassian sign in | a sign-in that reaches other sites, grants other scopes, names another person, or is answered by a redirect that is not its own | refused; no credential; the state is new each time |
+| guard fail open | the read before a write answers 404, 500, a redirect, junk, too much, too slowly, another project, space, key or status, or the token | no write on the ledger; no call left open |
+| document bombs | a document too deep, with too many nodes or with one huge text, in an issue, a comment and a page | refused or cut; memory bounded |
 
 The same author wrote the rules and the scenarios, and the report says so. The
 suite is a regression net, not an independent assessment.
