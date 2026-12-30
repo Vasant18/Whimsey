@@ -648,6 +648,7 @@ is "who is invited, and whether guests may add others" "$(invitations '.[0] | [.
 	'[["pat@customer.example"],false]'
 
 step "connecting a Microsoft account: one tenant, PKCE, and the person checked afterwards"
+: >signin.log
 whimsey cred add ms-support --kind oauth-refresh --origin "https://127.0.0.1:$microsoft_port" \
 	--allow-private 127.0.0.1/32 --provider microsoft --tenant "$(jq -r .tenant <<<"$ms")" \
 	--account support@acme.example --redirect-port "$redirect_port" \
