@@ -380,6 +380,7 @@ Every limit that cuts an answer says so with a count, as `truncated` and
 - The character set of every ID, and that Exchange's limit of a subject is 255.
 - That `offline_access` is echoed in the granted scopes, which the sign-in does
   not need.
+- That `bodyPreview` of an HTML message leaves out text its markup hides.
 - The endpoints of national clouds.
 - Whether an administrator can limit who may sign in to the application with an
   assignment of users: it is said in a community answer, not in the pages read.

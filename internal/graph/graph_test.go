@@ -174,6 +174,11 @@ func TestWhatIsAnID(t *testing.T) {
 			t.Errorf("%q is a container", s)
 		}
 	}
+	for _, name := range wellKnown {
+		if ValidContainer(name) || ValidContainer(strings.ToUpper(name)) {
+			t.Errorf("the name %q is a container", name)
+		}
+	}
 	if !ValidContainer("AAAA-example-fold") || !ValidContainer(folder) {
 		t.Error("a long ID is refused")
 	}
