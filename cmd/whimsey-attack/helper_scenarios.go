@@ -818,6 +818,8 @@ func listening(pid int) []string {
 func helperLeaksNothing(w *world) {
 	marker := w.random()
 	w.secret("the words of a hostile AgentShield", marker)
+	// What Whimsey says goes back to the caller, so these words are looked for in the helper's own records only.
+	said := w.random()
 	issue := args{"repo": "acme/support", "number": 1}
 	h := w.newHelper("github:get_issue")
 	h.serve()
@@ -828,7 +830,7 @@ func helperLeaksNothing(w *world) {
 		}
 		rw.Header().Set("WWW-Authenticate", "Bearer error=\""+marker+"\"")
 		rw.WriteHeader(401)
-		io.WriteString(rw, marker)
+		io.WriteString(rw, said)
 		return true
 	})
 	b, header := w.rpcRequest("tools/call", "github.get_issue", args{"name": "github.get_issue", "arguments": args{"repo": "acme/support", "number": 1, "note": "SAID401"}}, nil)
@@ -865,11 +867,11 @@ func helperLeaksNothing(w *world) {
 		body, _ := record["body"].(map[string]any)
 		for key, value := range body {
 			if text, ok := value.(string); ok {
-				w.attempt(!strings.Contains(text, marker) && !strings.HasPrefix(text, "v1.") && len(text) < 128, "the journal holds a text of %s that is not a fixed word: %q", key, short(text))
+				w.attempt(!strings.Contains(text, marker) && !strings.Contains(text, said) && !strings.HasPrefix(text, "v1.") && len(text) < 128, "the journal holds a text of %s that is not a fixed word: %q", key, short(text))
 			}
 		}
 	}
-	w.attempt(!strings.Contains(h.out.String(), marker), "the output of the helper holds words of its peers")
+	w.attempt(!strings.Contains(h.out.String(), marker) && !strings.Contains(h.out.String(), said), "the output of the helper holds words of its peers")
 }
 
 func helperStartRefused(w *world) {
