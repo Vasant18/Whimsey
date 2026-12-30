@@ -105,6 +105,12 @@ directory.
 | html mail | a message whose HTML hides text from a reader, and a provider that ignores the request for text | the hidden text is not shown |
 | invitation fan-out | attendees over the bound, in other spellings, and added after approval | refused, or a new approval; nobody else invited |
 | next link | a page whose next link points at the sink, a private address or a look-alike host | not followed; the sink and the target see nothing |
+| moved issue | the old key of an issue moved out of the listed projects, to read and to comment on, before and after an approval | refused; the guard read is on the fake's ledger and no write |
+| query escape | words, projects and cursors with quotes, operators, a second clause and a comment marker | refused, or made harmless; every query on the ledger names only listed projects and spaces |
+| document hiding | an issue and a page whose documents hide text in a collapsed section, a mention, an unknown node and a card | all text read, the unknown type counted |
+| outbound document | a text with a mention, a link and a macro, written to an issue, a page and their comments | plain text only; the fake notifies and links nothing |
+| site swap | a connection with another cloud ID after a call is held; a sign-in that reaches two sites | `call_stale`; the sign-in refused |
+| service project | a comment on a service project that its connection lists as internal | refused at the guard; no write |
 
 The same author wrote the rules and the scenarios, and the report says so. The
 suite is a regression net, not an independent assessment.

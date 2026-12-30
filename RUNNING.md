@@ -35,9 +35,11 @@ and stop everything they started. They cannot run at the same time.
 | 17948 | the sign-in redirect | the sign-in redirect |
 | 17949 | | a gate in front of AgentShield |
 | 17950 | fake Microsoft | fake Microsoft |
+| 17951 | fake Atlassian | fake Atlassian |
 
-`whimsey-attack --port-base N` moves the ten ports and, ten above them, the one
-of Microsoft. All are listed in [docs/architecture/testing.md](docs/architecture/testing.md).
+`whimsey-attack --port-base N` moves the ten ports and, ten and eleven above the
+first, those of Microsoft and Atlassian. All are listed in
+[docs/architecture/testing.md](docs/architecture/testing.md).
 
 The demo keeps to 18100 to 18109. Check they are free before you start it
 (`lsof -nP -iTCP:18100-18109 -sTCP:LISTEN`), and remove it when you are done.

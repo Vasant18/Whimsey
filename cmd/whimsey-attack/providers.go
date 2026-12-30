@@ -93,7 +93,7 @@ func (p *provider) requests() []request {
 
 func exchange(r request) bool {
 	return strings.HasSuffix(r.Path, "/access_tokens") || r.Path == "/token" || r.Path == "/revoke" ||
-		strings.HasSuffix(r.Path, "/oauth2/v2.0/token")
+		strings.HasSuffix(r.Path, "/oauth2/v2.0/token") || r.Path == "/oauth/token"
 }
 
 // writes are the requests that change something, token exchanges apart.

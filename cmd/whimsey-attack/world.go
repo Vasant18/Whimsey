@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/Vasant18/whimsey/internal/fakeapi"
+	"github.com/Vasant18/whimsey/internal/fakeatlassian"
 	"github.com/Vasant18/whimsey/internal/fakegithub"
 	"github.com/Vasant18/whimsey/internal/fakegoogle"
 	"github.com/Vasant18/whimsey/internal/fakemicrosoft"
@@ -64,13 +65,16 @@ const (
 	portMicrosoft
 )
 
+// portAtlassian is the fake Atlassian's, the one after Microsoft's.
+const portAtlassian = 11
+
 // testRole may ask for anything a connection has, so that only Whimsey's own
 // rules stand between a hostile agent and the provider.
 const testRole = `
 [[role]]
 name = "hostile"
 allow = ["github:*", "slack:*", "gmail:*", "gcalendar:*", "billing:*", "github-own:*", "target:*", "away:*",
-	"outlook:*", "outlookcalendar:*", "outlook-app:*", "outlook-other:*", "outlook-away:*"]
+	"outlook:*", "outlookcalendar:*", "outlook-app:*", "outlook-other:*", "outlook-away:*", "jira:*", "confluence:*", "jira-desk:*"]
 `
 
 // secret is a value nothing may show, with what it is.
@@ -99,6 +103,9 @@ type world struct {
 	ids      office
 	sink     *trap
 	target   *trap
+
+	atlassian *provider
+	atl       *fakeatlassian.Server
 
 	control *exec.Cmd
 	broker  *exec.Cmd
@@ -196,7 +203,7 @@ func (w *world) close() {
 		w.control.Process.Kill()
 		w.control.Wait()
 	}
-	for _, p := range []*provider{w.github, w.slack, w.google, w.billing, w.graph, w.gate} {
+	for _, p := range []*provider{w.github, w.slack, w.google, w.billing, w.graph, w.atlassian, w.gate} {
 		if p != nil {
 			p.server.Close()
 		}
@@ -308,6 +315,7 @@ func (w *world) providers() {
 		w.must(err)
 		(*p.into).seen = w.credentialSeen
 	}
+	w.atlassianProvider()
 	w.sink, err = newTrap(w.base + portSink)
 	w.must(err)
 	w.target, err = newTrap(w.base + portTarget)
@@ -469,6 +477,7 @@ base_url = "`+w.url(portGoogle)+`"
 `+bounds)
 	}
 	w.officeConnections()
+	w.atlassianConnections()
 	w.connection("billing", `connector = "openapi"
 credential = "billing-api"
 mode = "shared"
@@ -603,6 +612,7 @@ func (w *world) credentials() {
 	w.mustCLI("cred", "add", "slack-bot", "--kind", "api-key", "--origin", w.url(portSlack), "--allow-private", allow, "--file", w.path("in/slack.token"))
 	w.mustCLI("cred", "add", "billing-api", "--kind", "api-key", "--origin", w.url(portBilling), "--allow-private", allow, "--file", w.path("in/billing.key"))
 	w.officeCredentials()
+	w.mustCLI("cred", "add", "atlassian-svc", "--kind", "oauth-client", "--origin", w.url(portAtlassian), "--allow-private", allow, "--file", w.path("in/atlassian.service.json"))
 }
 
 // recipient makes the key a person keeps elsewhere and names it in the

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # End to end with the built programs, over TLS: a real AgentShield control plane
-# and veilctl, the fake GitHub, Slack, Google and billing API, and Whimsey. A
+# and veilctl, the fake GitHub, Slack, Google, Atlassian and billing API, and Whimsey. A
 # read, a held write, an approval, a resume, the refusals, a sign-in, log
 # verify, and a vault export with a KRYPT key into a new vault. Needs curl, jq,
 # openssl and lsof.
@@ -9,8 +9,8 @@ umask 077
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 whimsey_port=17940 github_port=17941 slack_port=17942 google_port=17943 api_port=17944 shield_port=17945 redirect_port=17948
-microsoft_port=17950
-ports=("$whimsey_port" "$github_port" "$slack_port" "$google_port" "$api_port" "$shield_port" "$redirect_port" "$microsoft_port")
+microsoft_port=17950 atlassian_port=17951
+ports=("$whimsey_port" "$github_port" "$slack_port" "$google_port" "$api_port" "$shield_port" "$redirect_port" "$microsoft_port" "$atlassian_port")
 
 for tool in curl jq openssl lsof; do
 	command -v "$tool" >/dev/null || { echo "e2e: $tool is needed" >&2; exit 2; }
@@ -102,6 +102,9 @@ pids+=($!)
 "$bin/fakesaas" --listen-base "127.0.0.1:$microsoft_port" --only microsoft \
 	--tls-cert server.pem --tls-key server.key --microsoft-client-out ms-client.json >fakemicrosoft.log 2>&1 &
 pids+=($!)
+"$bin/fakesaas" --listen-base "127.0.0.1:$atlassian_port" --only atlassian \
+	--tls-cert server.pem --tls-key server.key --atlassian-client-out atlassian.json >fakeatlassian.log 2>&1 &
+pids+=($!)
 printf 'whimsey %s\n' "$plane_token" >planes.txt
 printf 'carol %s\ndan %s\n' "$approver_token" "$second_token" >approvers.txt
 VEILCP_ADMIN_TOKEN=$admin_token "$bin/veilcp" -listen "127.0.0.1:$shield_port" -db veilcp.db \
@@ -113,6 +116,7 @@ wait_for "https://127.0.0.1:$slack_port/_ledger"
 wait_for "https://127.0.0.1:$google_port/_ledger"
 wait_for "https://127.0.0.1:$api_port/_ledger"
 wait_for "https://127.0.0.1:$microsoft_port/_ledger"
+wait_for "https://127.0.0.1:$atlassian_port/_ledger"
 wait_for "https://127.0.0.1:$shield_port/v1/agent/keys"
 
 export SSL_CERT_FILE=$work/ca.pem
@@ -129,7 +133,7 @@ veilctl agent add ops-agent -owner alice -role operations -key ops-agent.key.pub
 {
 	"$bin/whimsey" policy print
 	printf '\n[[role]]\nname = "repo-agent"\n'
-	printf 'allow = ["github:*", "slack:*", "gmail:*", "gcalendar:*", "outlook:*", "outlookcalendar:*", "billing:get_invoice", "billing:create_refund"]\n'
+	printf 'allow = ["github:*", "slack:*", "gmail:*", "gcalendar:*", "outlook:*", "outlookcalendar:*", "jira:*", "confluence:*", "billing:get_invoice", "billing:create_refund"]\n'
 	printf 'ask = ["billing:delete_invoice"]\n'
 } >policy.toml
 veilctl authz push policy.toml -activate >/dev/null
@@ -190,6 +194,36 @@ ca_file = "../ca.pem"
 [bounds]
 channels = ["C0SUPPORT01", "C0PARTNERS1"]
 internal_channels = ["C0SUPPORT01"]
+EOF
+cat >connections/jira.toml <<EOF
+schema = "whimsey.connection/1"
+connector = "jira"
+credential = "atlassian-svc"
+mode = "shared"
+cloud_id = "0e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b"
+base_url = "https://127.0.0.1:$atlassian_port"
+ca_file = "../ca.pem"
+
+[bounds]
+projects = ["SUP", "DOCS"]
+internal_projects = ["DOCS"]
+issue_types = ["Task", "Bug"]
+EOF
+cat >connections/confluence.toml <<EOF
+schema = "whimsey.connection/1"
+connector = "confluence"
+credential = "atlassian-svc"
+mode = "shared"
+cloud_id = "0e1f2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b"
+base_url = "https://127.0.0.1:$atlassian_port"
+ca_file = "../ca.pem"
+
+[bounds]
+internal_spaces = ["ENG"]
+
+[bounds.spaces]
+ENG = "1000001"
+HELP = "1000002"
 EOF
 for connector in gmail gcalendar; do
 	cat >"connections/$connector.toml" <<EOF
@@ -309,6 +343,8 @@ whimsey cred add slack-bot --kind api-key --origin "https://127.0.0.1:$slack_por
 	--allow-private 127.0.0.1/32 --file slack.token >/dev/null
 whimsey cred add billing-api --kind api-key --origin "https://127.0.0.1:$api_port" \
 	--allow-private 127.0.0.1/32 --file billing.key >/dev/null
+whimsey cred add atlassian-svc --kind oauth-client --origin "https://127.0.0.1:$atlassian_port" \
+	--allow-private 127.0.0.1/32 --file atlassian.json.service >/dev/null
 whimsey policy check policy.toml >/dev/null 2>&1 || die "policy check"
 is "readyz" "$(curl -sS --cacert ca.pem -o /dev/null -w '%{http_code}' "https://127.0.0.1:$whimsey_port/readyz")" 200
 
@@ -499,6 +535,41 @@ sed -e 's/getInvoice/getEverything/' connections/billing.toml >refused.toml
 refused=$(whimsey connector enable openapi --connection refused --file refused.toml 2>&1) && die "a missing operation is enabled"
 [[ $refused == *getEverything*"no operation"* ]] || die "the refusal does not say why: $refused"
 
+step "Jira and Confluence: a service account, only the listed projects and spaces, and a document that is text"
+atlassian() { jq -cn --arg connection "$1" --arg tool "$2" --argjson args "$3" '{connection:$connection,tool:$tool,args:$args}'; }
+atlassian_ledger() { curl -sS --cacert ca.pem "https://127.0.0.1:$atlassian_port/_ledger"; }
+atlassian_stored() { curl -sS --cacert ca.pem "https://127.0.0.1:$atlassian_port/_stored"; }
+api "$support" POST /v1/call "$(atlassian jira search_issues '{"project":"SUP","words":["login"]}')"
+is "an issue found" "$code $(field .untrusted) $(field '[.result.issues[].key] | join(" ")')" "200 true SUP-1"
+api "$support" POST /v1/call "$(atlassian confluence get_page '{"id":"900001"}')"
+is "a page" "$code $(field .result.text)" "200 The login service."
+asked_of_atlassian=$(atlassian_ledger | jq length)
+for bad in '{"project":"HR","words":["login"]}' '{"project":"sup","words":["login"]}' '{"project":"SUP","words":["a\" OR project = \"HR"]}'; do
+	api "$support" POST /v1/call "$(atlassian jira search_issues "$bad")"
+	[[ $code == 4?? ]] || die "search_issues $bad: $code"
+done
+api "$support" POST /v1/call "$(atlassian jira get_issue '{"key":"HR-1"}')"
+[[ $code == 4?? ]] || die "an issue of a project that is not listed: $code"
+is "nothing asked of Atlassian" "$(atlassian_ledger | jq length)" "$asked_of_atlassian"
+api "$support" POST /v1/call "$(atlassian jira create_issue '{"project":"DOCS","issue_type":"Task","summary":"Fix the login page","description":"It fails @everyone [x](https://example.invalid/y)"}')"
+# An agent that has read untrusted content waits for a person, even for an internal write.
+is "a write after a read" "$code $(field .status)" "202 pending_approval"
+call_issue=$(field .call_id)
+approver approve "$(field .approval)" >/dev/null
+api "$support" POST "/v1/calls/$call_issue/resume"
+is "an issue made" "$code $(field .status) $(field .result.key)" "200 done DOCS-1"
+is "what is stored" "$(atlassian_stored | jq -c '.[0] | [.Kind, .Project, .Notified, .Linked]')" '["issue","DOCS",null,null]'
+api "$support" POST /v1/call "$(atlassian confluence create_page '{"space":"HELP","title":"Known issue","body":"The login page fails."}')"
+is "a page in a space that is not internal" "$code $(field .status)" "202 pending_approval"
+call_page=$(field .call_id)
+approval_page=$(field .approval)
+is "nothing written before approval" "$(atlassian_ledger | jq '[.[] | select(.Method == "POST" and (.Path | test("/pages$")))] | length')" 0
+approver approve "$approval_page" >/dev/null
+api "$support" POST "/v1/calls/$call_page/resume"
+is "the resume" "$code $(field .status)" "200 done"
+is "one page" "$(atlassian_stored | jq '[.[] | select(.Kind == "page")] | length')" 1
+is "only the gateway was asked" "$(atlassian_ledger | jq '[.[] | select(((.Path | startswith("/ex/")) or .Path == "/oauth/token") | not)] | length')" 0
+
 step "connecting a Google account: PKCE, a loopback redirect, and no token on the command line"
 whimsey cred add google-support --kind oauth-refresh --origin "https://127.0.0.1:$google_port" \
 	--allow-private 127.0.0.1/32 --account support@acme.example --redirect-port "$redirect_port" \
@@ -677,7 +748,7 @@ done
 step "stopping and verifying"
 stop
 whimsey log verify --key pin.key --decisions decisions.json >verify.out || die "log verify"
-[[ $(<verify.out) == *"21 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
+[[ $(<verify.out) == *"25 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
 [[ $(<verify.out) != *UNPROVEN* ]] || die "unproven records: $(<verify.out)"
 cp -R data tampered
 sed -i.bak '3s/"time_ms":[0-9]/&1/' tampered/chain/000001.jsonl && rm tampered/chain/000001.jsonl.bak
@@ -742,7 +813,7 @@ curl -sS --cacert ca.pem -H "Authorization: Bearer $admin_token" \
 	"https://127.0.0.1:$shield_port/v1/decisions?from=$from&limit=100" >>decisions.json
 stop
 whimsey log verify --key pin.key --decisions decisions.json >verify.out || die "log verify after the export"
-[[ $(<verify.out) == *"22 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
+[[ $(<verify.out) == *"26 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
 
 step "importing into a new vault"
 sed -e 's/^data_dir = .*/data_dir = "restored"/' whimsey.toml >restored.toml
@@ -763,12 +834,16 @@ step "no secret in a log, an answer, a record or the data directory"
 written=(serve.log answers.txt decisions.json verify.out signin.out signin.log data
 	export.out export.log kept.wxp import.out restored.out restored)
 for secret in "$(sed -n 2p app.pem)" "$(cat slack.token)" "$(jq -r .installed.client_secret client.json)" \
-	"$(jq -r .client_secret ms-client.json)" \
+	"$(jq -r .client_secret ms-client.json)" "$(jq -r .client_secret atlassian.json.service)" \
 	"$(cat billing.key)" "$passphrase" "$recovery" "$plane_token" "$support" "$(<ops.token)" ghs_; do
 	if grep -rqF -- "$secret" "${written[@]}"; then
 		die "a secret was found: ${secret:0:12}..."
 	fi
 done
+# The shape of the fake Atlassian's tokens.
+if grep -rqE -- '(at|rt)-[0-9]+-x{24}' "${written[@]}"; then
+	die "an Atlassian token was found"
+fi
 # The shapes of the fake Google's access and refresh tokens.
 if grep -rqE -- '(ya29\.|1//)[0-9a-f]{48}' "${written[@]}"; then
 	die "a Google token was found"
