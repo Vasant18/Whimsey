@@ -27,6 +27,7 @@ import (
 	"github.com/Vasant18/whimsey/internal/fakeapi"
 	"github.com/Vasant18/whimsey/internal/fakegithub"
 	"github.com/Vasant18/whimsey/internal/fakegoogle"
+	"github.com/Vasant18/whimsey/internal/fakemicrosoft"
 	"github.com/Vasant18/whimsey/internal/fakeslack"
 )
 
@@ -47,13 +48,14 @@ func run(ctx context.Context, args []string, out io.Writer) int {
 	fs := flag.NewFlagSet("fakesaas", flag.ContinueOnError)
 	fs.SetOutput(out)
 	address := fs.String("listen-base", "", "address of the first fake, such as 127.0.0.1:18101")
-	only := fs.String("only", "github", "the fake to serve: github, slack, google or openapi")
+	only := fs.String("only", "github", "the fake to serve: github, slack, google, microsoft or openapi")
 	cert := fs.String("tls-cert", "", "TLS certificate file")
 	key := fs.String("tls-key", "", "TLS key file")
 	appKeyOut := fs.String("app-key-out", "", "where to write the fake GitHub App's private key")
 	tokenOut := fs.String("slack-token-out", "", "where to write the fake Slack bot token")
 	apiKeyOut := fs.String("api-key-out", "", "where to write the fake billing API's key")
 	clientOut := fs.String("google-client-out", "", "where to write the fake Google desktop app's client file")
+	msClientOut := fs.String("microsoft-client-out", "", "where to write the fake Microsoft app's client file")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -62,15 +64,16 @@ func run(ctx context.Context, args []string, out io.Writer) int {
 		flag      string
 		make      func(string) (http.Handler, error)
 	}{
-		"github":  {appKeyOut, "--app-key-out", github},
-		"slack":   {tokenOut, "--slack-token-out", slack},
-		"google":  {clientOut, "--google-client-out", func(out string) (http.Handler, error) { return google(out, "https://"+*address) }},
-		"openapi": {apiKeyOut, "--api-key-out", billing},
+		"github":    {appKeyOut, "--app-key-out", github},
+		"slack":     {tokenOut, "--slack-token-out", slack},
+		"google":    {clientOut, "--google-client-out", func(out string) (http.Handler, error) { return google(out, "https://"+*address) }},
+		"microsoft": {msClientOut, "--microsoft-client-out", func(out string) (http.Handler, error) { return microsoft(out, "https://"+*address) }},
+		"openapi":   {apiKeyOut, "--api-key-out", billing},
 	}
 	chosen, known := fakes[*only]
 	switch {
 	case !known:
-		fmt.Fprintln(out, "fakesaas: github, slack, google and openapi are the fakes built")
+		fmt.Fprintln(out, "fakesaas: github, slack, google, microsoft and openapi are the fakes built")
 		return 2
 	case *address == "" || *cert == "" || *key == "" || *chosen.secretOut == "" || fs.NArg() != 0:
 		fmt.Fprintf(out, "fakesaas: --listen-base, --tls-cert, --tls-key and %s are needed\n", chosen.flag)
@@ -151,6 +154,57 @@ func google(clientOut, base string) (http.Handler, error) {
 		Start: "2027-01-04T09:00:00Z", End: "2027-01-04T09:15:00Z", Attendees: []string{"lee@acme.example"}})
 	mux := http.NewServeMux()
 	for path, made := range map[string]func() any{
+		"GET /_delivered":   func() any { return fake.Delivered() },
+		"GET /_invitations": func() any { return fake.Invitations() },
+	} {
+		mux.HandleFunc(path, func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(made())
+		})
+	}
+	mux.Handle("/", withLedger(fake, func() any { return fake.Ledger() }))
+	return mux, nil
+}
+
+// The tenant of the fake Microsoft, and its one account.
+const (
+	msTenant  = "00000000-0000-4000-8000-0000000000ab"
+	msAccount = "support@acme.example"
+)
+
+// microsoft is a fake with one tenant: a mailbox of three folders and two
+// calendars, and an app registration that consents to every sign-in at once.
+// Its folder and calendar IDs are at /_ids.
+func microsoft(clientOut, base string) (http.Handler, error) {
+	random := make([]byte, 24)
+	rand.Read(random)
+	app := fakemicrosoft.App{ClientID: "11111111-2222-4333-8444-555555555555", ClientSecret: hex.EncodeToString(random),
+		Tenant: msTenant, Account: msAccount}
+	client, err := json.Marshal(map[string]string{
+		"client_id": app.ClientID, "client_secret": app.ClientSecret, "authority": base, "graph": base,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := writeSecret(clientOut, client); err != nil {
+		return nil, err
+	}
+	fake := fakemicrosoft.New(app, clock.System{})
+	ids := map[string]string{"inbox": fake.AddFolder(msAccount, "inbox"), "done": fake.AddFolder(msAccount, "done"),
+		"secret": fake.AddFolder(msAccount, "secret"), "calendar": fake.AddCalendar(msAccount, "main"),
+		"hidden": fake.AddCalendar(msAccount, "hidden"), "tenant": msTenant}
+	fake.Add(msAccount, fakemicrosoft.Message{ID: "m-refund", Folder: ids["inbox"], From: "pat@customer.example", To: msAccount,
+		Subject: "Refund for order 7", Text: "Where is my refund?"})
+	fake.Add(msAccount, fakemicrosoft.Message{ID: "m-merger", Folder: ids["secret"], From: "cfo@acme.example", To: msAccount,
+		Subject: "The merger", Text: "Friday, tell nobody."})
+	start := time.Date(2027, 1, 4, 9, 0, 0, 0, time.UTC)
+	fake.AddEvent(msAccount, ids["calendar"], fakemicrosoft.Event{ID: "ev-standup", Title: "Stand-up", Start: start,
+		End: start.Add(15 * time.Minute), Organizer: msAccount, Attendees: []string{"lee@acme.example"}})
+	fake.AddEvent(msAccount, ids["hidden"], fakemicrosoft.Event{ID: "ev-layoffs", Title: "Layoffs", Start: start,
+		End: start.Add(time.Hour), Organizer: msAccount})
+	mux := http.NewServeMux()
+	for path, made := range map[string]func() any{
+		"GET /_ids":         func() any { return ids },
 		"GET /_delivered":   func() any { return fake.Delivered() },
 		"GET /_invitations": func() any { return fake.Invitations() },
 	} {

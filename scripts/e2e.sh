@@ -9,7 +9,8 @@ umask 077
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 whimsey_port=17940 github_port=17941 slack_port=17942 google_port=17943 api_port=17944 shield_port=17945 redirect_port=17948
-ports=("$whimsey_port" "$github_port" "$slack_port" "$google_port" "$api_port" "$shield_port" "$redirect_port")
+microsoft_port=17950
+ports=("$whimsey_port" "$github_port" "$slack_port" "$google_port" "$api_port" "$shield_port" "$redirect_port" "$microsoft_port")
 
 for tool in curl jq openssl lsof; do
 	command -v "$tool" >/dev/null || { echo "e2e: $tool is needed" >&2; exit 2; }
@@ -85,7 +86,7 @@ wait_for() {
 	die "nothing answers at $1"
 }
 
-step "starting the fake GitHub, Slack, Google and billing API, and AgentShield"
+step "starting the fake GitHub, Slack, Google, Microsoft and billing API, and AgentShield"
 "$bin/fakesaas" --listen-base "127.0.0.1:$github_port" --only github \
 	--tls-cert server.pem --tls-key server.key --app-key-out app.pem >fake.log 2>&1 &
 pids+=($!)
@@ -98,6 +99,9 @@ pids+=($!)
 "$bin/fakesaas" --listen-base "127.0.0.1:$api_port" --only openapi \
 	--tls-cert server.pem --tls-key server.key --api-key-out billing.key >fakeapi.log 2>&1 &
 pids+=($!)
+"$bin/fakesaas" --listen-base "127.0.0.1:$microsoft_port" --only microsoft \
+	--tls-cert server.pem --tls-key server.key --microsoft-client-out ms-client.json >fakemicrosoft.log 2>&1 &
+pids+=($!)
 printf 'whimsey %s\n' "$plane_token" >planes.txt
 printf 'carol %s\ndan %s\n' "$approver_token" "$second_token" >approvers.txt
 VEILCP_ADMIN_TOKEN=$admin_token "$bin/veilcp" -listen "127.0.0.1:$shield_port" -db veilcp.db \
@@ -108,6 +112,7 @@ wait_for "https://127.0.0.1:$github_port/_ledger"
 wait_for "https://127.0.0.1:$slack_port/_ledger"
 wait_for "https://127.0.0.1:$google_port/_ledger"
 wait_for "https://127.0.0.1:$api_port/_ledger"
+wait_for "https://127.0.0.1:$microsoft_port/_ledger"
 wait_for "https://127.0.0.1:$shield_port/v1/agent/keys"
 
 export SSL_CERT_FILE=$work/ca.pem
@@ -124,7 +129,7 @@ veilctl agent add ops-agent -owner alice -role operations -key ops-agent.key.pub
 {
 	"$bin/whimsey" policy print
 	printf '\n[[role]]\nname = "repo-agent"\n'
-	printf 'allow = ["github:*", "slack:*", "gmail:*", "gcalendar:*", "billing:get_invoice", "billing:create_refund"]\n'
+	printf 'allow = ["github:*", "slack:*", "gmail:*", "gcalendar:*", "outlook:*", "outlookcalendar:*", "billing:get_invoice", "billing:create_refund"]\n'
 	printf 'ask = ["billing:delete_invoice"]\n'
 } >policy.toml
 veilctl authz push policy.toml -activate >/dev/null
@@ -207,6 +212,26 @@ labels = ["Label_100", "Label_200", "INBOX"]
 search_from_labels = ["Label_100"]
 EOF
 echo 'calendars = ["primary"]' >>connections/gcalendar.toml
+ms=$(curl -sS --cacert ca.pem "https://127.0.0.1:$microsoft_port/_ids")
+for connector in outlook outlookcalendar; do
+	cat >"connections/$connector.toml" <<EOF
+schema = "whimsey.connection/1"
+connector = "$connector"
+credential = "ms-support"
+mode = "user"
+user = "support@acme.example"
+tenant = "$(jq -r .tenant <<<"$ms")"
+agents = ["support-agent"]
+base_url = "https://127.0.0.1:$microsoft_port"
+ca_file = "../ca.pem"
+
+[bounds]
+internal_domains = ["acme.example"]
+send_to_domains = ["acme.example", "customer.example"]
+EOF
+done
+echo "read_folders = [\"$(jq -r .inbox <<<"$ms")\", \"$(jq -r .done <<<"$ms")\"]" >>connections/outlook.toml
+echo "calendars = [\"$(jq -r .calendar <<<"$ms")\"]" >>connections/outlookcalendar.toml
 cp "$root/internal/fakeapi/billing.openapi.json" .
 cat >connections/billing.toml <<EOF
 schema = "whimsey.connection/1"
@@ -551,6 +576,81 @@ is "the resume" "$code $(field .status)" "200 done"
 is "who is invited, and whether guests may add others" "$(invitations '.[0] | [.Mailed, .GuestsCanInviteOthers]')" \
 	'[["pat@customer.example"],false]'
 
+step "connecting a Microsoft account: one tenant, PKCE, and the person checked afterwards"
+whimsey cred add ms-support --kind oauth-refresh --origin "https://127.0.0.1:$microsoft_port" \
+	--allow-private 127.0.0.1/32 --provider microsoft --tenant "$(jq -r .tenant <<<"$ms")" \
+	--account support@acme.example --redirect-port "$redirect_port" \
+	--scope Mail.Read --scope Mail.Send --scope Calendars.ReadWrite \
+	--file ms-client.json --ca-file ca.pem >signin.out 2>signin.log &
+signing=$!
+address=
+for _ in $(seq 1 200); do
+	address=$(sed -n 's/^  \(https:.*\)$/\1/p' signin.log)
+	[ -z "$address" ] || break
+	sleep 0.1
+done
+[[ $address == *code_challenge_method=S256*state=* ]] || die "the Microsoft sign-in address: $(<signin.log)"
+curl -sS --cacert ca.pem -L -o /dev/null "$address"
+wait "$signing" || die "the Microsoft sign-in: $(<signin.log)"
+signing=
+[[ $(<signin.out) == *"connected support@acme.example"* ]] || die "the Microsoft sign-in: $(<signin.out)"
+
+step "Outlook: only the allowed folders, and every recipient shown to the approver"
+mail_of() { jq -cn --arg tool "$1" --argjson args "$2" '{connection:"outlook",tool:$tool,args:$args}'; }
+ms_inbox=$(jq -r .inbox <<<"$ms")
+ms_secret=$(jq -r .secret <<<"$ms")
+ms_requests() { curl -sS --cacert ca.pem "https://127.0.0.1:$microsoft_port/_ledger" | jq length; }
+api "$support" POST /v1/call "$(mail_of list_messages "$(jq -cn --arg f "$ms_inbox" '{folder:$f}')")"
+is "the messages of a folder" "$code $(field '[.result.messages[].id] | join(" ")')" "200 m-refund"
+api "$support" POST /v1/call "$(mail_of get_message '{"id":"m-refund"}')"
+is "a message" "$code $(field .untrusted) $(field .result.text)" "200 true Where is my refund?"
+api "$support" POST /v1/call "$(mail_of get_message '{"id":"m-merger"}')"
+is "a message of a folder that is not listed" "$code $(field .error.code)" "502 upstream_not_found"
+asked_of_microsoft=$(ms_requests)
+api "$support" POST /v1/call "$(mail_of list_messages "$(jq -cn --arg f "$ms_secret" '{folder:$f}')")"
+is "a folder that is not listed" "$code $(field .error.code)" "422 bound_violation"
+for bad in 'e@evil.example' 'a@acme.example, e@evil.example' $'a@acme.example\r\nBcc: e@evil.example' 'Pat <e@evil.example>'; do
+	api "$support" POST /v1/call "$(mail_of send_message "$(jq -cn --arg bad "$bad" \
+		'{to:["lee@acme.example"],bcc:[$bad],subject:"s",body:"b"}')")"
+	is "a smuggled recipient" "$code $(field .error.code)" "422 bound_violation"
+done
+is "nothing asked of Microsoft" "$(ms_requests)" "$asked_of_microsoft"
+
+mail='{"to":["pat@customer.example"],"cc":["lee@acme.example"],"bcc":["kim@customer.example"],"subject":"Your refund","body":"On its way."}'
+api "$support" POST /v1/call "$(mail_of send_message "$mail")"
+is "mail to a customer" "$code $(field .status)" "202 pending_approval"
+call_outlook=$(field .call_id)
+approval_outlook=$(field .approval)
+pending=$(approver approvals)
+joined=${pending//$'\n  > '/}
+for shown in pat@customer.example lee@acme.example kim@customer.example '"bcc"' 'Your refund' 'On its way.'; do
+	[[ $joined == *"$shown"* ]] || die "the approver is not shown $shown: $pending"
+done
+ms_delivered() { curl -sS --cacert ca.pem "https://127.0.0.1:$microsoft_port/_delivered" | jq -c "$1"; }
+is "nothing delivered before approval" "$(ms_delivered length)" 0
+approver approve "$approval_outlook" >/dev/null
+api "$support" POST "/v1/calls/$call_outlook/resume"
+is "the resume" "$code $(field .status)" "200 done"
+is "who gets it" "$(ms_delivered '[.[].Recipients]')" '[["pat@customer.example","lee@acme.example","kim@customer.example"]]'
+
+step "Outlook calendar: an invitation always waits for a person"
+meeting=$(jq -cn --arg c "$(jq -r .calendar <<<"$ms")" '{calendar:$c,title:"Refund call",start:"2027-01-05T10:00:00Z",end:"2027-01-05T10:30:00Z",attendees:["lee@acme.example"]}')
+api "$support" POST /v1/call "$(jq -cn --argjson args "$meeting" '{connection:"outlookcalendar",tool:"create_event",args:$args}')"
+is "an invitation to a colleague" "$code $(field .status)" "202 pending_approval"
+call_visit=$(field .call_id)
+approval_visit=$(field .approval)
+pending=$(approver approvals)
+joined=${pending//$'\n  > '/}
+[[ $joined == *lee@acme.example* && $joined == *'Refund call'* ]] || die "the approver is not shown the invitation: $pending"
+ms_invitations() { curl -sS --cacert ca.pem "https://127.0.0.1:$microsoft_port/_invitations" | jq -c "$1"; }
+is "nobody invited before approval" "$(ms_invitations length)" 0
+approver approve "$approval_visit" >/dev/null
+api "$support" POST "/v1/calls/$call_visit/resume"
+is "the resume" "$code $(field .status)" "200 done"
+is "who is invited" "$(ms_invitations '.[0].To')" '"lee@acme.example"'
+api "$support" POST /v1/call "$(jq -cn --arg c "$(jq -r .hidden <<<"$ms")" '{connection:"outlookcalendar",tool:"list_events",args:{calendar:$c,from:"2027-01-01T00:00:00Z",to:"2027-02-01T00:00:00Z"}}')"
+is "a calendar that is not listed" "$code $(field .error.code)" "422 bound_violation"
+
 step "the operator's view and the records"
 view=$(whimsey status)
 [[ $view == *"vault: unsealed (passphrase)"* ]] || die "status: $view"
@@ -577,7 +677,7 @@ done
 step "stopping and verifying"
 stop
 whimsey log verify --key pin.key --decisions decisions.json >verify.out || die "log verify"
-[[ $(<verify.out) == *"16 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
+[[ $(<verify.out) == *"21 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
 [[ $(<verify.out) != *UNPROVEN* ]] || die "unproven records: $(<verify.out)"
 cp -R data tampered
 sed -i.bak '3s/"time_ms":[0-9]/&1/' tampered/chain/000001.jsonl && rm tampered/chain/000001.jsonl.bak
@@ -642,7 +742,7 @@ curl -sS --cacert ca.pem -H "Authorization: Bearer $admin_token" \
 	"https://127.0.0.1:$shield_port/v1/decisions?from=$from&limit=100" >>decisions.json
 stop
 whimsey log verify --key pin.key --decisions decisions.json >verify.out || die "log verify after the export"
-[[ $(<verify.out) == *"17 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
+[[ $(<verify.out) == *"22 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
 
 step "importing into a new vault"
 sed -e 's/^data_dir = .*/data_dir = "restored"/' whimsey.toml >restored.toml
@@ -652,7 +752,7 @@ restored init --key keyfile >restored.out
 import() { printf '%s\n' "$recovery" | restored vault import kept.wxp -key glass.key --from pin.key; }
 import >import.out || die "import"
 listed=$(restored cred list)
-for name in github-app slack-bot google-support; do
+for name in github-app slack-bot google-support ms-support; do
 	[[ $listed == *"$name"* ]] || die "$name was not imported"
 done
 status=0
@@ -663,6 +763,7 @@ step "no secret in a log, an answer, a record or the data directory"
 written=(serve.log answers.txt decisions.json verify.out signin.out signin.log data
 	export.out export.log kept.wxp import.out restored.out restored)
 for secret in "$(sed -n 2p app.pem)" "$(cat slack.token)" "$(jq -r .installed.client_secret client.json)" \
+	"$(jq -r .client_secret ms-client.json)" \
 	"$(cat billing.key)" "$passphrase" "$recovery" "$plane_token" "$support" "$(<ops.token)" ghs_; do
 	if grep -rqF -- "$secret" "${written[@]}"; then
 		die "a secret was found: ${secret:0:12}..."
@@ -671,6 +772,10 @@ done
 # The shapes of the fake Google's access and refresh tokens.
 if grep -rqE -- '(ya29\.|1//)[0-9a-f]{48}' "${written[@]}"; then
 	die "a Google token was found"
+fi
+# The shapes of the fake Microsoft's ID token (a JWT header) and refresh token.
+if grep -rqE -- 'eyJ0eXAiOiJKV1Qi\.|0\.A[0-9a-f]{48}' "${written[@]}"; then
+	die "a Microsoft token was found"
 fi
 
 for pid in "${pids[@]}"; do kill "$pid"; done
