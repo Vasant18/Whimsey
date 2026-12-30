@@ -1,7 +1,7 @@
 # Whimsey
 
-Your AI agents can use GitHub, Slack and the company mailbox without ever
-holding a password, an API key or a refresh token.
+Your AI agents can use GitHub, Slack, Jira, Confluence and the company mailbox
+without ever holding a password, an API key or a refresh token.
 
 An agent asks Whimsey to do something. Whimsey checks the request against your
 rules, attaches the real credential itself, makes the call, and hands back only
@@ -12,8 +12,8 @@ data out, stop until a person has read exactly what will be sent and said yes.
 It is for a company of about 50 to 500 people, or the provider that looks after
 one. You run it yourself, one for each company.
 
-**Early release (v0.1.0).** No connector has been run against a real service, and
-no independent security review has been done: see
+**Early release.** No connector has been run against a real service, and no
+independent security review has been done: see
 [Status and support](#status-and-support).
 
 ## Where it sits
@@ -30,7 +30,9 @@ credentials and makes the calls. Agents reach it over HTTPS or MCP.
 ### Day 1: connect the accounts
 
 Say which repositories, channels and mail domains are in bounds, one small file
-per connection (see [examples/company](examples/company)). Make the vault, then
+per connection (see [examples/company](examples/company), or
+[examples/microsoft-atlassian](examples/microsoft-atlassian) for Microsoft 365,
+Jira and Confluence). Make the vault, then
 give Whimsey each credential once:
 
 ```
@@ -41,7 +43,7 @@ whimsey cred add slack-bot --kind api-key --origin https://slack.com
 
 A credential is sealed to the addresses it may be sent to. No command, API or
 log gives it back. [docs/deploy.md](docs/deploy.md) has every step, including the
-Google sign-in.
+Google, Microsoft 365 and Atlassian sign-ins and what to create in each.
 
 ### Day 30: see what the agents did
 
@@ -210,11 +212,11 @@ destinations, so it cannot be moved. Every call is a signed, hash-chained record
 | Gmail and Google Calendar, one user's account | early |
 | Outlook mail and calendar on Microsoft 365, one user's account or one mailbox | early |
 | Any REST API with an OpenAPI document, listed operations only | early |
-| Release archives, container image, systemd unit, Docker demo | early |
-| `whimsey-login`, a helper that logs in for MCP clients that cannot renew a token | early (not yet run with a stock MCP client) |
+| Release archives with an SBOM and a provenance statement, container image, systemd unit, Docker demo | early |
+| `whimsey-login`, a helper that logs in for MCP clients that cannot renew a token | early (run with `curl`, not with a stock MCP client) |
 | Jira and Confluence Cloud: search, read, create, comment in listed projects and spaces | early |
 | `whimsey backup` and `whimsey restore`, with a restore drill | ready |
-| Signed releases, SBOM, support policy | planned |
+| Signed releases, a published image, support policy | planned |
 | AWS and Cloudflare, short leases | planned |
 
 `ready` means tested here, including against a real AgentShield control plane.
@@ -298,16 +300,20 @@ machine. These are not figures for your network or your providers.
   tokens, policy, approvals, decision log.
 - **[KRYPT](https://github.com/Vasant18/KRYPT)**: the offline recovery key that
   a break-glass export is sealed to.
-- **MCP clients** that can set a fresh `Authorization` header: a token lasts at
-  most 15 minutes, and stock clients cannot renew one by themselves yet.
+- **MCP clients** that can set a fresh `Authorization` header, or any client
+  through `whimsey-login`: a token lasts at most 15 minutes, and stock clients
+  cannot renew one by themselves. [Example client files](docs/examples/README.md)
+  are not yet confirmed with a stock client.
 
 ## Status and support
 
-Version 0.1.0, an early release. In plain words:
+An early release. In plain words:
 
-- nothing has been run against a real GitHub, Slack, Google or other service;
+- nothing has been run against a real GitHub, Slack, Google, Microsoft 365,
+  Atlassian or other service;
+- no stock MCP client has been run through `whimsey-login`, only `curl`;
 - no independent security review and no field use yet;
-- release files are not signed, and no image is published;
+- release files and the SBOM are not signed, and no image is published;
 - the systemd unit passes `systemd-analyze verify` but has not been run under a
   booted systemd by us;
 - one company per process; there is no web page and no remote administration.
