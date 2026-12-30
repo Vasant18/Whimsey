@@ -20,35 +20,46 @@ def chain(d, boxes, reverse=False):
 
 
 def where():
-    d = Diagram(1700, 720)
-    A = d.frame("agent", 40, 90, 340, 270, "Agent host", "blue")
-    W = d.frame("broker", 620, 90, 440, 270, "Broker host", "orange")
-    P = d.frame("saas", 1340, 90, 320, 520, "Company SaaS accounts", "red")
-    S = d.frame("shield", 40, 480, 1020, 180, "AgentShield host", "green")
+    d = Diagram(1700, 900)
+    A = d.frame("agent", 40, 90, 340, 490, "Agent host", "blue")
+    W = d.frame("broker", 620, 90, 440, 490, "Broker host", "orange")
+    P = d.frame("saas", 1340, 90, 320, 750, "Company accounts", "red")
+    S = d.frame("shield", 40, 660, 1020, 180, "AgentShield host", "green")
 
-    agent = d.box("AI agent", 70, 150, 280, 90,
+    agent = d.box("AI agent", 70, 140, 280, 92,
                   ["holds its own signing key", "holds no provider credential"], parent=A)
-    broker = d.box("Whimsey", 650, 150, 380, 90,
-                   ["checks, renders the effect, records,", "makes the call, filters the answer"],
+    client = d.box("Stock MCP client", 70, 275, 280, 92,
+                   ["cannot sign a login or", "renew a token"], parent=A)
+    helper = d.box("whimsey-login", 70, 410, 280, 92,
+                   ["holds the agent's key, keeps a", "fresh token, 127.0.0.1:18109"],
+                   accent="green", parent=A)
+    d.arrow(client.bottom(), helper.top(), "pairing secret")
+
+    broker = d.box("Whimsey", 650, 150, 380, 310,
+                   ["checks, renders the effect, records,", "makes the call, filters the answer",
+                    "", "HTTP API and MCP on port 18100"],
                    accent="orange", parent=W)
-    data = d.box("Data directory", 650, 280, 380, None,
+    data = d.box("Data directory", 650, 490, 380, None,
                  ["sealed vault, hash chain, held calls"], parent=W)
-    d.arrow(broker.bottom(), data.top(), both=True)
+    d.arrow(broker.bottom(0.5), data.top(), both=True)
 
     providers = [("GitHub", ["issues, pull requests, files"]), ("Slack", ["allowed channels"]),
-                 ("Gmail and Calendar", ["one user's mail and events"]), ("Other REST APIs", ["listed operations only"])]
+                 ("Gmail and Calendar", ["one user's mail and events"]),
+                 ("Microsoft 365", ["Outlook mail and calendar"]),
+                 ("Jira and Confluence", ["listed projects and spaces"]),
+                 ("Other REST APIs", ["listed operations only"])]
     for i, (t, ls) in enumerate(providers):
         d.box(t, 1370, 150 + i * 115, 260, 76, ls, parent=P)
 
-    veil = d.box("AgentShield", 70, 540, 960, 84,
+    veil = d.box("AgentShield", 70, 720, 960, 84,
                  ["agents and short-lived tokens, policy, approvals, decision log"], accent="green", parent=S)
 
-    y = broker.y + broker.h / 2
-    d.arrow(agent.right(), broker.left(), "tool call + token")
-    d.arrow(broker.right(), Pt(P.x, y, "left"), "call with credential")
-    d.arrow(agent.bottom(), veil.top((agent.x + agent.w / 2 - veil.x) / veil.w), "sign in")
+    d.arrow(agent.right(), broker.left(0.13), "tool call + token")
+    d.arrow(helper.right(), broker.left(0.935), "MCP + fresh token")
+    d.arrow(broker.right(0.5), Pt(P.x, broker.y + broker.h / 2, "left"), "call with credential")
+    d.arrow(Pt(300, A.y + A.h, "bottom"), veil.top((300 - veil.x) / veil.w), "keys sign a login")
     d.arrow(Pt(820, W.y + W.h, "bottom"), veil.top((820 - veil.x) / veil.w), "may this exact call happen?")
-    person = d.box("Approver", 1120, 540, 180, 84, ["a person", "reads and answers"])
+    person = d.box("Approver", 1120, 720, 180, 84, ["a person", "reads and answers"])
     d.arrow(person.left(), veil.right(), None)
     return d
 
@@ -84,51 +95,60 @@ def call():
 
 
 def packages():
-    d = Diagram(1560, 1100)
+    d = Diagram(1960, 1200)
 
-    def layer(name, y, tag, color, specs, x=40, w=1040, accent=None):
-        f = d.frame(name, x, y, w, 120, tag, color)
+    def layer(name, y, tag, color, specs, x=40, w=1400, h=120, accents=None):
+        f = d.frame(name, x, y, w, h, tag, color)
         n = len(specs)
         gap = 20
         bw = (w - 40 - gap * (n - 1)) / n
-        return f, [d.box(t, x + 20 + i * (bw + gap), y + 36, bw, 70, ls, accent=accent, parent=f)
+        accents = accents or {}
+        return f, [d.box(t, x + 20 + i * (bw + gap), y + 36, bw, h - 50, ls, accent=accents.get(t), parent=f)
                    for i, (t, ls) in enumerate(specs)]
 
-    cmd, _ = layer("cmd", 90, "cmd", "gray", [("whimsey", ["flags and CLI"]), ("fakesaas", ["fake providers"]),
-                                             ("whimsey-attack", ["attack suite"])])
-    edge, _ = layer("edge", 260, "edge", "blue", [("server", ["HTTP API, MCP"]), ("admin", ["unix socket"]),
-                                                  ("signin", ["loopback redirect"]),
-                                                  ("config", ["files"])])
-    flow, _ = layer("flow", 430, "flow", "orange", [("broker", ["pipeline, held calls, taint, limits"])])
-    net, _ = layer("net", 600, "net: may dial", "red",
-                   [("egress", ["dialer"]), ("mint", ["tokens"]), ("shield", ["client"])], w=470)
-    state, _ = layer("state", 600, "state: may write", "teal",
-                     [("vault", ["secrets"]), ("chain", ["records"]), ("held", ["calls"]), ("statefs", ["files"])],
-                     x=610, w=470)
-    core, _ = layer("core", 770, "core: pure", "green",
-                    [("connector", ["types"]), ("github ...", ["providers"]), ("respond", ["filter"]),
-                     ("token", ["verify"]), ("schema", ["arguments"])])
-    base, _ = layer("base", 940, "base", "gray",
+    cmd, _ = layer("cmd", 90, "cmd", "gray",
+                   [("whimsey", ["flags and CLI"]), ("whimsey-login", ["the helper's flags"]),
+                    ("fakesaas", ["fake providers"]), ("whimsey-attack", ["attack suite"])],
+                   accents={"whimsey-login": "green"})
+    edge, _ = layer("edge", 260, "edge", "blue", h=150, specs=
+                    [("server", ["HTTP API, MCP"]), ("admin", ["unix socket"]), ("signin", ["loopback redirect"]),
+                     ("config", ["files"]), ("login", ["the helper:", "listener, journal"])],
+                    accents={"login": "green"})
+    flow, _ = layer("flow", 450, "flow", "orange", [("broker", ["pipeline, held calls, taint, limits"])])
+    net, _ = layer("net", 640, "net: may dial", "red", h=150, specs=
+                   [("egress", ["dialer"]), ("mint", ["tokens"]), ("shield", ["client"]),
+                    ("agentlogin", ["the helper's", "dialer"])], w=600, accents={"agentlogin": "green"})
+    state, _ = layer("state", 640, "state: may write", "teal", h=150, specs=
+                     [("vault", ["secrets"]), ("chain", ["records"]), ("held", ["calls"]), ("backup", ["backup file"]),
+                      ("statefs", ["files"]), ("agentkey", ["the helper's", "key file"])],
+                     x=660, w=780, accents={"agentkey": "green"})
+    core, _ = layer("core", 830, "core: pure", "green",
+                    [("connector", ["types, registry"]),
+                     ("connectors", ["github, slack, gmail, gcalendar,", "outlook, outlookcalendar,", "jira, confluence, openapi"]),
+                     ("adf, graph", ["shared by two", "connectors each"]),
+                     ("respond", ["filter"]), ("token", ["verify"]), ("schema", ["arguments"])], h=150)
+    base, _ = layer("base", 1030, "base", "gray",
                     [("model", ["types"]), ("strictjson", ["canonical"]), ("safeout", ["sanitise"]), ("clock", ["time"])])
 
     def down(a, b, x):
         d.arrow(Pt(x, a.y + a.h, "bottom"), Pt(x, b.y, "top"))
 
-    down(cmd, edge, 560)
-    down(edge, flow, 560)
-    down(flow, net, 275)
-    down(flow, state, 845)
-    down(net, core, 275)
-    down(state, core, 845)
-    down(core, base, 560)
+    down(cmd, edge, 690)
+    down(edge, flow, 690)
+    down(flow, net, 360)
+    down(flow, state, 1020)
+    down(net, core, 360)
+    down(state, core, 1020)
+    down(core, base, 690)
     d.arrow(Pt(net.x + net.w, 670, "right"), Pt(state.x, 670, "left"))
-    d.panel(1130, 90, 390, "Rules, enforced by a test",
+    d.panel(1490, 90, 440, "Rules, enforced by a test",
             ["Imports point one way down",
              "Only mint and egress reach across, to the vault",
              "Core imports no network, file or process package",
              "Only vault, mint and egress can name a secret",
-             "Only egress and shield dial out",
+             "Only egress, shield and agentlogin dial out",
              "Nothing runs a process",
+             "The helper's packages (green) import no broker side package",
              "Dependencies are the listed few"], accent="orange")
     return d
 
@@ -199,29 +219,30 @@ def keys():
 
 def deploy():
     d = Diagram(1600, 760)
-    A = d.frame("agent", 40, 90, 300, 160, "Agent host", "blue")
+    A = d.frame("agent", 40, 90, 300, 270, "Agent host", "blue")
     H = d.frame("broker", 520, 90, 620, 440, "Broker host: systemd or one container", "orange")
     P = d.frame("saas", 1320, 90, 240, 160, "Providers", "red")
-    S = d.frame("shield", 40, 370, 300, 160, "AgentShield host", "green")
+    S = d.frame("shield", 40, 450, 300, 160, "AgentShield host", "green")
     O = d.frame("off", 520, 610, 620, 140, "Kept off the broker host", "gray", dashed=True)
 
     agent = d.box("Agent", 70, 135, 240, 90, ["its own signing key only"], parent=A)
-    serve = d.box("whimsey serve", 560, 135, 540, 90,
+    helper = d.box("whimsey-login", 70, 250, 240, 90, ["for stock MCP clients,", "127.0.0.1:18109"], accent="green", parent=A)
+    serve = d.box("whimsey serve", 560, 135, 540, 140,
                   ["HTTPS for agents, such as port 18100", "a unix socket for the operator, never on the network"],
                   accent="orange", parent=H)
-    etc = d.box("/etc/whimsey", 560, 280, 250, 90, ["whimsey.toml, connections,", "TLS key, plane token"], parent=H)
-    data = d.box("/var/lib/whimsey", 850, 280, 250, 90, ["sealed vault, record chain,", "held calls"], parent=H)
+    etc = d.box("/etc/whimsey", 560, 310, 250, 90, ["whimsey.toml, connections,", "TLS key, plane token"], parent=H)
+    data = d.box("/var/lib/whimsey", 850, 310, 250, 90, ["sealed vault, record chain,", "held calls"], parent=H)
     cli = d.box("Operator: whimsey commands", 560, 420, 540, 76,
                 ["unseal, status, cred add, calls, log verify"], parent=H)
     prov = d.box("SaaS APIs", 1345, 135, 190, 90, ["GitHub, Slack,", "Google, REST"], parent=P)
-    shield = d.box("veilcp", 70, 415, 240, 90, ["policy, tokens, approvals,", "decision log"], parent=S)
+    shield = d.box("veilcp", 70, 495, 240, 90, ["policy, tokens, approvals,", "decision log"], parent=S)
     keep = d.box("Key and checkpoint", 730, 640, 200, None, ["passphrase or shares,", "public checkpoint key"], parent=O)
     back = d.box("Backups", 950, 640, 170, None, ["a copy of the data", "directory, sealed"], parent=O)
 
-    y = serve.y + serve.h / 2
-    d.arrow(agent.right(), Pt(serve.x, y, "left"), "HTTPS")
-    d.arrow(Pt(serve.x + serve.w, y, "right"), prov.left(), "HTTPS out")
-    d.arrow(Pt(serve.x, 200, "left"), shield.top(), "asks", via=((430, 200), (430, 340), (190, 340)))
+    d.arrow(Pt(agent.x + agent.w, 160, "right"), Pt(serve.x, 160, "left"), "HTTPS")
+    d.arrow(Pt(helper.x + helper.w, 295, "right"), Pt(serve.x, 205, "left"), "MCP", via=((400, 295), (400, 205)))
+    d.arrow(Pt(serve.x + serve.w, 180, "right"), prov.left(), "HTTPS out")
+    d.arrow(Pt(serve.x, 250, "left"), shield.top(0.75), "asks", via=((470, 250), (470, 410), (250, 410)))
     d.arrow(etc.top(), Pt(etc.x + etc.w / 2, serve.y + serve.h, "bottom"), "read")
     d.arrow(data.top(), Pt(data.x + data.w / 2, serve.y + serve.h, "bottom"), both=True)
     d.arrow(keep.top(), Pt(keep.x + keep.w / 2, cli.y + cli.h, "bottom"), "unseal")

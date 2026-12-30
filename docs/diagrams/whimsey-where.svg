@@ -1,28 +1,38 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1692" height="656" viewBox="4 40 1692 656" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
-<rect x="4" y="40" width="1692" height="656" fill="#1e1e1e"/>
-<rect x="40" y="90" width="340" height="270" rx="2" fill="#1f262e" stroke="#3d8bd6" stroke-width="1.6"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="1692" height="836" viewBox="4 40 1692 836" font-family="Helvetica Neue, Helvetica, Arial, sans-serif">
+<rect x="4" y="40" width="1692" height="836" fill="#1e1e1e"/>
+<rect x="40" y="90" width="340" height="490" rx="2" fill="#1f262e" stroke="#3d8bd6" stroke-width="1.6"/>
 <rect x="40" y="76" width="95.1015625" height="28" fill="#4da3f0"/>
 <text x="51" y="95" font-size="14" font-weight="600" fill="#10202e">Agent host</text>
-<rect x="620" y="90" width="440" height="270" rx="2" fill="#2b2620" stroke="#e8761a" stroke-width="1.6"/>
+<rect x="620" y="90" width="440" height="490" rx="2" fill="#2b2620" stroke="#e8761a" stroke-width="1.6"/>
 <rect x="620" y="76" width="100.5703125" height="28" fill="#ff8a1f"/>
 <text x="631" y="95" font-size="14" font-weight="600" fill="#1e1e1e">Broker host</text>
-<rect x="1340" y="90" width="320" height="520" rx="2" fill="#2f2224" stroke="#e5484d" stroke-width="1.6"/>
-<rect x="1340" y="76" width="189.26953125" height="28" fill="#e5484d"/>
-<text x="1351" y="95" font-size="14" font-weight="600" fill="#fff1f1">Company SaaS accounts</text>
-<rect x="40" y="480" width="1020" height="180" rx="2" fill="#1f2b24" stroke="#35b25c" stroke-width="1.6"/>
-<rect x="40" y="466" width="137.109375" height="28" fill="#3fbf66"/>
-<text x="51" y="485" font-size="14" font-weight="600" fill="#102016">AgentShield host</text>
-<rect x="70" y="150" width="280" height="90" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
-<text x="84" y="178.0" font-size="15" font-weight="600" fill="#ececec">AI agent</text>
-<text x="84" y="202.0" font-size="12" fill="#a3a3aa">holds its own signing key</text>
-<text x="84" y="218.0" font-size="12" fill="#a3a3aa">holds no provider credential</text>
-<rect x="650" y="150" width="380" height="90" rx="7" fill="#2d2418" stroke="#e8761a" stroke-width="2"/>
+<rect x="1340" y="90" width="320" height="750" rx="2" fill="#2f2224" stroke="#e5484d" stroke-width="1.6"/>
+<rect x="1340" y="76" width="151.12890625" height="28" fill="#e5484d"/>
+<text x="1351" y="95" font-size="14" font-weight="600" fill="#fff1f1">Company accounts</text>
+<rect x="40" y="660" width="1020" height="180" rx="2" fill="#1f2b24" stroke="#35b25c" stroke-width="1.6"/>
+<rect x="40" y="646" width="137.109375" height="28" fill="#3fbf66"/>
+<text x="51" y="665" font-size="14" font-weight="600" fill="#102016">AgentShield host</text>
+<rect x="70" y="140" width="280" height="92" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="84" y="168.0" font-size="15" font-weight="600" fill="#ececec">AI agent</text>
+<text x="84" y="192.0" font-size="12" fill="#a3a3aa">holds its own signing key</text>
+<text x="84" y="208.0" font-size="12" fill="#a3a3aa">holds no provider credential</text>
+<rect x="70" y="275" width="280" height="92" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="84" y="303.0" font-size="15" font-weight="600" fill="#ececec">Stock MCP client</text>
+<text x="84" y="327.0" font-size="12" fill="#a3a3aa">cannot sign a login or</text>
+<text x="84" y="343.0" font-size="12" fill="#a3a3aa">renew a token</text>
+<rect x="70" y="410" width="280" height="92" rx="7" fill="#1b2c21" stroke="#35b25c" stroke-width="2"/>
+<text x="84" y="438.0" font-size="15" font-weight="600" fill="#ececec">whimsey-login</text>
+<text x="84" y="462.0" font-size="12" fill="#a3a3aa">holds the agent&#x27;s key, keeps a</text>
+<text x="84" y="478.0" font-size="12" fill="#a3a3aa">fresh token, 127.0.0.1:18109</text>
+<rect x="650" y="150" width="380" height="310" rx="7" fill="#2d2418" stroke="#e8761a" stroke-width="2"/>
 <text x="664" y="178.0" font-size="15" font-weight="600" fill="#ececec">Whimsey</text>
 <text x="664" y="202.0" font-size="12" fill="#a3a3aa">checks, renders the effect, records,</text>
 <text x="664" y="218.0" font-size="12" fill="#a3a3aa">makes the call, filters the answer</text>
-<rect x="650" y="280" width="380" height="67" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
-<text x="664" y="308.0" font-size="15" font-weight="600" fill="#ececec">Data directory</text>
-<text x="664" y="332.0" font-size="12" fill="#a3a3aa">sealed vault, hash chain, held calls</text>
+<text x="664" y="234.0" font-size="12" fill="#a3a3aa"></text>
+<text x="664" y="250.0" font-size="12" fill="#a3a3aa">HTTP API and MCP on port 18100</text>
+<rect x="650" y="490" width="380" height="67" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="664" y="518.0" font-size="15" font-weight="600" fill="#ececec">Data directory</text>
+<text x="664" y="542.0" font-size="12" fill="#a3a3aa">sealed vault, hash chain, held calls</text>
 <rect x="1370" y="150" width="260" height="76" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
 <text x="1384" y="178.0" font-size="15" font-weight="600" fill="#ececec">GitHub</text>
 <text x="1384" y="202.0" font-size="12" fill="#a3a3aa">issues, pull requests, files</text>
@@ -33,34 +43,48 @@
 <text x="1384" y="408.0" font-size="15" font-weight="600" fill="#ececec">Gmail and Calendar</text>
 <text x="1384" y="432.0" font-size="12" fill="#a3a3aa">one user&#x27;s mail and events</text>
 <rect x="1370" y="495" width="260" height="76" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
-<text x="1384" y="523.0" font-size="15" font-weight="600" fill="#ececec">Other REST APIs</text>
-<text x="1384" y="547.0" font-size="12" fill="#a3a3aa">listed operations only</text>
-<rect x="70" y="540" width="960" height="84" rx="7" fill="#1b2c21" stroke="#35b25c" stroke-width="2"/>
-<text x="84" y="568.0" font-size="15" font-weight="600" fill="#ececec">AgentShield</text>
-<text x="84" y="592.0" font-size="12" fill="#a3a3aa">agents and short-lived tokens, policy, approvals, decision log</text>
-<rect x="1120" y="540" width="180" height="84" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
-<text x="1134" y="568.0" font-size="15" font-weight="600" fill="#ececec">Approver</text>
-<text x="1134" y="592.0" font-size="12" fill="#a3a3aa">a person</text>
-<text x="1134" y="608.0" font-size="12" fill="#a3a3aa">reads and answers</text>
-<path d="M840.0,240 L840.0,280" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
-<path d="M840.0,280.0 L836.0,271.0 L844.0,271.0 Z" fill="#9a9aa0"/>
-<path d="M840.0,240.0 L844.0,249.0 L836.0,249.0 Z" fill="#9a9aa0"/>
-<path d="M350,195.0 L650,195.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
-<path d="M650.0,195.0 L641.0,199.1 L641.0,190.9 Z" fill="#9a9aa0"/>
-<path d="M1030,195.0 L1340,195.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
-<path d="M1340.0,195.0 L1331.0,199.1 L1331.0,190.9 Z" fill="#9a9aa0"/>
-<path d="M210.0,240 L210.0,540" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
-<path d="M210.0,540.0 L205.9,531.0 L214.1,531.0 Z" fill="#9a9aa0"/>
-<path d="M820,360 L820,540" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
-<path d="M820.0,540.0 L816.0,531.0 L824.0,531.0 Z" fill="#9a9aa0"/>
-<path d="M1120,582.0 L1030,582.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
-<path d="M1030.0,582.0 L1039.0,578.0 L1039.0,586.0 Z" fill="#9a9aa0"/>
-<rect x="452.126953125" y="185.0" width="95.74609375" height="20" fill="#1e1e1e"/>
-<text x="500.0" y="199.5" font-size="12" text-anchor="middle" fill="#dcdcdf">tool call + token</text>
-<rect x="1129.9609375" y="185.0" width="110.078125" height="20" fill="#1e1e1e"/>
-<text x="1185.0" y="199.5" font-size="12" text-anchor="middle" fill="#dcdcdf">call with credential</text>
-<rect x="186.650390625" y="380.0" width="46.69921875" height="20" fill="#1e1e1e"/>
-<text x="210.0" y="394.5" font-size="12" text-anchor="middle" fill="#dcdcdf">sign in</text>
-<rect x="739.9375" y="440.0" width="160.125" height="20" fill="#1e1e1e"/>
-<text x="820.0" y="454.5" font-size="12" text-anchor="middle" fill="#dcdcdf">may this exact call happen?</text>
+<text x="1384" y="523.0" font-size="15" font-weight="600" fill="#ececec">Microsoft 365</text>
+<text x="1384" y="547.0" font-size="12" fill="#a3a3aa">Outlook mail and calendar</text>
+<rect x="1370" y="610" width="260" height="76" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1384" y="638.0" font-size="15" font-weight="600" fill="#ececec">Jira and Confluence</text>
+<text x="1384" y="662.0" font-size="12" fill="#a3a3aa">listed projects and spaces</text>
+<rect x="1370" y="725" width="260" height="76" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1384" y="753.0" font-size="15" font-weight="600" fill="#ececec">Other REST APIs</text>
+<text x="1384" y="777.0" font-size="12" fill="#a3a3aa">listed operations only</text>
+<rect x="70" y="720" width="960" height="84" rx="7" fill="#1b2c21" stroke="#35b25c" stroke-width="2"/>
+<text x="84" y="748.0" font-size="15" font-weight="600" fill="#ececec">AgentShield</text>
+<text x="84" y="772.0" font-size="12" fill="#a3a3aa">agents and short-lived tokens, policy, approvals, decision log</text>
+<rect x="1120" y="720" width="180" height="84" rx="7" fill="#262627" stroke="#8c8c92" stroke-width="1.2"/>
+<text x="1134" y="748.0" font-size="15" font-weight="600" fill="#ececec">Approver</text>
+<text x="1134" y="772.0" font-size="12" fill="#a3a3aa">a person</text>
+<text x="1134" y="788.0" font-size="12" fill="#a3a3aa">reads and answers</text>
+<path d="M210.0,367 L210.0,410" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M210.0,410.0 L205.9,401.0 L214.1,401.0 Z" fill="#9a9aa0"/>
+<path d="M840.0,460 L840.0,490" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M840.0,490.0 L836.0,481.0 L844.0,481.0 Z" fill="#9a9aa0"/>
+<path d="M840.0,460.0 L844.0,469.0 L836.0,469.0 Z" fill="#9a9aa0"/>
+<path d="M350,186.0 L497.9,186.0 Q500.0,186.0 500.0,188.2 L500.0,188.2 Q500.0,190.3 502.1,190.3 L650,190.3" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M650.0,190.3 L641.0,194.4 L641.0,186.2 Z" fill="#9a9aa0"/>
+<path d="M350,456.0 L491.9,456.0 Q500.0,456.0 500.0,447.9 L500.0,447.9 Q500.0,439.85 508.1,439.9 L650,439.85" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M650.0,439.9 L641.0,443.9 L641.0,435.8 Z" fill="#9a9aa0"/>
+<path d="M1030,305.0 L1340,305.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1340.0,305.0 L1331.0,309.1 L1331.0,300.9 Z" fill="#9a9aa0"/>
+<path d="M300,580 L300,720" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M300.0,720.0 L295.9,711.0 L304.1,711.0 Z" fill="#9a9aa0"/>
+<path d="M820,580 L820,720" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M820.0,720.0 L816.0,711.0 L824.0,711.0 Z" fill="#9a9aa0"/>
+<path d="M1120,762.0 L1030,762.0" fill="none" stroke="#9a9aa0" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M1030.0,762.0 L1039.0,758.0 L1039.0,766.0 Z" fill="#9a9aa0"/>
+<rect x="167.97265625" y="378.5" width="84.0546875" height="20" fill="#1f262e"/>
+<text x="210.0" y="393.0" font-size="12" text-anchor="middle" fill="#dcdcdf">pairing secret</text>
+<rect x="377.126953125" y="176.0" width="95.74609375" height="20" fill="#1e1e1e"/>
+<text x="425.0" y="190.5" font-size="12" text-anchor="middle" fill="#dcdcdf">tool call + token</text>
+<rect x="369.240234375" y="446.0" width="111.51953125" height="20" fill="#1e1e1e"/>
+<text x="425.0" y="460.5" font-size="12" text-anchor="middle" fill="#dcdcdf">MCP + fresh token</text>
+<rect x="1129.9609375" y="295.0" width="110.078125" height="20" fill="#1e1e1e"/>
+<text x="1185.0" y="309.5" font-size="12" text-anchor="middle" fill="#dcdcdf">call with credential</text>
+<rect x="249.62890625" y="640.0" width="100.7421875" height="20" fill="#1e1e1e"/>
+<text x="300.0" y="654.5" font-size="12" text-anchor="middle" fill="#dcdcdf">keys sign a login</text>
+<rect x="739.9375" y="640.0" width="160.125" height="20" fill="#1e1e1e"/>
+<text x="820.0" y="654.5" font-size="12" text-anchor="middle" fill="#dcdcdf">may this exact call happen?</text>
 </svg>
