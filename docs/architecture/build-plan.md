@@ -131,7 +131,7 @@ Several parts need the owner, an outside reviewer or a customer.
 | Independent security review | an outside review of the vault, egress, mint and approval paths | the report is published with each finding's fix or reason | owner | owner | not started |
 | Design partners | two to three companies run Whimsey for their agents for a month | what they asked for is in this plan; each connector they used is labelled `verified` | owner | owner | not started |
 | Support and upgrade policy | `docs/support.md`: supported versions, how the vault and chain formats migrate, how security fixes reach customers | the page exists and matches what releases do | — | 1 | built |
-| Data-handling statement | `docs/data-handling.md`: what Whimsey stores, what it never stores or logs, where keys live, how to delete a connection and its history | each claim points at the code or test that makes it true | — | 1 | not started |
+| Data-handling statement | `docs/data-handling.md`: what Whimsey stores, what it never stores or logs, where keys live, how to delete a connection and its history | each claim points at the code or test that makes it true | — | 1 | built |
 
 ## Open questions
 
