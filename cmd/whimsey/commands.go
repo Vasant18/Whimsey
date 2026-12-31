@@ -739,6 +739,65 @@ func (c *cli) taintClear(args []string) error {
 	return nil
 }
 
+func (c *cli) leaseList(args []string) error {
+	fs := set("lease list")
+	asJSON := fs.Bool("json", false, "")
+	if _, err := exactly(fs, args, 0, "lease list [--json]"); err != nil {
+		return err
+	}
+	_, client, err := c.client()
+	if err != nil {
+		return err
+	}
+	var leases []broker.LeaseView
+	if err := client.Get("/admin/leases", nil, &leases); err != nil {
+		return err
+	}
+	if *asJSON {
+		return c.json(leases)
+	}
+	for _, l := range leases {
+		c.printf("%s  %s  %s:%s  %s  ends %s\n", l.ID, l.Agent, l.Connection, l.Grant, l.State, when(l.EndsMs))
+	}
+	return nil
+}
+
+func (c *cli) leaseRevoke(args []string) error {
+	const form = "lease revoke ID | --all"
+	fs := set("lease revoke")
+	all := fs.Bool("all", false, "")
+	rest, err := flags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) > 1 || *all == (len(rest) == 1) || len(rest) == 1 && !model.ValidCallID(rest[0]) {
+		return wrongUse("usage: whimsey %s", form)
+	}
+	_, client, err := c.client()
+	if err != nil {
+		return err
+	}
+	query := url.Values{"all": {"true"}}
+	if !*all {
+		query = url.Values{"id": {rest[0]}}
+	}
+	var ended []broker.LeaseEnded
+	if err := client.Post("/admin/leases/revoke", query, nil, &ended); err != nil {
+		return err
+	}
+	failed := 0
+	for _, e := range ended {
+		c.printf("%s  %s  %s:%s  %s\n", e.ID, e.Agent, e.Connection, e.Grant, e.Outcome)
+		if e.Outcome != "revoked" {
+			failed++
+		}
+	}
+	if failed > 0 {
+		return fail(exitFailed, "lease revoke", fmt.Errorf("%d leases were not revoked and may still work; whimsey tries again", failed))
+	}
+	return nil
+}
+
 func (c *cli) vaultRekey(args []string) error {
 	key, err := c.keyOptions("vault rekey", args)
 	if err != nil {

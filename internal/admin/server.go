@@ -171,6 +171,8 @@ func NewHandler(o Options) http.Handler {
 		"POST /admin/reload":                     s.reload,
 		"GET /admin/calls":                       s.calls,
 		"POST /admin/calls/{id}/resolve":         s.resolve,
+		"GET /admin/leases":                      s.leases,
+		"POST /admin/leases/revoke":              s.revokeLeases,
 		"GET /admin/taint":                       s.taint,
 		"DELETE /admin/taint/{agent}":            s.clear,
 		"POST /admin/log/rotate-key":             s.rotateLogKey,
@@ -364,6 +366,13 @@ func (s *server) resolve(r *http.Request, _ []byte) (any, error) {
 		return nil, &model.Error{Code: model.CodeBadRequest, Message: "outcome is sent or not-sent"}
 	}
 	return none{}, s.o.Broker.Resolve(r.PathValue("id"), outcome == "sent")
+}
+
+func (s *server) leases(*http.Request, []byte) (any, error) { return s.o.Broker.Leases(), nil }
+
+func (s *server) revokeLeases(r *http.Request, _ []byte) (any, error) {
+	q := r.URL.Query()
+	return s.o.Broker.LeaseRevoke(r.Context(), q.Get("id"), q.Get("all") == "true")
 }
 
 func (s *server) taint(*http.Request, []byte) (any, error) { return s.o.Broker.TaintList(), nil }

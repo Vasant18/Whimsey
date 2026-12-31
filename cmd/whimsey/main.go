@@ -89,6 +89,7 @@ const usage = `usage: whimsey [--config FILE] <command>
   policy print           policy check FILE
   calls [--pending|--unresolved] [--json]        calls resolve ID --sent|--not-sent
   taint list             taint clear AGENT
+  lease list [--json]    lease revoke ID | --all
   log verify [--key FILE] [--checkpoint FILE] [--decisions FILE] [--accept-unproven FROM-TO:HASH]...
   log show [--since T] [--call ID]               log export      log rotate-key
   vault rekey --key passphrase|shamir|keyfile [--shares N --threshold K] [--key-file F]
@@ -226,7 +227,7 @@ func (c *cli) dispatch(args []string) error {
 	name, args := args[0], args[1:]
 	sub := ""
 	switch name {
-	case "cred", "connector", "policy", "taint", "log", "vault":
+	case "cred", "connector", "policy", "taint", "lease", "log", "vault":
 		if len(args) == 0 {
 			return wrongUse("%s needs a second word; see whimsey help", name)
 		}
@@ -239,6 +240,7 @@ func (c *cli) dispatch(args []string) error {
 		"revoke": c.revoke, "connector enable": c.connectorEnable, "connector disable": c.connectorDisable,
 		"connector tools": c.connectorTools, "reload": c.reload, "policy print": c.policyPrint,
 		"policy check": c.policyCheck, "calls": c.calls, "taint list": c.taintList, "taint clear": c.taintClear,
+		"lease list": c.leaseList, "lease revoke": c.leaseRevoke,
 		"log verify": c.logVerify, "log show": c.logShow, "log export": c.logExport, "log rotate-key": c.logRotateKey,
 		"backup": c.backup, "restore": c.restore, "vault rekey": c.vaultRekey, "vault export": c.vaultExport, "vault import": c.vaultImport,
 	}
