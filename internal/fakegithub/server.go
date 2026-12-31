@@ -134,7 +134,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	entry.Status = a.status
 	s.ledger = append(s.ledger, entry)
-	body, err := json.Marshal(a.body)
+	var body []byte
+	if a.status != http.StatusNoContent {
+		body, err = json.Marshal(a.body)
+	}
 	s.mu.Unlock()
 
 	if err != nil {
@@ -170,6 +173,9 @@ func (s *Server) route(r *http.Request, body []byte, entry *Entry) answer {
 	}
 	if len(p) == 4 && p[0] == "app" && p[1] == "installations" && p[3] == "access_tokens" && r.Method == http.MethodPost {
 		return s.token(r, p[2], body, entry)
+	}
+	if len(p) == 2 && p[0] == "installation" && p[1] == "token" && r.Method == http.MethodDelete {
+		return s.revoke(r, entry)
 	}
 	if len(p) < 4 || p[0] != "repos" {
 		return errNotFound
@@ -211,6 +217,25 @@ func (s *Server) bearer(r *http.Request) (grant, bool) {
 	value, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	g, known := s.tokens[value]
 	return g, ok && known && s.clock.Now().Before(g.expires)
+}
+
+// revoke ends the installation token the request came with.
+func (s *Server) revoke(r *http.Request, entry *Entry) answer {
+	g, ok := s.bearer(r)
+	if !ok {
+		return problem(http.StatusUnauthorized, "Bad credentials")
+	}
+	entry.Repositories, entry.Permissions = slices.Clone(g.repositories), maps.Clone(g.permissions)
+	delete(s.tokens, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+	return answer{status: http.StatusNoContent}
+}
+
+// Works reports whether an installation token would still be accepted.
+func (s *Server) Works(token string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g, ok := s.tokens[token]
+	return ok && s.clock.Now().Before(g.expires)
 }
 
 // signedByApp checks the app's JWT as GitHub does: RS256, its own ID, in force

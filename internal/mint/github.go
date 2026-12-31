@@ -147,16 +147,8 @@ func (m *Minter) installation(ctx context.Context, c Call, t egress.Target) (tok
 			return unreached("the token request", err)
 		}
 		defer clear(response.Body)
-		switch response.Status {
-		case 201:
-		case 401, 403, 422:
-			return refuse(model.CodeUpstreamForbidden, "GitHub refused a token with these rights")
-		case 404:
-			return refuse(model.CodeUpstreamNotFound, "GitHub has no such installation")
-		case 429:
-			return refuse(model.CodeUpstreamRateLimited, "GitHub is limiting token requests")
-		default:
-			return refuse(model.CodeUpstreamError, "GitHub did not give a token")
+		if err := tokenStatus(response.Status); err != nil {
+			return err
 		}
 		value, expires, err := parseInstallation(response.Body, c.Repository, permissions)
 		if err == nil && !expires.After(m.clock.Now()) {
