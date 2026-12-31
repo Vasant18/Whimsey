@@ -183,3 +183,49 @@ func TestTheReservedConnectionHoldsOnlyAnExport(t *testing.T) {
 		}
 	}
 }
+
+// A call that was ended does not start, and stays ended after a restart. Ending
+// holds even where it cannot be written.
+func TestAnEndedCallStaysEnded(t *testing.T) {
+	data, lock, v := setup(t)
+	s := open(t, data, lock)
+	c := call()
+	must(t, s.Add(c, tree, v))
+	ended, err := s.End(c.ID, "revoked")
+	must(t, err)
+	if !ended {
+		t.Fatal("not ended")
+	}
+	if began, err := s.Begin(c.ID); began || err != nil {
+		t.Fatal("an ended call began: ", err)
+	}
+	if got, _ := s.Get(c.ID); got.State != Cancelled || got.Reason != "revoked" {
+		t.Fatalf("%+v", got)
+	}
+	if got, _ := open(t, data, lock).Get(c.ID); got.State != Cancelled || got.Reason != "revoked" {
+		t.Fatalf("after a restart: %+v", got)
+	}
+	if ended, err := s.End(c.ID, "stale"); ended || err != nil {
+		t.Fatal("ended twice: ", err)
+	}
+
+	second := call()
+	must(t, s.Add(second, tree, v))
+	if began, err := s.Begin(second.ID); !began || err != nil {
+		t.Fatal("a waiting call did not begin: ", err)
+	}
+	if ended, _ := s.End(second.ID, "revoked"); ended {
+		t.Fatal("a call that runs was ended")
+	}
+
+	third := call()
+	must(t, s.Add(third, tree, v))
+	must(t, os.Remove(filepath.Join(data, "held", third.ID+".json")))
+	ended, err = s.End(third.ID, "revoked")
+	if !ended || err == nil {
+		t.Fatal("not said: ", err)
+	}
+	if got, _ := s.Get(third.ID); got.State != Cancelled {
+		t.Fatalf("%+v", got)
+	}
+}

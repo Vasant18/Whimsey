@@ -622,3 +622,25 @@ func TestAnEndedRequestStaysEndedByTheRecord(t *testing.T) {
 		t.Fatal("lent")
 	}
 }
+
+// An end that could not be recorded is recorded once the chain works again.
+func TestAnEndThatWasNotRecordedIsRecordedLater(t *testing.T) {
+	w := lending(t)
+	id, _ := w.borrow(agent, "push-fix", 5)
+	down := true
+	w.github.Override(func(rw http.ResponseWriter, r *http.Request) bool {
+		if r.Method == http.MethodDelete && down {
+			rw.WriteHeader(500)
+			return true
+		}
+		return false
+	})
+	must(t, w.b.chain.Close())
+	w.clock.Advance(5 * time.Minute)
+	w.sweep()
+	w.restart()
+	got := w.records(chain.KindLeaseExpired)
+	if len(got) != 1 || !strings.Contains(got[0], id) {
+		t.Fatal(got)
+	}
+}
