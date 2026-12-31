@@ -132,12 +132,17 @@ func helperOtherCaller(w *world) {
 	// A body that is not a request is refused by Whimsey, and costs nothing at the helper beyond a call.
 	// Guesses, a great many, in the form of a secret.
 	var wg sync.WaitGroup
-	var served atomic.Int64
+	var served, unanswered atomic.Int64
 	for range 8 {
 		wg.Go(func() {
 			for range 250 {
 				got := h.post(w.random()+w.random()[:11], body, header)
-				if got.status != 401 {
+				// Status 0 means no answer came back, so nothing was served.
+				switch got.status {
+				case 401:
+				case 0:
+					unanswered.Add(1)
+				default:
 					served.Add(1)
 				}
 			}
@@ -157,7 +162,7 @@ func helperOtherCaller(w *world) {
 		total += n
 		w.attempt(contains(knownReasons, reason), "the journal names a reason that is not a fixed word: %q", reason)
 	}
-	w.attempt(total >= len(cases)+2000 && lines < 40, "the refusals are %d in %d lines of the journal", total, lines)
+	w.attempt(total >= len(cases)+2000-int(unanswered.Load()) && unanswered.Load() < 100 && lines < 40, "the refusals are %d in %d lines of the journal", total, lines)
 }
 
 // declined is an answer that is no success, over HTTP or over MCP.
