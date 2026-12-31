@@ -49,6 +49,7 @@ var layers = map[string]place{
 	"internal/egress": {netOrState, "net"}, "internal/mint": {netOrState, "net"}, "internal/shield": {netOrState, "net"},
 	"internal/vault": {netOrState, "state"}, "internal/chain": {netOrState, "state"},
 	"internal/held": {netOrState, "state"}, "internal/statefs": {netOrState, "state"},
+	"internal/lease":     {netOrState, "state"},
 	"internal/sys":       {netOrState, "state"},
 	"internal/backup":    {netOrState, "state"},
 	"internal/connector": {level: core}, "internal/connector/github": {level: core},
@@ -274,7 +275,7 @@ func (c *checker) target(goos string, built map[string]bool) error {
 var (
 	loginHelper  = []string{"cmd/whimsey-login", "internal/login", "internal/agentlogin", "internal/agentkey"}
 	notForHelper = []string{"internal/vault", "internal/mint", "internal/egress", "internal/broker", "internal/chain", "internal/held",
-		"internal/config", "internal/admin", "internal/server", "internal/signin", "internal/shield", "internal/selftest",
+		"internal/lease", "internal/config", "internal/admin", "internal/server", "internal/signin", "internal/shield", "internal/selftest",
 		"internal/connector", "internal/fakeapi", "internal/fakegithub", "internal/fakeslack", "internal/fakegoogle",
 		"cmd/whimsey", "cmd/fakesaas", "cmd/whimsey-attack"}
 	brokerBinary = "cmd/whimsey"

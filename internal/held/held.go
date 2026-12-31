@@ -50,6 +50,9 @@ type Call struct {
 	CreatedMs, ExpiresMs                                int64
 	State                                               State
 	Reason                                              string
+	// What a lease call keeps of its result: never what was lent.
+	LeaseID     string
+	LeaseEndsMs int64
 }
 
 // Sealer is what a *vault.Vault does for held calls.
@@ -70,6 +73,8 @@ type file struct {
 	ExpiresMs    int64     `json:"expires_ms"`
 	State        State     `json:"state"`
 	Reason       string    `json:"reason,omitempty"`
+	LeaseID      string    `json:"lease_id,omitempty"`
+	LeaseEndsMs  int64     `json:"lease_ends_ms,omitempty"`
 	Key          vault.Box `json:"key"`
 	Payload      vault.Box `json:"payload"`
 }
@@ -131,7 +136,8 @@ func (s *Store) load() error {
 }
 
 func (f file) call() Call {
-	return Call{f.ID, f.Agent, f.Connection, f.Tool, f.Approval, f.EffectSHA256, f.CreatedMs, f.ExpiresMs, f.State, f.Reason}
+	return Call{f.ID, f.Agent, f.Connection, f.Tool, f.Approval, f.EffectSHA256, f.CreatedMs, f.ExpiresMs, f.State, f.Reason,
+		f.LeaseID, f.LeaseEndsMs}
 }
 
 func (s *Store) read(id string) (file, error) {
@@ -185,7 +191,7 @@ func (s *Store) Add(c Call, tree []byte, sealer Sealer) error {
 		return errors.New("held: that ID is taken")
 	}
 	f := file{schemaName, c.ID, c.Agent, c.Connection, c.Tool, c.Approval, c.EffectSHA256,
-		c.CreatedMs, c.ExpiresMs, c.State, c.Reason, key, payload}
+		c.CreatedMs, c.ExpiresMs, c.State, c.Reason, c.LeaseID, c.LeaseEndsMs, key, payload}
 	if err := s.write(f); err != nil {
 		return err
 	}
@@ -220,6 +226,15 @@ func (s *Store) List() []Call {
 // SetState returns once the new state is on disk, and changes nothing if it
 // cannot be written.
 func (s *Store) SetState(id string, state State, reason string) error {
+	return s.change(id, func(c *Call) { c.State, c.Reason = state, reason })
+}
+
+// SetLease keeps the ID and the end of the lease a call was given.
+func (s *Store) SetLease(id, lease string, endsMs int64) error {
+	return s.change(id, func(c *Call) { c.LeaseID, c.LeaseEndsMs = lease, endsMs })
+}
+
+func (s *Store) change(id string, with func(*Call)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, ok := s.calls[id]
@@ -230,13 +245,13 @@ func (s *Store) SetState(id string, state State, reason string) error {
 	if err != nil {
 		return err
 	}
+	with(&c)
 	// What the file says about the call is not taken: only its sealed parts.
 	next := file{schemaName, c.ID, c.Agent, c.Connection, c.Tool, c.Approval, c.EffectSHA256,
-		c.CreatedMs, c.ExpiresMs, state, reason, f.Key, f.Payload}
+		c.CreatedMs, c.ExpiresMs, c.State, c.Reason, c.LeaseID, c.LeaseEndsMs, f.Key, f.Payload}
 	if err := s.write(next); err != nil {
 		return err
 	}
-	c.State, c.Reason = state, reason
 	s.calls[id] = c
 	return nil
 }

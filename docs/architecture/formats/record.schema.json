@@ -15,6 +15,7 @@
         "cred.add", "cred.rotate", "cred.confirm", "cred.revoke", "cred.refresh.start", "cred.refresh.done",
         "vault.init", "vault.unseal", "vault.seal", "vault.rekey", "vault.export",
         "connector.enable", "connector.disable", "taint.clear", "leak.response", "leak.effect",
+        "lease.issued", "lease.expired", "lease.revoked",
         "log.key", "log.close", "log.recovery"
       ]
     },

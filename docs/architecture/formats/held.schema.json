@@ -17,6 +17,8 @@
     "expires_ms": { "type": "integer" },
     "state": { "enum": ["pending", "executing", "done", "failed", "outcome_unknown", "cancelled"] },
     "reason": { "type": "string", "maxLength": 64 },
+    "lease_id": { "type": "string", "pattern": "^call_[0-9a-f]{32}$" },
+    "lease_ends_ms": { "type": "integer" },
     "key": { "$ref": "#/$defs/sealed" },
     "payload": { "$ref": "#/$defs/sealed" }
   },

@@ -47,6 +47,9 @@ const (
 	KindTaintClear       Kind = "taint.clear"
 	KindLeakResponse     Kind = "leak.response"
 	KindLeakEffect       Kind = "leak.effect"
+	KindLeaseIssued      Kind = "lease.issued"
+	KindLeaseExpired     Kind = "lease.expired"
+	KindLeaseRevoked     Kind = "lease.revoked"
 	// Only the chain writes the log kinds.
 	KindLogKey      Kind = "log.key"
 	KindLogClose    Kind = "log.close"
@@ -59,13 +62,15 @@ var kinds = map[Kind]bool{
 	KindCredRevoke: true, KindCredRefreshStart: true, KindCredRefreshDone: true, KindVaultInit: true,
 	KindVaultUnseal: true, KindVaultSeal: true, KindVaultRekey: true, KindVaultExport: true,
 	KindConnectorEnable: true, KindConnectorDisable: true, KindTaintClear: true, KindLeakResponse: true,
-	KindLeakEffect: true, KindLogKey: true, KindLogClose: true, KindLogRecovery: true,
+	KindLeakEffect: true, KindLeaseIssued: true, KindLeaseExpired: true, KindLeaseRevoked: true, KindLogKey: true, KindLogClose: true, KindLogRecovery: true,
 }
 
 func (k Kind) ofTheChain() bool { return strings.HasPrefix(string(k), "log.") }
 
 // These kinds are only written while the vault is unsealed.
-func (k Kind) mustBeSigned() bool { return k.ofTheChain() || strings.HasPrefix(string(k), "cred.") }
+func (k Kind) mustBeSigned() bool {
+	return k.ofTheChain() || strings.HasPrefix(string(k), "cred.") || strings.HasPrefix(string(k), "lease.")
+}
 
 const (
 	maxBody = 128 << 10

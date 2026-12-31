@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "whimsey.lease/1",
+  "description": "A live lease. The sealed payload holds what was lent and what revoking it needs. The plain fields except revoke_failed and ended are part of the additional data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "agent", "connection", "grant", "credential", "provider", "created_ms", "ends_ms", "provider_ends_ms", "key", "payload"],
+  "properties": {
+    "schema": { "const": "whimsey.lease/1" },
+    "id": { "type": "string", "pattern": "^call_[0-9a-f]{32}$" },
+    "agent": { "type": "string", "maxLength": 128 },
+    "connection": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+    "grant": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+    "credential": { "type": "string", "maxLength": 64 },
+    "provider": { "const": "github" },
+    "created_ms": { "type": "integer", "minimum": 1 },
+    "ends_ms": { "type": "integer" },
+    "provider_ends_ms": { "type": "integer" },
+    "revoke_failed": { "type": "boolean" },
+    "ended": { "type": "boolean" },
+    "key": { "$ref": "#/$defs/sealed" },
+    "payload": { "$ref": "#/$defs/sealed" }
+  },
+  "$defs": {
+    "sealed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nonce", "ciphertext"],
+      "properties": { "nonce": { "type": "string" }, "ciphertext": { "type": "string" } }
+    }
+  }
+}

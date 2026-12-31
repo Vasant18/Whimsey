@@ -22,6 +22,11 @@ func SealedBy(c vault.Credential) Sealed {
 	return Sealed{slices.Clone(c.Origins), slices.Clone(c.AllowPrivate)}
 }
 
+// SealedTo takes destinations that were kept, sealed, from a credential.
+func SealedTo(origins []string, private []netip.Prefix) Sealed {
+	return Sealed{slices.Clone(origins), slices.Clone(private)}
+}
+
 // Allows reports whether a URL is https and of one of the sealed origins.
 func (s Sealed) Allows(url string) bool {
 	e, _, err := parseToken(url)

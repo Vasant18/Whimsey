@@ -49,7 +49,7 @@ func TestPayloadsSurviveARekey(t *testing.T) {
 		key, payload, err := e.SealPayload(bound, plain)
 		must(t, err)
 		oldKEK := bytes.Clone(e.Vault.key.bytes())
-		aad, err := payloadData(e.head.VaultID, bound)
+		aad, err := payloadData(payloadLabel, e.head.VaultID, bound)
 		must(t, err)
 		next := KeyOptions{Source: SourceKeyFile, KeyFile: e.key + "-next"}
 		stopped, done := stopAt(n)
