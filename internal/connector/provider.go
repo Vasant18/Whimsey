@@ -20,3 +20,12 @@ func Object(r model.Response) (map[string]any, bool) {
 	o, ok := v.(map[string]any)
 	return o, ok
 }
+
+// Explained is a tool whose provider says why it failed a call with a word from
+// a fixed list.
+type Explained interface {
+	Tool
+	// Explain returns a word to show with the refusal, or nothing. A code that
+	// is not empty replaces the one the status gave.
+	Explain(r model.Response) (code model.Code, word string)
+}
