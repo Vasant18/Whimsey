@@ -1,0 +1,8 @@
+args    {"zone":"example.com","host":"api.eu","paths":["a b/café/x<y>\"z\"","@evil.test/:80/~a&b=c;d,e!f'(g)*h+i$j|k[l]"]}
+tree    {"ctx":{"connection":"dns","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":true,"host":"api.eu","paths":["a b/café/x\u003cy\u003e\"z\"","@evil.test/:80/~a\u0026b=c;d,e!f'(g)*h+i$j|k[l]"],"risk":"write","tool":"purge_urls","tool_version":1,"zone":"example.com"}}
+
+POST /client/v4/zones/{0123456789abcdef0123456789abcdef}/purge_cache
+Content-Type: application/json
+read only: false
+
+{"files":["https://api.eu.example.com/a%20b/caf%C3%A9/x%3Cy%3E%22z%22","https://api.eu.example.com/@evil.test/:80/~a\u0026b=c;d,e!f'(g)*h+i$j|k[l]"]}

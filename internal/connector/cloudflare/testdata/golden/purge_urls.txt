@@ -1,0 +1,8 @@
+args    {"zone":"example.com","host":"www","paths":["css/site.css","blog/"]}
+tree    {"ctx":{"connection":"dns","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":true,"host":"www","paths":["css/site.css","blog/"],"risk":"write","tool":"purge_urls","tool_version":1,"zone":"example.com"}}
+
+POST /client/v4/zones/{0123456789abcdef0123456789abcdef}/purge_cache
+Content-Type: application/json
+read only: false
+
+{"files":["https://www.example.com/css/site.css","https://www.example.com/blog/"]}

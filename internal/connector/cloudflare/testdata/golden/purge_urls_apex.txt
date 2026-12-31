@@ -1,0 +1,8 @@
+args    {"zone":"example.org","host":"@","paths":[""]}
+tree    {"ctx":{"connection":"dns","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":true,"host":"@","paths":[""],"risk":"write","tool":"purge_urls","tool_version":1,"zone":"example.org"}}
+
+POST /client/v4/zones/{fedcba9876543210fedcba9876543210}/purge_cache
+Content-Type: application/json
+read only: false
+
+{"files":["https://example.org/"]}

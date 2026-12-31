@@ -7,7 +7,7 @@
   "required": ["schema", "connector", "credential", "mode"],
   "properties": {
     "schema": { "const": "whimsey.connection/1" },
-    "connector": { "enum": ["github", "slack", "gmail", "gcalendar", "openapi", "outlook", "outlookcalendar", "jira", "confluence", "awss3", "awslogs"] },
+    "connector": { "enum": ["github", "slack", "gmail", "gcalendar", "openapi", "outlook", "outlookcalendar", "jira", "confluence", "awss3", "awslogs", "cloudflare"] },
     "credential": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
     "mode": { "enum": ["shared", "user"] },
     "user": { "type": "string", "maxLength": 254 },
@@ -75,6 +75,10 @@
     {
       "if": { "properties": { "connector": { "enum": ["awss3", "awslogs"] } }, "required": ["connector"] },
       "then": { "required": ["region", "role_arn"] }
+    },
+    {
+      "if": { "properties": { "connector": { "const": "cloudflare" } }, "required": ["connector"] },
+      "then": { "required": ["bounds"], "properties": { "bounds": { "required": ["zones"] } } }
     }
   ],
   "$defs": {
@@ -168,6 +172,13 @@
           "type": "array",
           "items": { "type": "string", "pattern": "^[A-Za-z0-9._/#-]{1,512}$" },
           "description": "awslogs: log group names, each in full."
+        },
+        "zones": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+=[0-9a-f]{32}$", "maxLength": 286 },
+          "description": "cloudflare: \"name=id\" of each zone that may be used: a lower-case DNS name of two labels or more, and the zone's 32 hex digits. No name and no ID twice."
         }
       }
     },

@@ -66,6 +66,8 @@ var defaultBase = map[string]string{
 
 	"jira":       atlassianBase,
 	"confluence": atlassianBase,
+
+	"cloudflare": "https://api.cloudflare.com",
 }
 
 const (
@@ -179,7 +181,7 @@ func (m *Minter) Send(ctx context.Context, c Call) (egress.Reply, error) {
 		} else {
 			token, key, err = m.refreshed(ctx, c)
 		}
-	case "slack":
+	case "slack", "cloudflare":
 		return m.static(ctx, c, target, connector.Auth{Kind: "bearer"})
 	case "jira", "confluence":
 		return m.atlassian(ctx, c, target)

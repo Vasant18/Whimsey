@@ -1,0 +1,8 @@
+args    {"zone":"example.com","name":"_dmarc"}
+tree    {"ctx":{"connection":"dns","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"name":"_dmarc","risk":"read","tool":"list_records","tool_version":1,"type":"","zone":"example.com"}}
+
+GET /client/v4/zones/{0123456789abcdef0123456789abcdef}/dns_records?name.exact=_dmarc.example.com&per_page=100
+
+read only: true
+
+

@@ -102,6 +102,7 @@ type Bounds struct {
 	S3Read           []string          `toml:"s3_read"`
 	S3Write          []string          `toml:"s3_write"`
 	LogGroups        []string          `toml:"log_groups"`
+	Zones            []string          `toml:"zones"`
 }
 
 // Only refuses a bound that is set and not in the list.

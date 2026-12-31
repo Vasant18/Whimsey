@@ -1,0 +1,8 @@
+args    {"zone":"example.org"}
+tree    {"ctx":{"connection":"dns","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"name":"","risk":"read","tool":"list_records","tool_version":1,"type":"","zone":"example.org"}}
+
+GET /client/v4/zones/{fedcba9876543210fedcba9876543210}/dns_records?per_page=100
+
+read only: true
+
+

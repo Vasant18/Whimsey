@@ -42,8 +42,8 @@ var layers = map[string]place{
 	"internal/agentlogin": {netOrState, "net"}, "internal/agentkey": {netOrState, "state"},
 	"internal/fakegithub": {level: edge}, "internal/fakeslack": {level: edge}, "internal/fakegoogle": {level: edge},
 	"internal/fakeapi": {level: edge}, "internal/fakemicrosoft": {level: edge}, "internal/fakeatlassian": {level: edge},
-	"internal/fakeaws": {level: edge},
-	"internal/server":  {level: edge}, "internal/admin": {level: edge}, "internal/config": {level: edge},
+	"internal/fakeaws": {level: edge}, "internal/fakecloudflare": {level: edge},
+	"internal/server": {level: edge}, "internal/admin": {level: edge}, "internal/config": {level: edge},
 	"internal/signin": {level: edge}, "internal/selftest": {level: edge},
 	"internal/broker": {level: flow},
 	"internal/egress": {netOrState, "net"}, "internal/mint": {netOrState, "net"}, "internal/shield": {netOrState, "net"},
@@ -57,7 +57,8 @@ var layers = map[string]place{
 	"internal/graph": {level: core}, "internal/connector/outlook": {level: core}, "internal/connector/outlookcalendar": {level: core},
 	"internal/connector/jira": {level: core}, "internal/connector/confluence": {level: core},
 	"internal/connector/awss3": {level: core}, "internal/connector/awslogs": {level: core},
-	"internal/adf": {level: core}, "internal/sigv4": {level: core}, "internal/awsxml": {level: core},
+	"internal/connector/cloudflare": {level: core},
+	"internal/adf":                  {level: core}, "internal/sigv4": {level: core}, "internal/awsxml": {level: core},
 	"internal/decisions": {level: core}, "internal/respond": {level: core}, "internal/scan": {level: core}, "internal/token": {level: core}, "internal/schema": {level: core},
 	"internal/model": {level: base}, "internal/strictjson": {level: base},
 	"internal/safeout": {level: base}, "internal/clock": {level: base},
@@ -94,7 +95,7 @@ const keyMaker, keyMakerModule = "internal/testkit/recovery", "github.com/Vasant
 // helpers are not the broker: the fakes and the attack suite. Only another
 // helper imports one, outside tests.
 var helpers = []string{"cmd/fakesaas", "cmd/whimsey-attack", "internal/selftest",
-	"internal/fakeapi", "internal/fakegithub", "internal/fakeslack", "internal/fakegoogle", "internal/fakemicrosoft", "internal/fakeatlassian", "internal/fakeaws"}
+	"internal/fakeapi", "internal/fakegithub", "internal/fakeslack", "internal/fakegoogle", "internal/fakemicrosoft", "internal/fakeatlassian", "internal/fakeaws", "internal/fakecloudflare"}
 
 // Signing takes a key as bytes, so a connector names a service and never signs.
 const signer = "internal/sigv4"
