@@ -1252,3 +1252,16 @@ only.
 
 **Why:** no tool writes contents, so elsewhere it would be set and silently do
 nothing.
+
+## A revocation ends the requests that wait
+
+**Chosen:** `lease revoke --all` and `revoke` mark the waiting lease requests as
+ended, on disk; a new request on an approval that an ended one left open is not
+held; only a resume lends.
+
+**Alternatives:** keep the time of the last revocation and refuse what was held
+before it.
+
+**Why:** a time is wrong when the clock is set, and needs a file of its own.
+AgentShield gives an identical request the approval that is still open, so ending
+the request is not enough without refusing to hold another on it.

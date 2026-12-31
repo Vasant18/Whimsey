@@ -23,6 +23,7 @@ const (
 	reasonExpired    = "expired"
 	reasonStale      = "stale"
 	reasonUnrecorded = "not_recorded"
+	reasonRevoked    = "revoked"
 )
 
 // Calls finished this long after they expired are removed. The chain keeps them.
@@ -76,6 +77,8 @@ func over(c held.Call) error {
 		return refuse(model.CodeApprovalDenied, "a person denied the call")
 	case c.Reason == reasonExpired:
 		return expired()
+	case c.Reason == reasonRevoked:
+		return revokedMeanwhile()
 	}
 	return stale()
 }
@@ -102,6 +105,8 @@ func (b *Broker) resume(ctx context.Context, claims token.Claims, id string) (Ou
 	unlockCall := b.keys.lock(c.ID)
 	defer unlockCall()
 
+	// Read before the call's state: a revocation from here on is seen.
+	epoch := b.lendingEpoch()
 	c, ok := b.held.Get(id)
 	if !ok {
 		return Outcome{}, errNotFound
@@ -111,6 +116,15 @@ func (b *Broker) resume(ctx context.Context, claims token.Claims, id string) (Ou
 		return Outcome{}, errNotFound
 	}
 	if c.State != held.Pending {
+		// A request ended by a revocation spends its approval when its agent
+		// comes back, and is then stale like any other.
+		if c.Tool == leaseName && c.State == held.Cancelled && c.Reason == reasonRevoked &&
+			b.clock.Now().UnixMilli() < c.ExpiresMs {
+			if _, ok := b.limits.call(c.Agent, c.Connection); ok && b.spend(ctx, claims, c) {
+				b.settle(c.ID, held.Cancelled, reasonStale)
+				return out, revokedMeanwhile()
+			}
+		}
 		return out, over(c)
 	}
 	if b.wasRun(c.ID) {
@@ -149,12 +163,19 @@ func (b *Broker) resume(ctx context.Context, claims token.Claims, id string) (Ou
 	}
 	j := &job{
 		id: c.ID, claims: claims, link: l, conn: l.forAgent(c.Agent), tool: tool, effect: effect,
-		tree: tree, sha: c.EffectSHA256, floor: context_.Floor, tainted: context_.Tainted,
+		tree: tree, sha: c.EffectSHA256, floor: context_.Floor, tainted: context_.Tainted, epoch: epoch,
 	}
 	j.info = j.tool.Info()
 	if context_.Connection != c.Connection || context_.ConnectionVersion != l.conn.Version || effect.Tool != c.Tool ||
 		lend && context_.Floor != model.FloorAsk || connector.CheckEffect(j.info, effect) != nil {
 		return out, b.cancel(c, reasonStale, stale())
+	}
+	// A request resumed by a tainted session is ended and its approval spent, so
+	// that it does not serve once the taint is cleared. One that is not answered
+	// yet cannot be spent; hold takes no new request on it.
+	if lend && b.taint.has(c.Agent) {
+		b.spend(ctx, claims, c)
+		return out, b.cancel(c, reasonStale, b.refused(j, taintedNoLease()))
 	}
 	if b.isLost(j.conn.Credential) {
 		return out, refuse(model.CodeNeedsReconnect, "the refresh token was lost or revoked; connect the account again")
@@ -169,13 +190,12 @@ func (b *Broker) resume(ctx context.Context, claims token.Claims, id string) (Ou
 	if j.external() && !b.limits.writeLeft(c.Agent) {
 		return out, b.refused(j, dailyLimit())
 	}
-	// Taint and the limits again, before the approval is spent. A session that
-	// became tainted does not get this lease later either.
+	// The limits again, before the approval is spent.
 	if lend {
-		if b.taint.has(c.Agent) {
-			return out, b.cancel(c, reasonStale, b.refused(j, taintedNoLease()))
-		}
-		if err := b.mayBeLent(c.Agent, c.Connection); err != nil {
+		b.stop("untainted")
+		// A session tainted just now goes on: its approval is spent and the
+		// lease is refused where it would be made.
+		if err := b.mayBeLent(c.Agent, c.Connection); err != nil && !b.taint.has(c.Agent) {
 			return out, b.refused(j, err)
 		}
 	}
@@ -210,8 +230,13 @@ func (b *Broker) resume(ctx context.Context, claims token.Claims, id string) (Ou
 		return out, b.cancel(c, reasonStale, b.refused(j,
 			&model.Error{Code: model.CodeFloorNotMet, Message: "the approval this call was held on was not spent", Step: d.Step, Rule: d.Rule}))
 	}
-	if err := b.held.SetState(c.ID, held.Executing, ""); err != nil {
+	began, err := b.held.Begin(c.ID)
+	if err != nil {
 		return out, err
+	}
+	if !began {
+		ended, _ := b.held.Get(c.ID)
+		return out, over(ended)
 	}
 	b.stop("executing")
 	run := b.send
@@ -227,6 +252,28 @@ func (b *Broker) resume(ctx context.Context, claims token.Claims, id string) (Ou
 		}
 	}
 	return done, err
+}
+
+// spend uses up the approval of a lease request that will lend nothing, and
+// reports whether nothing is left of it to spend.
+func (b *Broker) spend(ctx context.Context, claims token.Claims, c held.Call) bool {
+	// Asking about one that is used or gone would put a new one before a person.
+	switch s, err := b.shield.Wait(ctx, c.Approval, 0); {
+	case err != nil || s.State == shield.Pending:
+		return false
+	case s.State != shield.Approved:
+		return true
+	}
+	tree, err := b.held.Tree(c.ID, b.vault)
+	if err != nil {
+		return false
+	}
+	// Whatever the answer, nothing is done on it.
+	d, err := b.shield.Authorize(ctx, claims, tree)
+	if err != nil {
+		return b.asModel(err).Code == model.CodeApprovalDenied
+	}
+	return d.Action == shield.Run || d.Action == shield.Hold && d.Approval != c.Approval
 }
 
 // CallStatus is where a held call stands. It never holds the content.

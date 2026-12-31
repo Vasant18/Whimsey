@@ -22,11 +22,12 @@ func (b *Broker) recover() error {
 	writes := map[string]Unresolved{}
 	ended := map[string]held.State{}
 	refreshing := map[string]bool{}
+	var revoked []string // lease requests that a revocation ended
 	_, err := chain.Verify(b.dataDir, chain.Options{Each: func(r chain.Record) error {
 		switch r.Kind {
 		case chain.KindCallIntent, chain.KindCallResult, chain.KindCallResolved, chain.KindCredAdd,
 			chain.KindCredRotate, chain.KindCredConfirm, chain.KindCredRevoke,
-			chain.KindCredRefreshStart, chain.KindCredRefreshDone, chain.KindVaultExport:
+			chain.KindCredRefreshStart, chain.KindCredRefreshDone, chain.KindVaultExport, chain.KindCallCancelled:
 		default:
 			return nil
 		}
@@ -59,6 +60,10 @@ func (b *Broker) recover() error {
 			if heldIDs[id] {
 				b.ran[id], ended[id] = true, held.Done
 			}
+		case chain.KindCallCancelled:
+			if heldIDs[id] && text("reason") == reasonRevoked {
+				revoked = append(revoked, id)
+			}
 		case chain.KindCallResolved:
 			delete(writes, id)
 		case chain.KindCredRefreshStart:
@@ -72,6 +77,13 @@ func (b *Broker) recover() error {
 		return fmt.Errorf("broker: %w", err)
 	}
 	b.unresolved, b.lost = writes, refreshing
+
+	// The record stands where the held file was not written, or was put back.
+	for _, id := range revoked {
+		if _, err := b.held.End(id, reasonRevoked); err != nil {
+			return errors.New("broker: a held call that was ended cannot be marked")
+		}
+	}
 
 	// A call that was being run when the process stopped is never run again.
 	for _, c := range b.held.List() {

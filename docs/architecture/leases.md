@@ -127,10 +127,28 @@ A lease is refused, without asking, when:
 - it is over the limit of external writes, which a lease counts against.
 
 A grant that does not list the agent is not found, as a connection is. All of
-this is checked again when an approved call resumes, and taint once more just
-before the answer: a session tainted while the credential was being made gets
-nothing, and the credential is revoked. A resume refused for taint ends the held
-call.
+this is checked again when an approved call resumes. A resume by a tainted
+session ends the held call and spends its approval, so that clearing the taint
+does not bring it back. A call that was not resumed while the session was
+tainted is judged by the taint at its resume, as a new request is.
+
+### A lease is lent to the request that waited for it
+
+Only a resume lends. An approval that AgentShield still holds open for a request
+that was ended is not taken up by a new one:
+
+- a new request on it is not held; it is `call_stale` until the approval is
+  answered;
+- once it is given, the next identical request spends it, lends nothing and is
+  `call_stale`, and the one after that asks a person again.
+
+`whimsey lease revoke --all` and `whimsey revoke` end the lease requests that
+wait, in their held files, so that neither a restart nor a clock brings one
+back. An ended request spends its approval when its agent next resumes it.
+`lease revoke --all` ends every one; `revoke --connection` ends those of the
+connections that use the credential, and those of a connection that is not
+loaded. A lease being asked or issued at that moment lends nothing either. If a
+held file cannot be written the command says so: do not approve that request.
 
 ## Issuing
 
@@ -162,8 +180,12 @@ lent. A token that Whimsey already knows, a stored secret or one of its own, is
 not lent and is not sent back.
 
 The same holds when, between the approval and the answer, the connection
-changes, `whimsey revoke` or `lease revoke --all` runs, the vault is sealed or
-the daily limit is reached: nothing is sent.
+changes, `whimsey revoke` or `lease revoke --all` runs, the vault is sealed, the
+session is tainted or the daily limit is reached: nothing is sent. Taint, the
+seal, the revocations and the connection are looked at once more after the lease
+is recorded. A lease withheld then is revoked and recorded as `lease.revoked` by
+`withheld`; while the vault is sealed it is recorded at the next unseal, and if
+Whimsey stops before that the lease is listed until its end.
 
 The credential is **in that one answer and nowhere else**. The held call's stored
 result holds the lease ID and end time only (`lease_id`, `lease_ends_ms`), so `whimsey.wait`, `GET
@@ -187,8 +209,9 @@ every answer but the one that lends them. An argument that holds one is refused.
 | the grant or connection is removed and the configuration reloaded | the same |
 
 `lease.revoked` says `revoked`, `failed` or `not_possible`, and `by` what:
-`operator`, `credential`, `configuration`, `restart` or `retry`. A failed revoke
-is retried every 30 seconds, until the lease's own end and on to the provider's
+`operator`, `credential`, `configuration`, `restart`, `retry` or `withheld`. A
+revoke is made, and a failed one retried, whether or not its record can be
+written. A failed revoke is retried every 30 seconds, until the lease's own end and on to the provider's
 expiry, since the value works until then; `whimsey lease list` reports it, it
 counts against the limits of live leases, and the scanner knows the value for as
 long. A GitHub revoke answered with 401 is `revoked`: the token no longer works.
@@ -222,9 +245,10 @@ knows nor revokes the leases that were live: they end at the provider's expiry.
 provider's expiry: for GitHub up to an hour, whatever its grant said. When the
 vault opens again, leases past their end are revoked first, before any call is
 served; the revokes get 30 seconds together, and what did not finish is retried.
-A lease file that was changed stops the unseal, as a changed vault does. A lease
-that the records name and whose file is gone is reported as a warning: it cannot
-be revoked.
+A lease file that was changed stops the unseal, as a changed vault does: every
+field of it is in the seal. A lease that the records name, that no record says
+was revoked and whose file is gone is reported as a warning until the provider's
+own end: it cannot be revoked.
 
 ## What the record can and cannot say
 
@@ -255,6 +279,8 @@ revokes, `egress` sends. `record.schema.json` and the chain gain `lease.issued`,
 | Nothing is sent if the lease was not sealed and recorded | `TestNoLeaseWithoutARecord` | `broker` |
 | The value is recognised until the lease ends, across a restart | `TestALeaseValueStaysKnownAfterRestart` | `broker` |
 | An overdue lease is revoked when the vault opens | `TestOverdueLeasesAreRevokedFirst` | `broker` |
+| No approval given for a request serves after `lease revoke --all` or `revoke` | `TestARevocationEndsApprovedLeaseRequests` | `broker` |
+| The approval of a request refused for taint does not serve once the taint is cleared | `TestATaintRefusedApprovalIsSpent` | `broker` |
 | A lease file is sealed and a changed one is refused | `TestLeaseFilesAreSealed` | `lease` |
 | A Cloudflare lease token is for listed zones only and expires | `TestACloudflareLeaseIsZonesAndTime` | `mint` |
 

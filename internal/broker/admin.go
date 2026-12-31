@@ -438,15 +438,31 @@ func (b *Broker) Revoke(ctx context.Context, connection string) ([]Revoked, erro
 		}
 		names = []string{l.conn.Credential}
 	}
-	// A lease being made now gives up, so none outlives the credential.
+	// A lease being made now gives up, and no approval given for a waiting one
+	// serves afterwards, so none outlives the credential.
 	defer b.stopLending()()
+	unended := b.endRequests(func(c held.Call) bool {
+		l := b.link(c.Connection)
+		// A connection that is away may come back with the same credential.
+		return connection == "" || l == nil || slices.Contains(names, l.conn.Credential)
+	})
 	// A caller that hangs up must not leave a revoke half done.
 	leases := context.WithoutCancel(ctx)
+	out := []Revoked{}
 	if connection == "" {
 		// Also the leases of a credential that is gone already.
-		b.endLeases(leases, byCredential, func(l lease.Lease) bool { return !slices.Contains(names, l.Credential) })
+		gone := map[string]bool{}
+		for _, l := range b.leases.List() {
+			if !slices.Contains(names, l.Credential) {
+				gone[l.Credential] = true
+			}
+		}
+		for _, name := range slices.Sorted(maps.Keys(gone)) {
+			r := Revoked{Name: name, Reached: true, Answer: "the credential was gone already"}
+			r.lent(b.endLeases(leases, byCredential, func(l lease.Lease) bool { return l.Credential == name }))
+			out = append(out, r)
+		}
 	}
-	out := []Revoked{}
 	for _, name := range names {
 		info, err := b.info(name)
 		if err != nil {
@@ -467,25 +483,31 @@ func (b *Broker) Revoke(ctx context.Context, connection string) ([]Revoked, erro
 			// A refresh token lives on at a provider that has no call to end it.
 			r.Reached, r.Answer = false, "the provider has no call for this: the token may still work there until the app is removed in the provider's settings"
 		}
-		if n := len(lent); n > 0 {
-			failed := 0
-			for _, e := range lent {
-				if e.Outcome != endRevoked {
-					failed++
-				}
-			}
-			r.Answer += fmt.Sprintf("; %d of %d leases from it revoked", n-failed, n)
-			if failed > 0 {
-				r.Reached = false
-				r.Answer += ": see lease list"
-			}
-		}
+		r.lent(lent)
 		if err := b.erase(info, r.Answer); err != nil {
 			return out, err
 		}
 		out = append(out, r)
 	}
-	return out, nil
+	return out, unended
+}
+
+// lent adds how the revokes of a credential's leases went.
+func (r *Revoked) lent(leases []LeaseEnded) {
+	n, failed := len(leases), 0
+	if n == 0 {
+		return
+	}
+	for _, e := range leases {
+		if e.Outcome != endRevoked {
+			failed++
+		}
+	}
+	r.Answer += fmt.Sprintf("; %d of %d leases from it revoked", n-failed, n)
+	if failed > 0 {
+		r.Reached = false
+		r.Answer += ": see lease list"
+	}
 }
 
 // HeldView is a held or unresolved call, never its content.

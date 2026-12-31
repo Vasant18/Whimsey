@@ -50,6 +50,7 @@ const (
 	byConfiguration = "configuration"
 	byRestart       = "restart"
 	byRetry         = "retry"
+	byWithheld      = "withheld"
 )
 
 // How a revoke went.
@@ -261,22 +262,53 @@ func (b *Broker) mayBeLent(agent, connection string) error {
 
 // reserve takes the agent's one place on a connection for a lease about to be
 // made.
-func (b *Broker) reserve(j *job) (epoch uint64, leave func(), err error) {
+func (b *Broker) reserve(j *job) (leave func(), err error) {
 	b.leasing.Lock()
 	defer b.leasing.Unlock()
 	if err := b.leaseRefused(j.claims.Agent, j.conn.Name); err != nil {
-		return 0, nil, err
+		return nil, err
 	}
-	if b.revoking > 0 {
-		return 0, nil, &model.Error{Code: model.CodeBusy, Message: "leases are being revoked", RetryAfterS: 1}
+	if b.revoking > 0 || b.leaseEpoch.Load() != j.epoch {
+		return nil, revokedMeanwhile()
 	}
 	key := j.claims.Agent + "\x00" + j.conn.Name
 	b.issuing[key] = j.id
-	return b.leaseEpoch, func() {
+	return func() {
 		b.leasing.Lock()
 		defer b.leasing.Unlock()
 		delete(b.issuing, key)
 	}, nil
+}
+
+func revokedMeanwhile() *model.Error {
+	return refuse(model.CodeCallStale, "leases or credentials were revoked meanwhile; ask again")
+}
+
+// lendingEpoch is read before a call's state or AgentShield is, and takes no
+// lock: every call of the broker would wait behind a lease being sealed.
+func (b *Broker) lendingEpoch() uint64 { return b.leaseEpoch.Load() }
+
+// endRequests ends the lease requests that wait, so that no approval given for
+// one serves after a revocation.
+func (b *Broker) endRequests(match func(held.Call) bool) error {
+	var failed error
+	for _, c := range b.held.List() {
+		link := b.link(c.Connection)
+		if c.Tool != leaseName || link != nil && link.conn.Connector != lease.GitHub || !match(c) {
+			continue
+		}
+		ended, err := b.held.End(c.ID, reasonRevoked)
+		if !ended {
+			continue
+		}
+		if err != nil {
+			b.logf("%s was not ended on disk: %v", c.ID, err)
+			failed = refuse(model.CodeInternal,
+				"what could be revoked was, see lease list and cred list; a waiting lease request could not be ended on disk: do not approve it")
+		}
+		_ = b.record(chain.KindCallCancelled, map[string]any{"call_id": c.ID, "reason": reasonRevoked})
+	}
+	return failed
 }
 
 // stopLending makes every lease that is being made give up, until the returned
@@ -284,12 +316,12 @@ func (b *Broker) reserve(j *job) (epoch uint64, leave func(), err error) {
 func (b *Broker) stopLending() (resume func()) {
 	b.leasing.Lock()
 	defer b.leasing.Unlock()
-	b.leaseEpoch++
+	b.leaseEpoch.Add(1)
 	b.revoking++
 	return func() {
 		b.leasing.Lock()
 		defer b.leasing.Unlock()
-		b.leaseEpoch++
+		b.leaseEpoch.Add(1)
 		b.revoking--
 	}
 }
@@ -327,7 +359,7 @@ func (b *Broker) issue(ctx context.Context, j *job, d shield.Decision) (Outcome,
 	if !b.usable() {
 		return out, held.Failed, errSealed
 	}
-	epoch, leave, err := b.reserve(j)
+	leave, err := b.reserve(j)
 	if err != nil {
 		return out, held.Failed, b.refused(j, err)
 	}
@@ -376,12 +408,18 @@ func (b *Broker) issue(ctx context.Context, j *job, d shield.Decision) (Outcome,
 		Provider: lease.GitHub, CreatedMs: now.UnixMilli(), EndsMs: ends.UnixMilli(), DiesMs: dies.UnixMilli()}
 	secret := lease.Secret{Token: lent.Token, BaseURL: lent.End.BaseURL, CA: lent.End.CA, Origins: lent.End.Origins,
 		Private: lent.End.Private, Repositories: slices.Clone(g.Repositories), Permissions: g.Permissions}
+	issued := false
 	if err == nil {
-		err = b.keepLease(l, secret, epoch, j.conn.Version)
+		err = b.keepLease(l, secret, j.epoch, j.conn.Version)
+		issued = err == nil
+	}
+	if issued {
+		b.stop("issued")
+		err = b.stillLent(l, secret, j.epoch, j.conn.Version)
 	}
 	if err != nil {
 		if lent.Token != nil {
-			b.unsent(ctx, l, secret)
+			b.unsent(ctx, l, secret, issued)
 		}
 		switch {
 		case errors.Is(err, vault.ErrSealed):
@@ -393,7 +431,6 @@ func (b *Broker) issue(ctx context.Context, j *job, d shield.Decision) (Outcome,
 		result(held.Failed, failure.Code, 0)
 		return out, held.Failed, failure
 	}
-	b.stop("issued")
 	result(held.Done, "", 201)
 
 	repositories := []any{}
@@ -424,8 +461,8 @@ func (b *Broker) keepLease(l lease.Lease, secret lease.Secret, epoch uint64, app
 	switch {
 	case !b.usable():
 		return errSealed
-	case b.revoking > 0 || b.leaseEpoch != epoch:
-		return refuse(model.CodeCallStale, "leases or credentials were revoked while it was being made; ask again")
+	case b.revoking > 0 || b.leaseEpoch.Load() != epoch:
+		return revokedMeanwhile()
 	case link == nil || link.conn.Version != approved || !covered(link, l, secret):
 		return refuse(model.CodeCallStale, "the connection changed while the lease was being made; ask again")
 	case b.taint.has(l.Agent):
@@ -448,8 +485,28 @@ func (b *Broker) keepLease(l lease.Lease, secret lease.Secret, epoch uint64, app
 	b.stop("sealed")
 	return b.record(chain.KindLeaseIssued, map[string]any{
 		"lease_id": l.ID, "call_id": l.ID, "agent": l.Agent, "connection": l.Connection, "grant": l.Grant,
-		"ends_ms": l.EndsMs, "fingerprint": fingerprint(secret.Token),
+		"ends_ms": l.EndsMs, "provider_ends_ms": l.DiesMs, "fingerprint": fingerprint(secret.Token),
 	})
+}
+
+// stillLent is the last look before the answer: what changed while the lease was
+// sealed and recorded withholds it.
+func (b *Broker) stillLent(l lease.Lease, secret lease.Secret, epoch uint64, approved string) error {
+	b.leasing.Lock()
+	defer b.leasing.Unlock()
+	_, live := b.leases.Get(l.ID)
+	link := b.link(l.Connection)
+	switch {
+	case !b.usable():
+		return errSealed
+	case b.taint.has(l.Agent):
+		return taintedNoLease()
+	case !live || b.revoking > 0 || b.leaseEpoch.Load() != epoch:
+		return revokedMeanwhile()
+	case link == nil || link.conn.Version != approved || !covered(link, l, secret):
+		return refuse(model.CodeCallStale, "the connection changed while the lease was being made; ask again")
+	}
+	return nil
 }
 
 // fingerprint is the last four hex digits of a secret's SHA-256, as the vault's.
@@ -459,30 +516,53 @@ func fingerprint(secret []byte) string {
 }
 
 // unsent revokes what was made and is not lent. A revoke that fails is kept, to
-// be tried again.
-func (b *Broker) unsent(ctx context.Context, l lease.Lease, secret lease.Secret) {
+// be tried again; so is one that cannot yet be recorded, for a lease that was.
+func (b *Broker) unsent(ctx context.Context, l lease.Lease, secret lease.Secret, issued bool) {
 	unlock := b.keys.lock("lease\x00" + l.ID)
 	defer unlock()
 	err := b.minter.RevokeLease(ctx, endOf(l, secret), secret.Token)
 	_, kept := b.leases.Get(l.ID)
 	if err == nil {
-		if kept {
-			if err := b.leases.Remove(l.ID); err != nil {
-				b.logf("the lease %s was revoked and its file was not removed: %v", l.ID, err)
-			}
+		if !kept {
+			return
+		}
+		if issued && b.record(chain.KindLeaseRevoked, ended(l, endRevoked, byWithheld)) != nil {
+			b.mu.Lock()
+			b.withheld[l.ID] = true
+			b.mu.Unlock()
+			return
+		}
+		if err := b.leases.Remove(l.ID); err != nil {
+			b.logf("the lease %s was revoked and its file was not removed: %v", l.ID, err)
 		}
 		return
 	}
 	b.logf("a credential that was not lent could not be revoked: %v", err)
+	if issued {
+		_ = b.record(chain.KindLeaseRevoked, ended(l, endFailed, byWithheld))
+	}
+	b.mu.Lock()
+	b.tried[l.ID] = b.clock.Now()
+	b.mu.Unlock()
 	l.RevokeFailed, l.Ended = true, true
 	if kept {
-		err = b.leases.Mark(l.ID, true, true)
+		err = b.leases.Mark(l.ID, true, true, b.vault)
 	} else {
 		err = b.leases.Add(l, secret, b.vault)
 	}
 	if err != nil {
-		b.logf("it was not kept to be tried again, so it ends at the provider's own time: %v", err)
+		b.logf("that it is not revoked was not written; after a restart it is revoked at its end at the latest: %v", err)
 	}
+}
+
+// ended is the body of a record of a lease's end.
+func ended(l lease.Lease, outcome, by string) map[string]any {
+	body := map[string]any{"lease_id": l.ID, "call_id": l.ID, "agent": l.Agent, "connection": l.Connection,
+		"grant": l.Grant, "outcome": outcome}
+	if by != "" {
+		body["by"] = by
+	}
+	return body
 }
 
 func endOf(l lease.Lease, s lease.Secret) mint.LeaseEnd {
@@ -539,51 +619,55 @@ func (b *Broker) endLease(ctx context.Context, id, by string) (LeaseEnded, error
 	if !ok {
 		return LeaseEnded{}, refuse(model.CodeNotFound, "there is no live lease with that ID")
 	}
-	ended := LeaseEnded{l.ID, l.Agent, l.Connection, l.Grant, endFailed}
+	result := LeaseEnded{l.ID, l.Agent, l.Connection, l.Grant, endFailed}
 	secret, err := b.leases.Secret(id, b.vault)
 	switch {
 	case err == nil:
 		err = b.minter.RevokeLease(ctx, endOf(l, secret), secret.Token)
 		secret.Wipe()
 		if err == nil {
-			ended.Outcome = endRevoked
+			result.Outcome = endRevoked
 		} else {
 			b.logf("the lease %s was not revoked: %v", id, err)
 		}
 	case b.vault.Sealed():
-		return ended, errSealed
+		return result, errSealed
 	default:
 		b.logf("the file of the lease %s cannot be opened, so it cannot be revoked: %v", id, err)
 	}
 	over, dead := b.over(l) || b.dead(l), b.dead(l)
-	kind, body := chain.KindLeaseRevoked, map[string]any{
-		"lease_id": l.ID, "call_id": l.ID, "agent": l.Agent, "connection": l.Connection, "grant": l.Grant, "outcome": ended.Outcome,
-	}
+	kind, body := chain.KindLeaseRevoked, ended(l, result.Outcome, by)
 	switch {
 	case by != "":
-		body["by"] = by
 	case !l.Ended && over:
 		kind = chain.KindLeaseExpired
-	case ended.Outcome == endRevoked:
+	case result.Outcome == endRevoked:
 		body["by"] = byRetry
 	default:
 		kind = ""
 	}
+	// What becomes of the lease does not wait on the record of it: a revoke that
+	// failed is tried again whether or not it could be written.
+	var recorded error
 	if kind != "" {
-		if err := b.record(kind, body); err != nil {
-			return ended, err
-		}
+		recorded = b.record(kind, body)
 	}
-	if ended.Outcome == endRevoked || dead {
+	if result.Outcome == endRevoked || dead {
 		b.mu.Lock()
 		delete(b.tried, id)
+		delete(b.withheld, id)
 		b.mu.Unlock()
-		return ended, b.leases.Remove(id)
+		err = b.leases.Remove(id)
+	} else {
+		b.mu.Lock()
+		b.tried[id] = b.clock.Now()
+		b.mu.Unlock()
+		err = b.leases.Mark(id, true, l.Ended || by == "" && over && recorded == nil, b.vault)
 	}
-	b.mu.Lock()
-	b.tried[id] = b.clock.Now()
-	b.mu.Unlock()
-	return ended, b.leases.Mark(id, true, l.Ended || by == "" && over)
+	if recorded != nil {
+		return result, recorded
+	}
+	return result, err
 }
 
 // endLeases revokes every lease that matches.
@@ -593,19 +677,19 @@ func (b *Broker) endLeases(ctx context.Context, by string, match func(lease.Leas
 		if !match(l) {
 			continue
 		}
-		ended, err := b.endLease(ctx, l.ID, by)
+		// The outcome is the provider's, whatever became of the record.
+		result, err := b.endLease(ctx, l.ID, by)
 		if err != nil {
 			var e *model.Error
 			if errors.As(err, &e) && e.Code == model.CodeNotFound {
 				continue // it ended meanwhile
 			}
 			b.logf("the end of the lease %s: %v", l.ID, err)
-			if ended.ID == "" {
+			if result.ID == "" {
 				continue
 			}
-			ended.Outcome = endFailed
 		}
-		out = append(out, ended)
+		out = append(out, result)
 	}
 	return out
 }
@@ -618,13 +702,15 @@ func (b *Broker) LeaseRevoke(ctx context.Context, id string, all bool) ([]LeaseE
 	if all == (id != "") {
 		return nil, refuse(model.CodeBadRequest, "name one lease, or all")
 	}
+	var failed error
 	if all {
 		defer b.stopLending()()
+		failed = b.endRequests(func(held.Call) bool { return true })
 	} else if _, ok := b.leases.Get(id); !ok {
 		return nil, refuse(model.CodeNotFound, "there is no live lease with that ID")
 	}
 	// An operator who hangs up must not leave a revoke half done.
-	return b.endLeases(context.WithoutCancel(ctx), byOperator, func(l lease.Lease) bool { return all || l.ID == id }), nil
+	return b.endLeases(context.WithoutCancel(ctx), byOperator, func(l lease.Lease) bool { return all || l.ID == id }), failed
 }
 
 // LeaseView is one lease as the operator sees it, never what was lent.
@@ -664,7 +750,9 @@ func (b *Broker) expireLeases() {
 		// puts one off.
 		due := b.over(l)
 		if l.RevokeFailed {
-			due = b.over(l) && !l.Ended || b.clock.Now().Sub(b.tried[l.ID]) >= retryEvery
+			// Its end is seen to once when it comes, however lately it was tried.
+			due = b.over(l) && !l.Ended && b.tried[l.ID].UnixMilli() < l.EndsMs ||
+				b.clock.Now().Sub(b.tried[l.ID]) >= retryEvery
 		}
 		due = due || b.dead(l)
 		if !due || b.ending[l.ID] || b.closed.Load() {
@@ -703,8 +791,8 @@ func (b *Broker) endUncovered() {
 
 // leaseHistory is what the chain says of the leases.
 type leaseHistory struct {
-	issued map[string]int64 // ID to its end
-	closed map[string]bool  // revoked, or past its end
+	issued map[string]int64 // ID to the provider's own end of what was lent
+	closed map[string]bool  // revoked
 }
 
 func (h *leaseHistory) add(r chain.Record) error {
@@ -724,8 +812,8 @@ func (h *leaseHistory) add(r chain.Record) error {
 		if h.issued == nil {
 			h.issued = map[string]int64{}
 		}
-		h.issued[id], _ = body["ends_ms"].(int64)
-	case r.Kind == chain.KindLeaseExpired || textOf(body["outcome"]) == endRevoked:
+		h.issued[id], _ = body["provider_ends_ms"].(int64)
+	case textOf(body["outcome"]) == endRevoked:
 		if h.closed == nil {
 			h.closed = map[string]bool{}
 		}
@@ -770,8 +858,13 @@ func (b *Broker) endOnOpen(history *leaseHistory) {
 	defer cancel()
 	for _, l := range list {
 		_, issued := history.issued[l.ID]
+		b.mu.Lock()
+		withheld := b.withheld[l.ID]
+		b.mu.Unlock()
 		by := ""
 		switch {
+		case withheld:
+			by = byWithheld
 		case !issued:
 			// It was sealed and never recorded, so nothing was sent.
 			by = byRestart
@@ -788,7 +881,7 @@ func (b *Broker) endOnOpen(history *leaseHistory) {
 	now := b.clock.Now().UnixMilli()
 	for id, ends := range history.issued {
 		if _, there := b.leases.Get(id); !there && !history.closed[id] && ends > now {
-			b.warn("the lease %s is recorded and its file is missing: it cannot be revoked", id)
+			b.warn("the lease %s is not recorded as revoked and its file is missing: it cannot be revoked", id)
 		}
 	}
 }

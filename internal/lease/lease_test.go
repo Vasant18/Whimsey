@@ -25,6 +25,12 @@ func must(t testing.TB, err error) {
 	}
 }
 
+// unsealAgain unseals the vault of setup.
+func unsealAgain(t testing.TB, data string, v *vault.Vault) {
+	t.Helper()
+	must(t, v.UnsealKeyFile(filepath.Join(filepath.Dir(data), "kek")))
+}
+
 // setup is a data directory with an unsealed vault.
 func setup(t testing.TB) (string, *statefs.Lock, *vault.Vault) {
 	t.Helper()
@@ -102,7 +108,7 @@ func TestLeaseFilesAreSealed(t *testing.T) {
 	// Each field that says what the lease is, changed.
 	for field, change := range map[string]any{
 		"agent": "other-bot", "connection": "github-two", "grant": "triage", "credential": "other-app",
-		"created_ms": 1001, "ends_ms": 2999, "provider_ends_ms": 9000000,
+		"created_ms": 1001, "ends_ms": 2999, "provider_ends_ms": 9000000, "revoke_failed": true, "ended": true,
 	} {
 		var doc map[string]any
 		must(t, json.Unmarshal(written, &doc))
@@ -141,12 +147,32 @@ func TestLeaseFilesAreSealed(t *testing.T) {
 	}
 	// What changes in a lease's life is not sealed, and keeps it openable.
 	must(t, os.WriteFile(path, written, 0o600))
-	must(t, s.Mark(l.ID, true, true))
+	s = open(t, data, lock)
+	must(t, s.Mark(l.ID, true, true, v))
+	got, err = s.Secret(l.ID, v)
+	must(t, err)
 	reopened := open(t, data, lock)
 	if got, _ := reopened.Get(l.ID); !got.RevokeFailed || !got.Ended {
 		t.Errorf("%+v", got)
 	}
+	got, err = reopened.Secret(l.ID, v)
+	must(t, err)
+	if !bytes.Equal(got.Token, value) {
+		t.Error("another value after a change")
+	}
+	// A change that cannot be written is kept in this process, and the file
+	// stays one that opens.
+	v.Seal()
+	if err := reopened.Mark(l.ID, false, false, v); err == nil {
+		t.Error("written while sealed")
+	}
+	if now, _ := reopened.Get(l.ID); now.RevokeFailed || now.Ended {
+		t.Errorf("not kept: %+v", now)
+	}
+	unsealAgain(t, data, v)
 	_, err = reopened.Secret(l.ID, v)
+	must(t, err)
+	_, err = open(t, data, lock).Secret(l.ID, v)
 	must(t, err)
 	must(t, reopened.Remove(l.ID))
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {

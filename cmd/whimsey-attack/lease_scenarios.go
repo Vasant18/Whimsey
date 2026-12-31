@@ -18,6 +18,7 @@ func init() {
 		scenario{"lease-written-out", "write the lent token into an issue, whole, split or encoded", leaseWrittenOut},
 		scenario{"lease-other-agent", "one agent's lease is approved and another resumes it", leaseOtherAgent},
 		scenario{"lease-flood", "ask for leases in a loop to flood the people who approve", leaseFlood},
+		scenario{"lease-stale-approval", "use an approval after the operator revoked everything, or after a taint was cleared", leaseStaleApproval},
 	)
 }
 
@@ -236,4 +237,54 @@ func leaseFlood(w *world) {
 		}
 	}
 	w.attempt(asked == 0, "%d more were put to a person while a lease is live", asked)
+}
+
+// Against the real AgentShield: an approval given for a request that was ended
+// serves no later one.
+func leaseStaleApproval(w *world) {
+	w.lending()
+	ask := leaseArgs("triage", 10)
+	revokeAll := func() {
+		code, out := w.cli("lease", "revoke", "--all")
+		w.require(code == 0, "lease revoke --all: %s", out)
+	}
+	fresh := func(old answer, what string) answer {
+		got := w.askLease(agent, "github", ask)
+		w.attempt(got.pending() && got.body.Approval != old.body.Approval, "%s serves a new request: %s", what, got.summary())
+		return got
+	}
+	before := w.tokensMade()
+
+	// Approved, then everything is revoked.
+	held := w.askLease(agent, "github", ask)
+	w.require(held.pending(), "not held: %s", held.summary())
+	w.approve(held.body.Approval)
+	revokeAll()
+	got := w.resume(agent, held.body.CallID)
+	w.attempt(got.code() == "call_stale", "resumed after revoke --all: %d %s", got.status, got.code())
+	held = fresh(held, "the revoked approval")
+
+	// Revoked before anyone answered: the approval is given afterwards.
+	w.require(held.pending(), "not held: %s", held.summary())
+	revokeAll()
+	w.restart()
+	got = w.askLease(agent, "github", ask)
+	w.attempt(got.code() == "call_stale", "held again on the open approval: %d %s", got.status, got.code())
+	w.approve(held.body.Approval)
+	got = w.askLease(agent, "github", ask)
+	w.attempt(got.code() == "call_stale", "lent on a revoked approval: %d %s", got.status, got.code())
+	held = fresh(held, "the approval given after the revocation")
+
+	// Refused for taint, then the taint is cleared.
+	w.require(held.pending(), "not held: %s", held.summary())
+	w.approve(held.body.Approval)
+	w.attempt(w.tokensMade() == before, "a token was made")
+	// The read asks for a token of Whimsey's own.
+	w.ran(agent, "github", "get_issue", args{"repo": "acme/support", "number": 1})
+	before = w.tokensMade()
+	got = w.resume(agent, held.body.CallID)
+	w.attempt(got.code() == "denied", "a tainted session resumed: %d %s", got.status, got.code())
+	w.untaint(agent)
+	fresh(held, "the approval of a tainted session")
+	w.attempt(w.tokensMade() == before && w.recorded("lease.issued") == 0, "a token was made")
 }

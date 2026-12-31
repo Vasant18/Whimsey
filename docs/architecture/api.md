@@ -73,7 +73,8 @@ This answer is the only place the token appears. A second resume is
 A lease is refused without asking with `denied` for a tainted session, and with
 `rate_limited` when the agent already holds one on the connection, ten are live,
 or the day's external writes are used up. A grant that does not list the agent
-is `not_found`.
+is `not_found`. It is `call_stale` after a revocation, and while an approval is
+open for a request that was ended; see [leases](leases.md#a-lease-is-lent-to-the-request-that-waited-for-it).
 
 ## Errors
 

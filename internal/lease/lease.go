@@ -43,7 +43,7 @@ type Lease struct {
 	// EndsMs is when the lease ends; DiesMs when the provider ends what was lent.
 	CreatedMs, EndsMs, DiesMs int64
 
-	// These two change while a lease lives.
+	// These two change while a lease lives, and each change seals it anew.
 	RevokeFailed bool
 	Ended        bool // its end was recorded
 }
@@ -97,9 +97,10 @@ func written(l Lease, key, payload vault.Box) file {
 		l.RevokeFailed, l.Ended, key, payload}
 }
 
-// What changes during a lease's life is left out.
+// Every plain field of the file is in the additional data.
 func bound(l Lease) []any {
-	return []any{l.ID, l.Agent, l.Connection, l.Grant, l.Credential, l.Provider, l.CreatedMs, l.EndsMs, l.DiesMs}
+	return []any{l.ID, l.Agent, l.Connection, l.Grant, l.Credential, l.Provider, l.CreatedMs, l.EndsMs, l.DiesMs,
+		l.RevokeFailed, l.Ended}
 }
 
 func (l Lease) valid() bool {
@@ -259,11 +260,7 @@ func (s *Store) Secret(id string, sealer Sealer) (Secret, error) {
 	if err != nil {
 		return Secret{}, err
 	}
-	// What the file says of the lease is not taken: only its sealed parts.
-	plain, err := sealer.OpenLease(bound(l), f.Key, f.Payload)
-	if errors.Is(err, vault.ErrDamaged) {
-		return Secret{}, ErrDamaged
-	}
+	plain, err := openSealed(l, f, sealer)
 	if err != nil {
 		return Secret{}, err
 	}
@@ -275,22 +272,43 @@ func (s *Store) Secret(id string, sealer Sealer) (Secret, error) {
 	return out, nil
 }
 
-// Mark records that a revoke failed, or that the end was recorded.
-func (s *Store) Mark(id string, revokeFailed, ended bool) error {
+// openSealed opens a file's seal. What the lease is, is taken from memory; the two
+// fields that change are the file's, which the seal holds it to.
+func openSealed(l Lease, f file, sealer Sealer) ([]byte, error) {
+	l.RevokeFailed, l.Ended = f.RevokeFailed, f.Ended
+	plain, err := sealer.OpenLease(bound(l), f.Key, f.Payload)
+	if errors.Is(err, vault.ErrDamaged) {
+		return nil, ErrDamaged
+	}
+	return plain, err
+}
+
+// Mark records that a revoke failed, or that the end was recorded, and seals the
+// lease anew. It is held in memory even where it cannot be written, so that the
+// revoke is tried again.
+func (s *Store) Mark(id string, revokeFailed, ended bool, sealer Sealer) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	l, ok := s.leases[id]
 	if !ok {
 		return ErrNotFound
 	}
+	l.RevokeFailed, l.Ended = revokeFailed, ended
+	s.leases[id] = l
 	f, err := s.read(id)
 	if err != nil {
 		return err
 	}
-	l.RevokeFailed, l.Ended = revokeFailed, ended
-	// Held in memory even if the disk refuses, so that the revoke is tried again.
-	s.leases[id] = l
-	return s.write(written(l, f.Key, f.Payload))
+	plain, err := openSealed(l, f, sealer)
+	if err != nil {
+		return err
+	}
+	defer clear(plain)
+	key, payload, err := sealer.SealLease(bound(l), plain)
+	if err != nil {
+		return err
+	}
+	return s.write(written(l, key, payload))
 }
 
 // Remove forgets a lease.

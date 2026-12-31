@@ -46,6 +46,13 @@ type job struct {
 	argsSHA string
 	floor   model.Floor
 	tainted bool
+	// For a lease: the revocations seen before AgentShield was asked.
+	epoch uint64
+}
+
+func (j *job) lends() bool {
+	_, ok := j.tool.(*leaseTool)
+	return ok
 }
 
 func (j *job) external() bool { return j.effect.External && j.effect.Risk != model.RiskRead }
@@ -164,7 +171,9 @@ func (b *Broker) call(ctx context.Context, claims token.Claims, lend bool, read 
 		return Outcome{CallID: j.id}, err
 	}
 	defer leave()
+	j.epoch = b.lendingEpoch()
 	d, err := b.shield.Authorize(ctx, claims, j.tree)
+	b.stop("authorized")
 	if err != nil {
 		return Outcome{CallID: j.id}, b.refused(j, b.decided(d, err))
 	}
@@ -182,9 +191,11 @@ func (b *Broker) call(ctx context.Context, claims token.Claims, lend bool, read 
 				&model.Error{Code: model.CodeFloorNotMet, Message: "a person must approve this call, and none did", Step: d.Step, Rule: d.Rule})
 		}
 		unlock()
+		// A lease is given to a request that waited for it and to no other: an
+		// approval that is left over, spent now, lends nothing.
 		if lend {
-			out, _, err := b.issue(ctx, j, d)
-			return out, err
+			return Outcome{CallID: j.id}, b.refused(j, refuse(model.CodeCallStale,
+				"that approval belongs to no waiting request, so nothing is lent; ask again"))
 		}
 		out, _, err := b.send(ctx, j, d)
 		return out, err
@@ -352,7 +363,8 @@ func (b *Broker) room(agent string) bool {
 	return mine < b.limits.most.HeldPerAgent && all < b.limits.most.HeldTotal
 }
 
-// hold seals the tree and records the wait.
+// hold seals the tree and records the wait. A lease asked while leases were
+// being revoked is kept as ended, so that its approval is known for spent.
 func (b *Broker) hold(j *job, d shield.Decision) (Outcome, error) {
 	b.holding.Lock()
 	defer b.holding.Unlock()
@@ -367,6 +379,19 @@ func (b *Broker) hold(j *job, d shield.Decision) (Outcome, error) {
 		ID: j.id, Agent: j.claims.Agent, Connection: j.conn.Name, Tool: j.info.Name, Approval: d.Approval,
 		EffectSHA256: j.sha, CreatedMs: now, ExpiresMs: d.ExpiresMs, State: held.Pending,
 	}
+	revoked := false
+	if j.lends() {
+		// Only a request that was ended can have left its approval open.
+		if slices.ContainsFunc(b.held.List(), func(o held.Call) bool { return o.State == held.Cancelled && o.Approval == d.Approval }) {
+			return Outcome{}, refuse(model.CodeCallStale,
+				"an earlier request for this lease was ended while its approval was open; ask again once that is answered")
+		}
+		b.leasing.Lock()
+		defer b.leasing.Unlock()
+		if revoked = b.revoking > 0 || b.leaseEpoch.Load() != j.epoch; revoked {
+			c.State, c.Reason = held.Cancelled, reasonRevoked
+		}
+	}
 	if err := b.held.Add(c, j.tree, b.vault); err != nil {
 		if b.vault.Sealed() {
 			return Outcome{}, errSealed
@@ -380,6 +405,12 @@ func (b *Broker) hold(j *job, d shield.Decision) (Outcome, error) {
 	if err != nil {
 		b.settle(c.ID, held.Cancelled, reasonUnrecorded)
 		return Outcome{}, err
+	}
+	if revoked {
+		if err := b.record(chain.KindCallCancelled, map[string]any{"call_id": c.ID, "reason": c.Reason}); err != nil {
+			return Outcome{}, err
+		}
+		return Outcome{}, stale()
 	}
 	return pending(c), nil
 }

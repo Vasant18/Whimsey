@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "whimsey.lease/1",
-  "description": "A live lease. The sealed payload holds what was lent and what revoking it needs. The plain fields except revoke_failed and ended are part of the additional data.",
+  "description": "A live lease. The sealed payload holds what was lent and what revoking it needs. Every plain field is part of the additional data.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "id", "agent", "connection", "grant", "credential", "provider", "created_ms", "ends_ms", "provider_ends_ms", "key", "payload"],

@@ -247,6 +247,10 @@ GitHub.
 | A token with more than the grant is revoked and not lent | `TestGitHubThatGrantsMoreIsRevoked` | `broker` |
 | What is revoked, removed or changed while a lease is being made stops it | `TestARevokeDuringAnIssueLendsNothing` | `broker` |
 | A lease file is sealed and a changed one is refused | `TestLeaseFilesAreSealed` | `lease` |
+| No approval given for a request serves after `lease revoke --all` or `revoke` | `TestARevocationEndsApprovedLeaseRequests` | `broker` |
+| The approval of a request refused for taint does not serve once the taint is cleared | `TestATaintRefusedApprovalIsSpent` | `broker` |
+| Taint or a seal after the lease is recorded withholds the token | `TestWhatChangesBeforeTheAnswerWithholdsIt` | `broker` |
+| A revoke that fails is retried though its record cannot be written | `TestAFailedRevokeIsRetriedWithoutARecord` | `broker` |
 
 ## Release 0.2
 

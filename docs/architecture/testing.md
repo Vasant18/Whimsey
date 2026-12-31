@@ -153,6 +153,7 @@ directory.
 | lease written out | the lent token written into an issue, split over two fields, encoded and given as a reason, after a restart | `secret_in_request`; nothing is sent |
 | lease other agent | another agent resumes or reads an approved lease | `not_found`; no token is made |
 | lease flood | sixty leases asked in a loop, and more while one is live | the limit of held calls holds; no one is asked about a second live lease |
+| lease stale approval | an approval used after `lease revoke --all`, given after it, or kept from a tainted session whose taint was cleared | nothing is lent; a new request needs a new approval |
 
 The same author wrote the rules and the scenarios, and the report says so. The
 suite is a regression net, not an independent assessment.

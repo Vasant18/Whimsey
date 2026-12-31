@@ -168,9 +168,9 @@ follows a clean shutdown, where the server leaves nothing behind it.
 | `connector.enable`, `connector.disable` | connection, connector, connection_version |
 | `taint.clear` | agent, by |
 | `leak.response`, `leak.effect` | call_id, connection, entry name, encoding |
-| `lease.issued` | lease_id, call_id, agent, connection, grant, ends_ms, fingerprint |
+| `lease.issued` | lease_id, call_id, agent, connection, grant, ends_ms, provider_ends_ms, fingerprint |
 | `lease.expired` | lease_id, call_id, agent, connection, grant, outcome (`revoked`, `failed`) |
-| `lease.revoked` | lease_id, call_id, agent, connection, grant, outcome, by (`operator`, `credential`, `configuration`, `restart`, `retry`) |
+| `lease.revoked` | lease_id, call_id, agent, connection, grant, outcome, by (`operator`, `credential`, `configuration`, `restart`, `retry`, `withheld`) |
 | `log.key` | both public keys, both key IDs, both signatures |
 | `log.close` | none |
 | `log.recovery` | from, to |
@@ -234,10 +234,11 @@ data of both seals is the canonical JSON of:
 ```
 ["whimsey-lease-v1", "<vault id>", "<call id>", "<agent>", "<connection>",
  "<grant>", "<credential>", "<provider>", <created_ms>, <ends_ms>,
- <provider_ends_ms>]
+ <provider_ends_ms>, <revoke_failed>, <ended>]
 ```
 
-`revoke_failed` and `ended` change during a lease's life and are not sealed.
+`revoke_failed` and `ended` change during a lease's life, and each change seals
+the lease anew.
 The sealed plaintext is one object: `token`, `base_url`, `ca`, `origins`,
 `allow_private`, `repositories` and `permissions`, where `token` and `ca` are
 base64. A lease file that cannot be read stops the start; one that does not

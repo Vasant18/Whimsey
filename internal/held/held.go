@@ -229,6 +229,35 @@ func (s *Store) SetState(id string, state State, reason string) error {
 	return s.change(id, func(c *Call) { c.State, c.Reason = state, reason })
 }
 
+// Begin moves a waiting call to executing, and says false if it waits no longer.
+func (s *Store) Begin(id string) (began bool, err error) {
+	err = s.change(id, func(c *Call) {
+		if began = c.State == Pending; began {
+			c.State, c.Reason = Executing, ""
+		}
+	})
+	return began && err == nil, err
+}
+
+// End cancels a call that still waits. Unlike SetState it holds in this process
+// even where it cannot be written.
+func (s *Store) End(id, reason string) (ended bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.calls[id]
+	if !ok || c.State != Pending {
+		return false, nil
+	}
+	f, err := s.read(id)
+	c.State, c.Reason = Cancelled, reason
+	s.calls[id] = c
+	if err != nil {
+		return true, err
+	}
+	return true, s.write(file{schemaName, c.ID, c.Agent, c.Connection, c.Tool, c.Approval, c.EffectSHA256,
+		c.CreatedMs, c.ExpiresMs, c.State, c.Reason, c.LeaseID, c.LeaseEndsMs, f.Key, f.Payload})
+}
+
 // SetLease keeps the ID and the end of the lease a call was given.
 func (s *Store) SetLease(id, lease string, endsMs int64) error {
 	return s.change(id, func(c *Call) { c.LeaseID, c.LeaseEndsMs = lease, endsMs })

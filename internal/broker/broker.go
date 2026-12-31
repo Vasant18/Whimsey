@@ -105,7 +105,7 @@ type Broker struct {
 	// The limits of leases, and the seal and record of each one.
 	leasing    sync.Mutex
 	issuing    map[string]string // by agent and connection, the ID being made
-	leaseEpoch uint64            // bumped when leases or credentials are revoked
+	leaseEpoch atomic.Uint64     // bumped under leasing when leases or credentials are revoked
 	revoking   int
 	connected  bool // connections were loaded; guarded by op
 	sweeps     sync.WaitGroup
@@ -120,6 +120,7 @@ type Broker struct {
 	flushed    time.Time
 	ending     map[string]bool      // leases being ended aside
 	tried      map[string]time.Time // when a lease's revoke last failed
+	withheld   map[string]bool      // revoked unsent, with no record of it yet
 	// crash is for tests: it stops a call where the process could die.
 	crash func(point string)
 }
@@ -151,7 +152,7 @@ func New(o Options) (_ *Broker, err error) {
 		net: egress.New(o.Network), recipient: o.Recipient, waiters: make(chan struct{}, maxWaiters),
 		ran: map[string]bool{}, unresolved: map[string]Unresolved{}, lost: map[string]bool{}, atOnce: map[string]int{},
 		refusals: map[refusalKey]*refusal{}, flushed: o.Clock.Now(),
-		issuing: map[string]string{}, ending: map[string]bool{}, tried: map[string]time.Time{},
+		issuing: map[string]string{}, ending: map[string]bool{}, tried: map[string]time.Time{}, withheld: map[string]bool{},
 	}
 	defer func() {
 		if err != nil {

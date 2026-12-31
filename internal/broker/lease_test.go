@@ -1140,26 +1140,6 @@ func TestMayLease(t *testing.T) {
 	}
 }
 
-// What the file says can put no revoke off: a lease past its end is revoked.
-func TestAForgedEndDoesNotPutOffARevoke(t *testing.T) {
-	w := lending(t)
-	id, value := w.borrow(agent, "push-fix", 10)
-	path := filepath.Join(w.data, "leases", id+".json")
-	data, err := os.ReadFile(path)
-	must(t, err)
-	w.b.Close()
-	must(t, os.WriteFile(path, []byte(strings.Replace(string(data), `"key":`, `"ended":true,"key":`, 1)), 0o600))
-	w.open()
-	if !w.github.Works(value) {
-		t.Fatal("revoked early")
-	}
-	w.clock.Advance(10 * time.Minute)
-	w.sweep()
-	if w.github.Works(value) || len(w.b.Leases()) != 0 {
-		t.Fatal("put off")
-	}
-}
-
 // The step that mints asks for the approval itself, whoever calls it.
 func TestNothingIsMintedWithoutASpentApproval(t *testing.T) {
 	w := lending(t)

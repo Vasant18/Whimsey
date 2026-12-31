@@ -135,8 +135,8 @@ records, the held call, a report, a backup, a second resume, a log line or an
 error (`TestALeaseValueIsSentOnce`). Over MCP the answer is a tool result, so
 the token enters the model's context.
 
-The records hold the lease's ID, agent, connection, grant, end time and the
-token's fingerprint, the last four hexadecimal digits of its SHA-256
+The records hold the lease's ID, agent, connection, grant, end time, the time
+GitHub ends the token and the token's fingerprint, the last four hexadecimal digits of its SHA-256
 (`internal/broker/lease.go#keepLease`). The agent's reason for asking is shown
 to the approver and recorded as a hash and a length. Whimsey cannot say what was
 done with the token; GitHub's own log can.
