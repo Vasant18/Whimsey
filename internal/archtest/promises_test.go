@@ -16,7 +16,7 @@ import (
 
 var (
 	testCell  = regexp.MustCompile("^`(Test[A-Za-z0-9_]+)`")
-	whereCell = regexp.MustCompile("^(?:`([a-z]+)`|(each connector))$")
+	whereCell = regexp.MustCompile("^(?:`([a-z][a-z0-9]*)`|(each connector))$")
 )
 
 // owners maps the Where column of security.md to the folder whose tests keep
@@ -33,6 +33,7 @@ var owners = map[string]string{
 	"respond": "internal/respond", "scan": "internal/scan", "safeout": "internal/safeout", "schema": "internal/schema",
 	"server": "internal/server", "shield": "internal/shield", "statefs": "internal/statefs",
 	"token": "internal/token", "vault": "internal/vault", "backup": "internal/backup", "whimsey": "cmd/whimsey",
+	"sigv4": "internal/sigv4", "awsxml": "internal/awsxml",
 	"login": "internal/login", "agentkey": "internal/agentkey", "agentlogin": "internal/agentlogin",
 }
 

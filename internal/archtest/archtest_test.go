@@ -79,6 +79,7 @@ func TestPlantedViolationsAreCaught(t *testing.T) {
 		"internal/agentlogin: depends on internal/vault, which the login helper may not reach",
 		"cmd/whimsey: depends on the login helper package internal/login",
 		"internal/broker/key.go:5: names agentkey.Key",
+		"internal/connector/gmail: may not import internal/sigv4",
 	})
 	for _, g := range got {
 		// A type that names itself and holds no secret is not one.

@@ -55,7 +55,8 @@ var layers = map[string]place{
 	"internal/connector/gcalendar": {level: core}, "internal/connector/openapi": {level: core},
 	"internal/graph": {level: core}, "internal/connector/outlook": {level: core}, "internal/connector/outlookcalendar": {level: core},
 	"internal/connector/jira": {level: core}, "internal/connector/confluence": {level: core},
-	"internal/adf": {level: core}, "internal/decisions": {level: core}, "internal/respond": {level: core}, "internal/scan": {level: core}, "internal/token": {level: core}, "internal/schema": {level: core},
+	"internal/adf": {level: core}, "internal/sigv4": {level: core}, "internal/awsxml": {level: core},
+	"internal/decisions": {level: core}, "internal/respond": {level: core}, "internal/scan": {level: core}, "internal/token": {level: core}, "internal/schema": {level: core},
 	"internal/model": {level: base}, "internal/strictjson": {level: base},
 	"internal/safeout": {level: base}, "internal/clock": {level: base},
 	"policy":       {level: base},
@@ -71,7 +72,7 @@ var baseImports = map[string][]string{
 // nothing that opens a file, a socket or a process.
 var pure = []string{
 	"bytes", "cmp", "crypto/ed25519", "crypto/hmac", "crypto/rand", "crypto/sha256", "crypto/sha512", "crypto/subtle", "embed",
-	"encoding/base64", "encoding/binary", "encoding/hex", "encoding/json", "encoding/json/jsontext", "encoding/json/v2",
+	"encoding/base64", "encoding/binary", "encoding/hex", "encoding/json", "encoding/json/jsontext", "encoding/json/v2", "encoding/xml",
 	"errors", "fmt", "io", "iter", "maps", "math", "math/bits", "mime", "mime/quotedprintable", "net/netip", "net/url",
 	"reflect", "regexp", "slices", "sort", "strconv", "strings", "sync", "sync/atomic", "time",
 	"unicode", "unicode/utf16", "unicode/utf8",
@@ -92,6 +93,11 @@ const keyMaker, keyMakerModule = "internal/testkit/recovery", "github.com/Vasant
 // helper imports one, outside tests.
 var helpers = []string{"cmd/fakesaas", "cmd/whimsey-attack", "internal/selftest",
 	"internal/fakeapi", "internal/fakegithub", "internal/fakeslack", "internal/fakegoogle", "internal/fakemicrosoft", "internal/fakeatlassian"}
+
+// Signing takes a key as bytes, so a connector names a service and never signs.
+const signer = "internal/sigv4"
+
+var signs = []string{"internal/egress", "internal/mint", "internal/fakeaws"}
 
 // The broker itself takes in one helper, for `whimsey selftest`.
 const selfTest, selfTester = "internal/selftest", "cmd/whimsey"
@@ -314,6 +320,8 @@ func (c *checker) mayImport(from, to string) bool {
 	case to == selfTest && from == selfTester:
 		return true
 	case slices.Contains(helpers, to) && !slices.Contains(helpers, from):
+		return false
+	case to == signer && !slices.Contains(signs, from):
 		return false
 	case a.level == base:
 		return slices.Contains(baseImports[from], to)
