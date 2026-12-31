@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End to end with the built programs, over TLS: a real AgentShield control plane
-# and veilctl, the fake GitHub, Slack, Google, Microsoft, Atlassian, AWS and
-# billing API, the login helper, and Whimsey. A read, a held write, an approval, a
+# and veilctl, the fake GitHub, Slack, Google, Microsoft, Atlassian, AWS,
+# Cloudflare and billing API, the login helper, and Whimsey. A read, a held write, an approval, a
 # resume, the refusals, a sign-in, a client with no token through the helper,
 # log verify, and a vault export with a KRYPT key into a new vault. Needs curl,
 # jq, openssl and lsof.
@@ -10,8 +10,8 @@ umask 077
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 whimsey_port=17940 github_port=17941 slack_port=17942 google_port=17943 api_port=17944 shield_port=17945 redirect_port=17948
-microsoft_port=17950 atlassian_port=17951 login_port=17952 aws_port=17954
-ports=("$whimsey_port" "$github_port" "$slack_port" "$google_port" "$api_port" "$shield_port" "$redirect_port" "$microsoft_port" "$atlassian_port" "$login_port" "$aws_port")
+microsoft_port=17950 atlassian_port=17951 login_port=17952 aws_port=17954 cloudflare_port=17955
+ports=("$whimsey_port" "$github_port" "$slack_port" "$google_port" "$api_port" "$shield_port" "$redirect_port" "$microsoft_port" "$atlassian_port" "$login_port" "$aws_port" "$cloudflare_port")
 
 for tool in curl jq openssl lsof; do
 	command -v "$tool" >/dev/null || { echo "e2e: $tool is needed" >&2; exit 2; }
@@ -87,7 +87,7 @@ wait_for() {
 	die "nothing answers at $1"
 }
 
-step "starting the fake GitHub, Slack, Google, Microsoft, AWS and billing API, and AgentShield"
+step "starting the fake GitHub, Slack, Google, Microsoft, AWS, Cloudflare and billing API, and AgentShield"
 "$bin/fakesaas" --listen-base "127.0.0.1:$github_port" --only github \
 	--tls-cert server.pem --tls-key server.key --app-key-out app.pem >fake.log 2>&1 &
 pids+=($!)
@@ -109,6 +109,9 @@ pids+=($!)
 "$bin/fakesaas" --listen-base "127.0.0.1:$aws_port" --only aws \
 	--tls-cert server.pem --tls-key server.key --aws-key-out aws.json >fakeaws.log 2>&1 &
 pids+=($!)
+"$bin/fakesaas" --listen-base "127.0.0.1:$cloudflare_port" --only cloudflare \
+	--tls-cert server.pem --tls-key server.key --cloudflare-token-out cloudflare.token >fakecloudflare.log 2>&1 &
+pids+=($!)
 printf 'whimsey %s\n' "$plane_token" >planes.txt
 printf 'carol %s\ndan %s\n' "$approver_token" "$second_token" >approvers.txt
 VEILCP_ADMIN_TOKEN=$admin_token "$bin/veilcp" -listen "127.0.0.1:$shield_port" -db veilcp.db \
@@ -122,6 +125,7 @@ wait_for "https://127.0.0.1:$api_port/_ledger"
 wait_for "https://127.0.0.1:$microsoft_port/_ledger"
 wait_for "https://127.0.0.1:$atlassian_port/_ledger"
 wait_for "https://127.0.0.1:$aws_port/_ledger"
+wait_for "https://127.0.0.1:$cloudflare_port/_ledger"
 wait_for "https://127.0.0.1:$shield_port/v1/agent/keys"
 
 export SSL_CERT_FILE=$work/ca.pem
@@ -138,7 +142,7 @@ veilctl agent add ops-agent -owner alice -role operations -key ops-agent.key.pub
 {
 	"$bin/whimsey" policy print
 	printf '\n[[role]]\nname = "repo-agent"\n'
-	printf 'allow = ["github:*", "slack:*", "gmail:*", "gcalendar:*", "outlook:*", "outlookcalendar:*", "jira:*", "confluence:*", "reports:*", "logs:*", "billing:get_invoice", "billing:create_refund"]\n'
+	printf 'allow = ["github:*", "slack:*", "gmail:*", "gcalendar:*", "outlook:*", "outlookcalendar:*", "jira:*", "confluence:*", "reports:*", "logs:*", "dns:*", "cache:*", "billing:get_invoice", "billing:create_refund"]\n'
 	printf 'ask = ["billing:delete_invoice"]\n'
 } >policy.toml
 veilctl authz push policy.toml -activate >/dev/null
@@ -230,6 +234,20 @@ internal_spaces = ["ENG"]
 ENG = "1000001"
 HELP = "1000002"
 EOF
+zone=0123456789abcdef0123456789abcdef
+for c in dns:cloudflare-dns-read cache:cloudflare-purge; do
+	cat >"connections/${c%:*}.toml" <<EOF
+schema = "whimsey.connection/1"
+connector = "cloudflare"
+credential = "${c#*:}"
+mode = "shared"
+base_url = "https://127.0.0.1:$cloudflare_port"
+ca_file = "../ca.pem"
+
+[bounds]
+zones = ["example.com=$zone"]
+EOF
+done
 cat >connections/reports.toml <<EOF
 schema = "whimsey.connection/1"
 connector = "awss3"
@@ -379,6 +397,10 @@ whimsey cred add atlassian-svc --kind oauth-client --origin "https://127.0.0.1:$
 	--allow-private 127.0.0.1/32 --file atlassian.json.service >/dev/null
 whimsey cred add aws-support --kind aws-access-key --origin "https://127.0.0.1:$aws_port" \
 	--allow-private 127.0.0.1/32 --file aws.json >/dev/null
+whimsey cred add cloudflare-dns-read --kind api-key --origin "https://127.0.0.1:$cloudflare_port" \
+	--allow-private 127.0.0.1/32 --file cloudflare.token >/dev/null
+whimsey cred add cloudflare-purge --kind api-key --origin "https://127.0.0.1:$cloudflare_port" \
+	--allow-private 127.0.0.1/32 --file cloudflare.token.purge >/dev/null
 whimsey policy check policy.toml >/dev/null 2>&1 || die "policy check"
 is "readyz" "$(curl -sS --cacert ca.pem -o /dev/null -w '%{http_code}' "https://127.0.0.1:$whimsey_port/readyz")" 200
 
@@ -640,6 +662,35 @@ is "a session for each tool" "$(aws_ledger | jq '[.[] | select(.Service == "sts"
 is "no policy reaches further" "$(aws_get /_policies | jq '[.[] | fromjson | .Statement[].Resource[] | select(test("payroll|secret"))] | length')" 0
 is "the long-term key only asks for sessions" "$(aws_ledger | jq '[.[] | select(.Service != "sts" and .Session == "")] | length')" 0
 
+step "Cloudflare: only the listed zone, records that taint, and every purge waits for a person"
+cloudflare_get() { curl -sS --cacert ca.pem "https://127.0.0.1:$cloudflare_port$1"; }
+api "$support" POST /v1/call "$(atlassian dns list_records '{"zone":"example.com","type":"A"}')"
+is "the records" "$code $(field .untrusted) $(field '[.result.records[].name] | join(" ")') $(field .result.more)" "200 true www.example.com false"
+asked_of_cloudflare=$(cloudflare_get /_ledger | jq length)
+for bad in 'list_records:{"zone":"hidden.example"}' 'purge_everything:{"zone":"hidden.example"}' \
+	'purge_urls:{"zone":"example.com","host":"evil.test/","paths":["a"]}' \
+	'purge_urls:{"zone":"example.com","host":"www","paths":["//evil.test/a"]}' \
+	'purge_urls:{"zone":"example.com","host":"www","paths":["../a"]}'; do
+	api "$support" POST /v1/call "$(atlassian cache "${bad%%:*}" "${bad#*:}")"
+	[[ $code == 4?? ]] || die "$bad: $code"
+done
+is "nothing asked of Cloudflare" "$(cloudflare_get /_ledger | jq length)" "$asked_of_cloudflare"
+api "$support" POST /v1/call "$(atlassian cache purge_urls '{"zone":"example.com","host":"www","paths":["css/site.css",""]}')"
+is "a purge of two addresses" "$code $(field .status)" "202 pending_approval"
+call_purge=$(field .call_id)
+is "nothing purged before the approval" "$(cloudflare_get /_purged | jq length)" 0
+approver approve "$(field .approval)" >/dev/null
+api "$support" POST "/v1/calls/$call_purge/resume"
+is "the purge" "$code $(field .status) $(field .result.count)" "200 done 2"
+api "$support" POST /v1/call "$(atlassian cache purge_everything '{"zone":"example.com"}')"
+is "a purge of everything" "$code $(field .status)" "202 pending_approval"
+call_purge=$(field .call_id)
+approver approve "$(field .approval)" >/dev/null
+api "$support" POST "/v1/calls/$call_purge/resume"
+is "everything purged" "$code $(field .status)" "200 done"
+is "what was purged" "$(cloudflare_get /_purged | jq -c '[.[] | [.Zone, .Everything, .Files]]')" \
+	"[[\"$zone\",false,[\"https://www.example.com/css/site.css\",\"https://www.example.com/\"]],[\"$zone\",true,null]]"
+
 step "connecting a Google account: PKCE, a loopback redirect, and no token on the command line"
 whimsey cred add google-support --kind oauth-refresh --origin "https://127.0.0.1:$google_port" \
 	--allow-private 127.0.0.1/32 --account support@acme.example --redirect-port "$redirect_port" \
@@ -874,7 +925,7 @@ done
 step "stopping and verifying"
 stop
 whimsey log verify --key pin.key --decisions decisions.json >verify.out || die "log verify"
-[[ $(<verify.out) == *"31 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
+[[ $(<verify.out) == *"34 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
 [[ $(<verify.out) != *UNPROVEN* ]] || die "unproven records: $(<verify.out)"
 cp -R data tampered
 sed -i.bak '3s/"time_ms":[0-9]/&1/' tampered/chain/000001.jsonl && rm tampered/chain/000001.jsonl.bak
@@ -939,7 +990,7 @@ curl -sS --cacert ca.pem -H "Authorization: Bearer $admin_token" \
 	"https://127.0.0.1:$shield_port/v1/decisions?from=$from&limit=100" >>decisions.json
 stop
 whimsey log verify --key pin.key --decisions decisions.json >verify.out || die "log verify after the export"
-[[ $(<verify.out) == *"32 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
+[[ $(<verify.out) == *"35 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
 
 step "importing into a new vault"
 sed -e 's/^data_dir = .*/data_dir = "restored"/' whimsey.toml >restored.toml
@@ -961,7 +1012,7 @@ written=(serve.log answers.txt decisions.json verify.out signin.out signin.log d
 	export.out export.log kept.wxp import.out restored.out restored)
 for secret in "$(sed -n 2p app.pem)" "$(cat slack.token)" "$(jq -r .installed.client_secret client.json)" \
 	"$(jq -r .client_secret ms-client.json)" "$(jq -r .client_secret atlassian.json.service)" \
-	"$(cat billing.key)" "$(jq -r .secret_access_key aws.json)" "$(jq -r .access_key_id aws.json)" "$passphrase" "$recovery" "$plane_token" "$support" "$(<ops.token)" "$pairing" "$(<helper.key)" ghs_; do
+	"$(cat billing.key)" "$(jq -r .secret_access_key aws.json)" "$(jq -r .access_key_id aws.json)" "$(cat cloudflare.token)" "$(cat cloudflare.token.purge)" "$passphrase" "$recovery" "$plane_token" "$support" "$(<ops.token)" "$pairing" "$(<helper.key)" ghs_; do
 	if grep -rqF -- "$secret" "${written[@]}"; then
 		die "a secret was found: ${secret:0:12}..."
 	fi
