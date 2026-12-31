@@ -260,3 +260,19 @@ func TestAPurgeIsSentOnce(t *testing.T) {
 		t.Errorf("%+v", w.cf.Purges())
 	}
 }
+
+// With no base_url a connection goes to Cloudflare and nowhere else, so a
+// credential sealed to another origin is not sent.
+func TestCloudflareIsTheDestination(t *testing.T) {
+	w := startCloudflare(t)
+	for i := range w.links {
+		if w.links[i].Connection.Name == "dns" {
+			w.links[i].Connection.BaseURL, w.links[i].CA = "", nil
+		}
+	}
+	must(t, w.b.SetConnections(w.links))
+	_, err := w.done("list_records", cfArgs["list_records"])
+	if err == nil || !strings.Contains(err.Error(), "https://api.cloudflare.com") || len(w.cf.Ledger()) != 0 {
+		t.Fatalf("%v", err)
+	}
+}
