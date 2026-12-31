@@ -303,7 +303,7 @@ func start(t testing.TB, change ...func(*Options)) *world {
 	w.plane = &plane{clock: w.clock, approvals: map[string]*approval{}}
 
 	w.github = fakegithub.New(fakegithub.App{ID: 123456, InstallationID: 7654321, Key: &appKey().PublicKey, Account: "acme",
-		Permissions: map[string]string{"issues": "write", "contents": "read", "pull_requests": "write"}}, w.clock)
+		Permissions: map[string]string{"issues": "write", "contents": "write", "pull_requests": "write"}}, w.clock)
 	for _, name := range []string{"support", "docs"} {
 		w.github.Add(name, fakegithub.Repo{Branches: []string{"main", "fix"}, Issues: []fakegithub.Issue{
 			{Number: 1, Title: "Login fails", Body: "It says no.", State: "open", Author: "pat"},

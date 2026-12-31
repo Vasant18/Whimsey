@@ -418,6 +418,16 @@ func TestNoSecretLeaves(t *testing.T) {
 		t.Fatal("sent")
 	}
 
+	// A lease's answer holds no stored credential either, and nor does what is
+	// said of it.
+	w.links[0].Connection.Version = "00000000000000aa"
+	w.links[0].Connection.Lease = &connector.Lease{Grants: []connector.Grant{{Name: "triage", Agents: []string{"fix-bot"}, MaxMinutes: 5,
+		Repositories: []string{"acme/support"}, Permissions: map[string]string{"issues": "read"}}}}
+	must(t, w.b.SetConnections(w.links))
+	_, value := w.borrow("fix-bot", "triage", 5)
+	show(value, nil)
+	show(w.b.Leases(), nil)
+
 	show(w.b.Report(), nil)
 	show(w.b.Calls(false, false), nil)
 	show(w.b.TaintList(), nil)

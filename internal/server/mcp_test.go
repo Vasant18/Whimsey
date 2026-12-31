@@ -773,6 +773,7 @@ type held struct {
 	release chan struct{}
 }
 
+func (s held) MayLease(agent.Claims) bool                    { return false }
 func (s held) Tools(agent.Claims) ([]broker.ToolInfo, error) { <-s.release; return nil, nil }
 func (s held) Status(context.Context, agent.Claims, string, time.Duration) (broker.CallStatus, error) {
 	<-s.release
@@ -881,6 +882,8 @@ func TestMCPAFaultSaysNothing(t *testing.T) {
 type hostile struct{ server.Broker }
 
 const unseen = "\u202e\u200b\U000e0041\u2028\u007f\u0085"
+
+func (hostile) MayLease(agent.Claims) bool { return false }
 
 func (hostile) Tools(agent.Claims) ([]broker.ToolInfo, error) {
 	args, err := schema.Compile(schema.Schema{Type: schema.Object})

@@ -19,6 +19,7 @@ import (
 	"github.com/Vasant18/whimsey/internal/connector"
 	"github.com/Vasant18/whimsey/internal/egress"
 	"github.com/Vasant18/whimsey/internal/held"
+	"github.com/Vasant18/whimsey/internal/lease"
 	"github.com/Vasant18/whimsey/internal/mint"
 	"github.com/Vasant18/whimsey/internal/model"
 	"github.com/Vasant18/whimsey/internal/safeout"
@@ -82,6 +83,7 @@ type Broker struct {
 	vault  *vault.Vault
 	chain  *chain.Chain
 	held   *held.Store
+	leases *lease.Store
 	state  *statefs.Dir
 	net    *egress.Client
 	minter *mint.Minter
@@ -100,6 +102,14 @@ type Broker struct {
 	waiters chan struct{}
 	large   sync.Mutex // held while a large answer is read
 
+	// The limits of leases, and the seal and record of each one.
+	leasing    sync.Mutex
+	issuing    map[string]string // by agent and connection, the ID being made
+	leaseEpoch uint64            // bumped when leases or credentials are revoked
+	revoking   int
+	connected  bool // connections were loaded; guarded by op
+	sweeps     sync.WaitGroup
+
 	mu         sync.Mutex
 	ran        map[string]bool       // held calls the chain shows were run
 	unresolved map[string]Unresolved // writes whose outcome is not known
@@ -108,6 +118,8 @@ type Broker struct {
 	warnings   []string
 	refusals   map[refusalKey]*refusal
 	flushed    time.Time
+	ending     map[string]bool      // leases being ended aside
+	tried      map[string]time.Time // when a lease's revoke last failed
 	// crash is for tests: it stops a call where the process could die.
 	crash func(point string)
 }
@@ -139,6 +151,7 @@ func New(o Options) (_ *Broker, err error) {
 		net: egress.New(o.Network), recipient: o.Recipient, waiters: make(chan struct{}, maxWaiters),
 		ran: map[string]bool{}, unresolved: map[string]Unresolved{}, lost: map[string]bool{}, atOnce: map[string]int{},
 		refusals: map[refusalKey]*refusal{}, flushed: o.Clock.Now(),
+		issuing: map[string]string{}, ending: map[string]bool{}, tried: map[string]time.Time{},
 	}
 	defer func() {
 		if err != nil {
@@ -160,6 +173,9 @@ func New(o Options) (_ *Broker, err error) {
 		return nil, err
 	}
 	if b.held, err = held.Open(o.DataDir, b.lock); err != nil {
+		return nil, err
+	}
+	if b.leases, err = lease.Open(o.DataDir, b.lock); err != nil {
 		return nil, err
 	}
 	if b.state, err = data.Sub(stateDir); err != nil {
@@ -202,6 +218,9 @@ func (b *Broker) release() {
 	if b.held != nil {
 		b.held.Close()
 	}
+	if b.leases != nil {
+		b.leases.Close()
+	}
 	if b.state != nil {
 		b.state.Close()
 	}
@@ -216,6 +235,10 @@ func (b *Broker) Close() {
 		return
 	}
 	b.ready.Store(false)
+	// No sweep starts once this is taken after closed is set.
+	b.mu.Lock()
+	b.mu.Unlock()
+	b.sweeps.Wait()
 	b.flushRefusals()
 	b.release()
 }
@@ -293,6 +316,10 @@ func (b *Broker) SetConnections(list []Link) error {
 		}
 	}
 	b.links.Store(&next)
+	b.connected = true
+	if b.usable() {
+		b.endUncovered()
+	}
 	return nil
 }
 

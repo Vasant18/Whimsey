@@ -15,6 +15,7 @@ import (
 
 	"github.com/Vasant18/whimsey/internal/chain"
 	"github.com/Vasant18/whimsey/internal/held"
+	"github.com/Vasant18/whimsey/internal/lease"
 	"github.com/Vasant18/whimsey/internal/mint"
 	"github.com/Vasant18/whimsey/internal/model"
 	"github.com/Vasant18/whimsey/internal/safeout"
@@ -130,7 +131,8 @@ func (b *Broker) opened() (err error) {
 	if err := b.chain.Checkpoint(); err != nil {
 		return err
 	}
-	report, err := chain.Verify(b.dataDir, chain.Options{})
+	history := &leaseHistory{}
+	report, err := chain.Verify(b.dataDir, chain.Options{Each: history.add})
 	if err != nil {
 		return err
 	}
@@ -155,9 +157,14 @@ func (b *Broker) opened() (err error) {
 	if err != nil {
 		return err
 	}
+	// Before any call is served, so that no answer returns what was lent.
+	if err := b.knowLeases(); err != nil {
+		return err
+	}
 	if _, err := b.chain.Append(chain.KindVaultUnseal, map[string]any{"source": string(source)}); err != nil {
 		return err
 	}
+	b.endOnOpen(history)
 	b.ready.Store(true)
 	return nil
 }
@@ -165,6 +172,8 @@ func (b *Broker) opened() (err error) {
 // Seal drops the keys and the minted tokens. It always takes effect.
 func (b *Broker) Seal() {
 	b.ready.Store(false)
+	// A lease being made gives up and revokes.
+	b.stopLending()()
 	if !b.vault.Sealed() {
 		if source, err := b.vault.Source(); err == nil {
 			_ = b.record(chain.KindVaultSeal, map[string]any{"source": string(source)})
@@ -429,12 +438,22 @@ func (b *Broker) Revoke(ctx context.Context, connection string) ([]Revoked, erro
 		}
 		names = []string{l.conn.Credential}
 	}
+	// A lease being made now gives up, so none outlives the credential.
+	defer b.stopLending()()
+	// A caller that hangs up must not leave a revoke half done.
+	leases := context.WithoutCancel(ctx)
+	if connection == "" {
+		// Also the leases of a credential that is gone already.
+		b.endLeases(leases, byCredential, func(l lease.Lease) bool { return !slices.Contains(names, l.Credential) })
+	}
 	out := []Revoked{}
 	for _, name := range names {
 		info, err := b.info(name)
 		if err != nil {
 			return out, err
 		}
+		// The leases first.
+		lent := b.endLeases(leases, byCredential, func(l lease.Lease) bool { return l.Credential == name })
 		r := Revoked{Name: name, Reached: true, Answer: "the provider has no call for this: revoke it in the provider's settings"}
 		switch asked, err := b.minter.Revoke(ctx, name, cas[name]); {
 		case err != nil:
@@ -447,6 +466,19 @@ func (b *Broker) Revoke(ctx context.Context, connection string) ([]Revoked, erro
 		case info.Kind == vault.KindOAuthRefresh:
 			// A refresh token lives on at a provider that has no call to end it.
 			r.Reached, r.Answer = false, "the provider has no call for this: the token may still work there until the app is removed in the provider's settings"
+		}
+		if n := len(lent); n > 0 {
+			failed := 0
+			for _, e := range lent {
+				if e.Outcome != endRevoked {
+					failed++
+				}
+			}
+			r.Answer += fmt.Sprintf("; %d of %d leases from it revoked", n-failed, n)
+			if failed > 0 {
+				r.Reached = false
+				r.Answer += ": see lease list"
+			}
 		}
 		if err := b.erase(info, r.Answer); err != nil {
 			return out, err

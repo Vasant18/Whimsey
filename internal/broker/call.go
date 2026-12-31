@@ -28,6 +28,7 @@ type Outcome struct {
 	Approval  string
 	ExpiresMs int64
 	Result    respond.Result
+	lentUntil int64 // the end of the lease this call was given
 }
 
 // job is one call on its way.
@@ -85,7 +86,7 @@ var (
 
 // Call runs one call, or holds it for a person.
 func (b *Broker) Call(ctx context.Context, claims token.Claims, body []byte) (Outcome, error) {
-	return b.outcome(b.call(ctx, claims, func() (string, string, any, error) { return parseCall(body) }))
+	return b.outcome(b.call(ctx, claims, false, func() (string, string, any, error) { return parseCall(body) }))
 }
 
 // CallTool is Call for a request that the caller has read: args are of the
@@ -94,7 +95,7 @@ func (b *Broker) CallTool(ctx context.Context, claims token.Claims, connection, 
 	if args == nil {
 		args = map[string]any{}
 	}
-	return b.outcome(b.call(ctx, claims, func() (string, string, any, error) { return connection, tool, args, nil }))
+	return b.outcome(b.call(ctx, claims, false, func() (string, string, any, error) { return connection, tool, args, nil }))
 }
 
 func (b *Broker) outcome(out Outcome, err error) (Outcome, error) {
@@ -104,7 +105,9 @@ func (b *Broker) outcome(out Outcome, err error) (Outcome, error) {
 	return out, nil
 }
 
-func (b *Broker) call(ctx context.Context, claims token.Claims, read func() (string, string, any, error)) (Outcome, error) {
+// call runs one call of a tool, or with lend asks for a lease, which goes the
+// same way up to the point where something is sent.
+func (b *Broker) call(ctx context.Context, claims token.Claims, lend bool, read func() (string, string, any, error)) (Outcome, error) {
 	// Only token.Verify makes claims that carry a token.
 	if claims.Bearer() == "" || claims.Agent == "" {
 		return Outcome{}, refuse(model.CodeUnauthenticated, "the call has no verified token")
@@ -118,7 +121,11 @@ func (b *Broker) call(ctx context.Context, claims token.Claims, read func() (str
 		return Outcome{}, err
 	}
 	l := b.link(connName)
-	if l == nil || !l.conn.Allows(claims.Agent) || l.tools[toolName] == nil {
+	tool, err := b.toolFor(l, toolName, claims.Agent, lend)
+	if err != nil {
+		return Outcome{}, err
+	}
+	if tool == nil {
 		b.count(claims.Agent, model.CodeNotFound)
 		return Outcome{}, errNotFound
 	}
@@ -126,11 +133,17 @@ func (b *Broker) call(ctx context.Context, claims token.Claims, read func() (str
 		b.count(claims.Agent, model.CodeRateLimited)
 		return Outcome{}, &model.Error{Code: model.CodeRateLimited, Message: "too many calls on this connection", RetryAfterS: after}
 	}
-	j := &job{id: model.NewCallID(), claims: claims, link: l, conn: l.forAgent(claims.Agent), tool: l.tools[toolName]}
+	j := &job{id: model.NewCallID(), claims: claims, link: l, conn: l.forAgent(claims.Agent), tool: tool}
 	j.info = j.tool.Info()
 
 	if err := b.render(j, args); err != nil {
 		return Outcome{CallID: j.id}, b.refused(j, err)
+	}
+	// Refused without asking anyone.
+	if lend {
+		if err := b.mayBeLent(claims.Agent, connName); err != nil {
+			return Outcome{CallID: j.id}, b.refused(j, err)
+		}
 	}
 	if j.external() && !b.limits.writeLeft(claims.Agent) {
 		return Outcome{CallID: j.id}, b.refused(j, dailyLimit())
@@ -169,6 +182,10 @@ func (b *Broker) call(ctx context.Context, claims token.Claims, read func() (str
 				&model.Error{Code: model.CodeFloorNotMet, Message: "a person must approve this call, and none did", Step: d.Step, Rule: d.Rule})
 		}
 		unlock()
+		if lend {
+			out, _, err := b.issue(ctx, j, d)
+			return out, err
+		}
 		out, _, err := b.send(ctx, j, d)
 		return out, err
 	}
@@ -216,6 +233,10 @@ func (b *Broker) render(j *job, args any) error {
 		return err
 	}
 	j.effect, j.floor, j.tainted = effect, floorFor(effect, j.conn), b.taint.has(j.claims.Agent)
+	// A lease always asks, whatever a connection says runs unattended.
+	if _, lend := j.tool.(*leaseTool); lend {
+		j.floor = model.FloorAsk
+	}
 	tree, err := model.CallTree(model.Context{
 		Connection: j.conn.Name, ConnectionVersion: j.conn.Version, Floor: j.floor, Tainted: j.tainted,
 	}, effect)

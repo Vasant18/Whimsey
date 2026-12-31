@@ -239,6 +239,26 @@ func TestAnArchiveRestoresWhatWasBackedUp(t *testing.T) {
 	}
 }
 
+// What is lent is not in a backup, as held calls are not.
+func TestLeasesAreNotBackedUp(t *testing.T) {
+	h := newHost(t)
+	must(t, os.MkdirAll(filepath.Join(h.data, "leases"), 0o700))
+	must(t, os.WriteFile(filepath.Join(h.data, "leases", "call_"+strings.Repeat("0a", 16)+".json"), []byte(`{"lent":1}`), 0o600))
+	var archive bytes.Buffer
+	made, err := Create(&archive, h.data, configSet(), clock.System{})
+	must(t, err)
+	for _, f := range made.Files {
+		if strings.Contains(f.Path, "call_") || f.Area == "leases" {
+			t.Errorf("%s/%s is in the backup", f.Area, f.Path)
+		}
+	}
+	home, _, err := restoreInto(t, archive.Bytes(), nil)
+	must(t, err)
+	if entries, err := os.ReadDir(filepath.Join(home, "data", "leases")); err == nil && len(entries) != 0 {
+		t.Error("a lease was restored")
+	}
+}
+
 // The archive is a function of the files, so that two backups of one state agree.
 func TestTwoBackupsOfOneStateAgree(t *testing.T) {
 	h := newHost(t)

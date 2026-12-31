@@ -125,7 +125,12 @@ func (b *Broker) resume(ctx context.Context, claims token.Claims, id string) (Ou
 	}
 
 	l := b.link(c.Connection)
-	if l == nil || !l.conn.Allows(c.Agent) || l.tools[c.Tool] == nil {
+	lend := c.Tool == leaseName && l != nil && l.conn.Lease != nil
+	tool, err := b.toolFor(l, c.Tool, c.Agent, lend)
+	if err != nil {
+		return out, err
+	}
+	if tool == nil {
 		return out, b.cancel(c, reasonStale, stale())
 	}
 	tree, err := b.held.Tree(c.ID, b.vault)
@@ -143,12 +148,12 @@ func (b *Broker) resume(ctx context.Context, claims token.Claims, id string) (Ou
 		return out, b.cancel(c, reasonStale, err)
 	}
 	j := &job{
-		id: c.ID, claims: claims, link: l, conn: l.forAgent(c.Agent), tool: l.tools[c.Tool], effect: effect,
+		id: c.ID, claims: claims, link: l, conn: l.forAgent(c.Agent), tool: tool, effect: effect,
 		tree: tree, sha: c.EffectSHA256, floor: context_.Floor, tainted: context_.Tainted,
 	}
 	j.info = j.tool.Info()
 	if context_.Connection != c.Connection || context_.ConnectionVersion != l.conn.Version || effect.Tool != c.Tool ||
-		connector.CheckEffect(j.info, effect) != nil {
+		lend && context_.Floor != model.FloorAsk || connector.CheckEffect(j.info, effect) != nil {
 		return out, b.cancel(c, reasonStale, stale())
 	}
 	if b.isLost(j.conn.Credential) {
@@ -163,6 +168,16 @@ func (b *Broker) resume(ctx context.Context, claims token.Claims, id string) (Ou
 	}
 	if j.external() && !b.limits.writeLeft(c.Agent) {
 		return out, b.refused(j, dailyLimit())
+	}
+	// Taint and the limits again, before the approval is spent. A session that
+	// became tainted does not get this lease later either.
+	if lend {
+		if b.taint.has(c.Agent) {
+			return out, b.cancel(c, reasonStale, b.refused(j, taintedNoLease()))
+		}
+		if err := b.mayBeLent(c.Agent, c.Connection); err != nil {
+			return out, b.refused(j, err)
+		}
 	}
 
 	leave, err := b.share(c.Agent, c.Connection)
@@ -199,8 +214,18 @@ func (b *Broker) resume(ctx context.Context, claims token.Claims, id string) (Ou
 		return out, err
 	}
 	b.stop("executing")
-	done, state, err := b.send(ctx, j, d)
+	run := b.send
+	if lend {
+		run = b.issue
+	}
+	done, state, err := run(ctx, j, d)
 	b.settle(c.ID, state, "")
+	if done.lentUntil != 0 {
+		// The ID and the end alone: what was lent is in the answer and nowhere else.
+		if err := b.held.SetLease(c.ID, c.ID, done.lentUntil); err != nil {
+			b.logf("the lease of %s was not written: %v", c.ID, err)
+		}
+	}
 	return done, err
 }
 
@@ -211,6 +236,9 @@ type CallStatus struct {
 	Connection string `json:"connection"`
 	Tool       string `json:"tool"`
 	ExpiresMs  int64  `json:"expires_ms"`
+	// The lease a lease call was given: never what it lent.
+	LeaseID     string `json:"lease_id,omitempty"`
+	LeaseEndsMs int64  `json:"lease_ends_ms,omitempty"`
 }
 
 // Status reports a held call, waiting up to wait for a person. It runs nothing.
@@ -220,7 +248,8 @@ func (b *Broker) Status(ctx context.Context, claims token.Claims, id string, wai
 		return CallStatus{}, b.asModel(err)
 	}
 	report := func(status string) (CallStatus, error) {
-		return CallStatus{CallID: c.ID, Status: status, Connection: c.Connection, Tool: c.Tool, ExpiresMs: c.ExpiresMs}, nil
+		return CallStatus{CallID: c.ID, Status: status, Connection: c.Connection, Tool: c.Tool, ExpiresMs: c.ExpiresMs,
+			LeaseID: c.LeaseID, LeaseEndsMs: c.LeaseEndsMs}, nil
 	}
 	var answer shield.State
 	if c.State == held.Pending && b.clock.Now().UnixMilli() < c.ExpiresMs {
@@ -333,4 +362,5 @@ func (b *Broker) Tick() {
 		b.flushRefusals()
 	}
 	b.sweep()
+	b.expireLeases()
 }

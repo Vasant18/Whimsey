@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ const (
 
 	waitTool   = model.ReservedConnection + ".wait"
 	resumeTool = model.ReservedConnection + ".resume"
+	leaseTool  = model.ReservedConnection + ".lease"
 
 	maxDescription = 1024
 
@@ -56,6 +58,30 @@ func ownTools() ([]ownTool, error) {
 		list[i].args = args
 	}
 	return list, nil
+}
+
+// leaseOwnTool takes the broker's arguments of a lease and the connection to ask.
+func leaseOwnTool() (ownTool, error) {
+	asked := broker.LeaseSchema()
+	asked.Properties["connection"] = &schema.Schema{Type: schema.String, Description: "the connection to borrow from", MaxLength: new(32)}
+	asked.Required = append(asked.Required, "connection")
+	args, err := schema.Compile(asked)
+	return ownTool{name: leaseTool, args: args,
+		description: "Borrow a short-lived credential for a tool that cannot go through Whimsey. A person always approves it first"}, err
+}
+
+// borrow asks the broker for a lease with the arguments but the connection.
+func (s *Server) borrow(ctx context.Context, w http.ResponseWriter, claims token.Claims, m message) {
+	args := maps.Clone(m.args)
+	connection, ok := args["connection"].(string)
+	if !ok {
+		s.o.Broker.BadRequest(claims.Agent)
+		s.toolError(w, m, &model.Error{Code: model.CodeBadRequest, Message: "connection names a connection", Field: "connection"})
+		return
+	}
+	delete(args, "connection")
+	out, err := s.o.Broker.LeaseTool(ctx, claims, connection, args)
+	s.called(w, m, out, err)
 }
 
 // heldAsk is what a built-in tool was asked, or why it was not understood.
@@ -212,6 +238,9 @@ func (s *Server) list(w http.ResponseWriter, claims token.Claims, m message) {
 	for _, t := range tools {
 		out = append(out, mcpTool{t.Connection + "." + t.Info.Name, describe(t.Info.Description), t.Info.Args})
 	}
+	if s.o.Broker.MayLease(claims) {
+		out = append(out, mcpTool{s.lease.name, s.lease.description, s.lease.args})
+	}
 	for _, t := range s.own {
 		out = append(out, mcpTool{t.name, t.description, t.args})
 	}
@@ -268,9 +297,17 @@ func (s *Server) toolCall(ctx context.Context, w http.ResponseWriter, claims tok
 		out, err := s.o.Broker.Resume(ctx, claims, ask.call)
 		s.outcome(w, m, out, err)
 		return
+	case leaseTool:
+		s.borrow(ctx, w, claims, m)
+		return
 	}
 	connection, tool, _ := strings.Cut(m.name, ".")
 	out, err := s.o.Broker.CallTool(ctx, claims, connection, tool, m.args)
+	s.called(w, m, out, err)
+}
+
+// called answers a call that named a connection.
+func (s *Server) called(w http.ResponseWriter, m message, out broker.Outcome, err error) {
 	var e *model.Error
 	// No call was made: there is no such tool for this agent.
 	if errors.As(err, &e) && e.Code == model.CodeNotFound && out.CallID == "" {

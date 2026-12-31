@@ -47,6 +47,9 @@ type Broker interface {
 	CallTool(ctx context.Context, claims token.Claims, connection, tool string, args map[string]any) (broker.Outcome, error)
 	Status(context.Context, token.Claims, string, time.Duration) (broker.CallStatus, error)
 	Resume(context.Context, token.Claims, string) (broker.Outcome, error)
+	Lease(ctx context.Context, claims token.Claims, connection string, body []byte) (broker.Outcome, error)
+	LeaseTool(ctx context.Context, claims token.Claims, connection string, args map[string]any) (broker.Outcome, error)
+	MayLease(token.Claims) bool
 	Ready() model.Code
 	Unauthenticated()
 	BadRequest(agent string)
@@ -80,6 +83,7 @@ type Server struct {
 	requests *pool
 	waits    *pool
 	own      []ownTool
+	lease    ownTool // listed only to an agent that a grant names
 }
 
 // pool is the places for one kind of request, with a share for each agent.
@@ -146,12 +150,17 @@ func New(o Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{o: o, mux: http.NewServeMux(), requests: newPool(maxRequests, agentShare), waits: newPool(maxWaits, agentWaits), own: tools}
+	lease, err := leaseOwnTool()
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{o: o, mux: http.NewServeMux(), requests: newPool(maxRequests, agentShare), waits: newPool(maxWaits, agentWaits), own: tools, lease: lease}
 	s.mux.HandleFunc(mcpPath, s.mcp)
 	s.mux.HandleFunc("GET /v1/tools", s.agent(s.requests, s.tools))
 	s.mux.HandleFunc("POST /v1/call", s.agent(s.requests, s.call))
 	s.mux.HandleFunc("GET /v1/calls/{id}", s.status)
 	s.mux.HandleFunc("POST /v1/calls/{id}/resume", s.agent(s.requests, s.resume))
+	s.mux.HandleFunc("POST /v1/connections/{connection}/lease", s.agent(s.requests, s.lend))
 	s.mux.HandleFunc("GET /healthz", s.health)
 	s.mux.HandleFunc("GET /readyz", s.ready)
 	s.mux.HandleFunc("GET /.well-known/oauth-protected-resource", s.metadata)
@@ -404,6 +413,15 @@ func (s *Server) call(w http.ResponseWriter, r *http.Request, claims token.Claim
 
 func (s *Server) resume(w http.ResponseWriter, r *http.Request, claims token.Claims, _ []byte) {
 	out, err := s.o.Broker.Resume(r.Context(), claims, r.PathValue("id"))
+	outcome(w, out, err)
+}
+
+func (s *Server) lend(w http.ResponseWriter, r *http.Request, claims token.Claims, body []byte) {
+	if err := jsonBody(r); err != nil {
+		fail(w, err)
+		return
+	}
+	out, err := s.o.Broker.Lease(r.Context(), claims, r.PathValue("connection"), body)
 	outcome(w, out, err)
 }
 

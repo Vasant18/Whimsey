@@ -254,9 +254,10 @@ func (s stub) Status(context.Context, agent.Claims, string, time.Duration) (brok
 	<-s.release
 	return broker.CallStatus{}, nil
 }
-func (s stub) Ready() model.Code { return s.ready }
-func (s stub) BadRequest(string) {}
-func (s stub) Unauthenticated()  {}
+func (s stub) MayLease(agent.Claims) bool { return false }
+func (s stub) Ready() model.Code          { return s.ready }
+func (s stub) BadRequest(string)          {}
+func (s stub) Unauthenticated()           {}
 func (s stub) Call(context.Context, agent.Claims, []byte) (broker.Outcome, error) {
 	panic("a fault with " + strings.Repeat("secret", 3))
 }

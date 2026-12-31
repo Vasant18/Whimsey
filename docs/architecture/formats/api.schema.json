@@ -48,7 +48,34 @@
         "status": { "enum": ["pending", "approved", "denied", "expired", "executing", "done", "failed", "outcome_unknown", "cancelled"] },
         "connection": { "type": "string" },
         "tool": { "type": "string" },
-        "expires_ms": { "type": "integer" }
+        "expires_ms": { "type": "integer" },
+        "lease_id": { "$ref": "#/$defs/call_id" },
+        "lease_ends_ms": { "type": "integer" }
+      }
+    },
+    "lease_request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["grant", "minutes", "reason"],
+      "properties": {
+        "grant": { "type": "string", "maxLength": 64 },
+        "minutes": { "type": "integer", "minimum": 1, "maximum": 60 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 200 }
+      }
+    },
+    "lease_result": {
+      "description": "the result of a done lease call: the one answer that holds a credential",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lease_id", "provider", "grant", "token", "repositories", "permissions", "ends_ms"],
+      "properties": {
+        "lease_id": { "$ref": "#/$defs/call_id" },
+        "provider": { "const": "github" },
+        "grant": { "type": "string" },
+        "token": { "type": "string" },
+        "repositories": { "type": "array", "items": { "type": "string" } },
+        "permissions": { "type": "object", "additionalProperties": { "enum": ["read", "write"] } },
+        "ends_ms": { "type": "integer" }
       }
     },
     "error": {

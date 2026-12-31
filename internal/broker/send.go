@@ -53,13 +53,7 @@ func (b *Broker) send(ctx context.Context, j *job, d shield.Decision) (Outcome, 
 			return out, held.Failed, b.refused(j, err)
 		}
 	}
-	intent := map[string]any{
-		"call_id": j.id, "agent": j.claims.Agent, "jti": j.claims.ID, "connection": j.conn.Name, "tool": j.info.Name,
-		"args_sha256": j.argsSHA, "effect_sha256": j.sha, "step": d.Step, "rule": d.Rule, "approval": d.Approval,
-		"tainted": j.tainted, "floor": string(j.floor), "connection_version": j.conn.Version,
-		"effect": redacted(j.info, j.effect, j.tree),
-	}
-	if err := b.record(chain.KindCallIntent, intent); err != nil {
+	if err := b.record(chain.KindCallIntent, b.intent(j, d)); err != nil {
 		return out, held.Failed, err
 	}
 	b.stop("intent recorded")
