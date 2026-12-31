@@ -61,6 +61,13 @@
       "type": "object",
       "additionalProperties": false,
       "properties": { "target": { "type": "string" } }
+    },
+    "lease": {
+      "type": "object",
+      "description": "what an agent may be lent for a short time; github only in this release. Each grant is within the connection: its repositories in repos and its permissions within permissions_max, which the loader checks",
+      "additionalProperties": false,
+      "required": ["grant"],
+      "properties": { "grant": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "$ref": "#/$defs/grant" } } }
     }
   },
   "allOf": [
@@ -82,6 +89,27 @@
     }
   ],
   "$defs": {
+    "grant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "agents", "max_minutes", "repositories", "permissions"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+        "agents": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+        "max_minutes": { "type": "integer", "minimum": 1, "maximum": 60 },
+        "repositories": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+        "permissions": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "contents": { "enum": ["read", "write"] },
+            "issues": { "enum": ["read", "write"] },
+            "pull_requests": { "enum": ["read", "write"] }
+          }
+        }
+      }
+    },
     "strings": { "type": "array", "items": { "type": "string" } },
     "bounds": {
       "type": "object",
@@ -95,7 +123,7 @@
           "additionalProperties": false,
           "properties": {
             "issues": { "enum": ["read", "write"] },
-            "contents": { "enum": ["read"] },
+            "contents": { "enum": ["read", "write"], "description": "write only where a lease grant asks for it: no tool writes contents" },
             "pull_requests": { "enum": ["read", "write"] }
           }
         },

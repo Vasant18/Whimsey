@@ -162,6 +162,8 @@ func TestConnectionMatchesTheSchema(t *testing.T) {
 		"limit":      {reflect.TypeFor[Limit](), keys("$defs", "operation", "properties", "limits", "additionalProperties")},
 		"auth":       {reflect.TypeFor[Auth](), keys("properties", "auth")},
 		"selftest":   {reflect.TypeFor[Selftest](), keys("properties", "selftest")},
+		"lease":      {reflect.TypeFor[Lease](), keys("properties", "lease")},
+		"grant":      {reflect.TypeFor[Grant](), keys("$defs", "grant")},
 	} {
 		if got := tags(c.got); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v, schema has %v", name, got, c.want)

@@ -53,6 +53,88 @@ type Connection struct {
 	Unattended     []string    `toml:"unattended"`
 	RecordContent  bool        `toml:"record_content"`
 	Selftest       Selftest    `toml:"selftest"`
+	Lease          *Lease      `toml:"lease"` // nil lends nothing
+}
+
+// Lease is what a connection may lend an agent for a short time.
+type Lease struct {
+	Grants []Grant `toml:"grant"`
+}
+
+// Grant is one thing the operator allows to be lent. An agent names it and
+// composes nothing.
+type Grant struct {
+	Name         string            `toml:"name"`
+	Agents       []string          `toml:"agents"`
+	MaxMinutes   int               `toml:"max_minutes"`
+	Repositories []string          `toml:"repositories"`
+	Permissions  map[string]string `toml:"permissions"`
+}
+
+const (
+	// MostGrants bounds one connection's grants, and MostMinutes a lease.
+	MostGrants  = 32
+	MostMinutes = 60
+)
+
+// GrantFor is the grant of that name, if it lists the agent.
+func (c Connection) GrantFor(name, agent string) (Grant, bool) {
+	if c.Lease == nil || agent == "" || !c.Allows(agent) {
+		return Grant{}, false
+	}
+	for _, g := range c.Lease.Grants {
+		if g.Name == name && slices.Contains(g.Agents, agent) {
+			return g, true
+		}
+	}
+	return Grant{}, false
+}
+
+// Lends reports whether any grant of the connection lists the agent.
+func (c Connection) Lends(agent string) bool {
+	return c.Lease != nil && slices.ContainsFunc(c.Lease.Grants, func(g Grant) bool {
+		_, ok := c.GrantFor(g.Name, agent)
+		return ok
+	})
+}
+
+// checkLease holds what every grant must say. What a provider's resources may be
+// is for its connector.
+func (c Connection) checkLease() error {
+	switch {
+	case c.Lease == nil:
+		return nil
+	case c.Connector != "github":
+		return errors.New("only a github connection lends in this release; remove [lease]")
+	case len(c.Lease.Grants) == 0:
+		return errors.New("[lease] lists no grant")
+	case len(c.Lease.Grants) > MostGrants:
+		return fmt.Errorf("%d grants, over the limit of %d", len(c.Lease.Grants), MostGrants)
+	}
+	for i, g := range c.Lease.Grants {
+		fail := func(what string) error { return fmt.Errorf("lease grant %d: %s", i+1, what) }
+		switch {
+		case !model.ValidConnectionName(g.Name):
+			return fail("name is lower-case letters, digits and hyphens")
+		case slices.ContainsFunc(c.Lease.Grants[:i], func(o Grant) bool { return o.Name == g.Name }):
+			return fail("the name is used twice")
+		case len(g.Agents) == 0:
+			return fail("agents lists no agent")
+		case g.MaxMinutes < 1 || g.MaxMinutes > MostMinutes:
+			return fail(fmt.Sprintf("max_minutes is from 1 to %d", MostMinutes))
+		}
+		for n, a := range g.Agents {
+			switch {
+			case !model.ValidAgentName(a):
+				return fail("bad agent name")
+			case slices.Contains(g.Agents[:n], a):
+				return fail("an agent is listed twice")
+			case !c.Allows(a):
+				return fail("it lists an agent that the connection does not")
+			}
+		}
+	}
+	return nil
 }
 
 // NamesASite reports a key that names a Microsoft directory, a mailbox or an
@@ -169,6 +251,9 @@ func (c Connection) Check() error {
 		}
 	}
 	if err := c.checkAWS(); err != nil {
+		return fail(err.Error())
+	}
+	if err := c.checkLease(); err != nil {
 		return fail(err.Error())
 	}
 	return nil

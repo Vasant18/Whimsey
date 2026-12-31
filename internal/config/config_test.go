@@ -295,3 +295,107 @@ func TestTheExportRecipient(t *testing.T) {
 		t.Fatal(r, err)
 	}
 }
+
+const lent = gh + `
+[[lease.grant]]
+name = "push-fix"
+agents = ["fix-bot"]
+max_minutes = 30
+repositories = ["acme/support"]
+permissions = { issues = "write" }
+`
+
+func TestAGrantStaysWithinItsConnection(t *testing.T) {
+	r := registry(t)
+	parse := func(content string) (broker.Link, error) {
+		return ParseConnection("github", []byte(content), t.TempDir(), r)
+	}
+	link, err := parse(lent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := link.Connection.GrantFor("push-fix", "fix-bot"); !ok {
+		t.Error("the listed agent gets no grant")
+	}
+	for _, who := range []string{"other-bot", ""} {
+		if _, ok := link.Connection.GrantFor("push-fix", who); ok {
+			t.Errorf("%q gets a grant", who)
+		}
+	}
+	if same, err := parse(strings.Replace(lent, "max_minutes = 30", "max_minutes = 10", 1)); err != nil ||
+		same.Connection.Version == link.Connection.Version {
+		t.Fatal("a change of a grant kept the version", err)
+	}
+	line := func(old, new string) string {
+		changed := strings.Replace(lent, old, new, 1)
+		if changed == lent {
+			t.Fatal("nothing changed by ", old)
+		}
+		return changed
+	}
+	grant := lent[len(gh):]
+	for name, content := range map[string]string{
+		"a repository outside": line(`repositories = ["acme/support"]`, `repositories = ["acme/other"]`),
+		"one of two outside":   line(`repositories = ["acme/support"]`, `repositories = ["acme/support", "evil/support"]`),
+		"a repository twice":   line(`repositories = ["acme/support"]`, `repositories = ["acme/support", "Acme/Support"]`),
+		"a permission above":   strings.Replace(lent, `permissions_max = { issues = "write" }`, `permissions_max = { issues = "read" }`, 1),
+		"contents written without a lease": strings.Replace(gh, `permissions_max = { issues = "write" }`,
+			`permissions_max = { issues = "write", contents = "write" }`, 1),
+		"contents above read": strings.Replace(strings.Replace(lent, `permissions = { issues = "write" }`, `permissions = { contents = "write" }`, 1),
+			`permissions_max = { issues = "write" }`, `permissions_max = { issues = "write", contents = "read" }`, 1),
+		"a permission not held":   line(`permissions = { issues = "write" }`, `permissions = { actions = "read" }`),
+		"admin":                   line(`permissions = { issues = "write" }`, `permissions = { issues = "admin" }`),
+		"61 minutes":              line("max_minutes = 30", "max_minutes = 61"),
+		"no minutes":              line("max_minutes = 30", ""),
+		"less than one":           line("max_minutes = 30", "max_minutes = -1"),
+		"no agents":               line(`agents = ["fix-bot"]`, ""),
+		"an empty list of them":   line(`agents = ["fix-bot"]`, "agents = []"),
+		"an agent twice":          line(`agents = ["fix-bot"]`, `agents = ["fix-bot", "fix-bot"]`),
+		"a bad agent":             line(`agents = ["fix-bot"]`, `agents = ["*"]`),
+		"an agent not admitted":   "agents = [\"other-bot\"]\n" + lent,
+		"no name":                 line(`name = "push-fix"`, ""),
+		"a name twice":            lent + grant,
+		"over the grants":         gh + strings.Repeat(grant, connector.MostGrants+1),
+		"an unknown key":          lent + "all = true\n",
+		"a key in another case":   line("max_minutes", "Max_minutes"),
+		"a lease with no grant":   gh + "[lease]\n",
+		"a lease of another kind": gh + "[lease]\ncredential = \"minter\"\n",
+	} {
+		if _, err := parse(content); err == nil {
+			t.Errorf("%s: taken", name)
+		}
+	}
+	// Only a github connection lends in this release.
+	other := strings.Replace(lent, `connector = "github"`, `connector = "openapi"`, 1)
+	c := link.Connection
+	c.Connector = "openapi"
+	if err := c.Check(); err == nil {
+		t.Error("another connector lends")
+	}
+	if _, err := parse(other); err == nil {
+		t.Error("another connector lends")
+	}
+}
+
+func TestAGitHubGrantNamesBothBounds(t *testing.T) {
+	r := registry(t)
+	for name, change := range map[string][2]string{
+		"no repositories":     {`repositories = ["acme/support"]`, ""},
+		"empty repositories":  {`repositories = ["acme/support"]`, "repositories = []"},
+		"no permissions":      {`permissions = { issues = "write" }` + "\n", ""},
+		"empty permissions":   {`permissions = { issues = "write" }`, "permissions = {}"},
+		"an empty table":      {`permissions = { issues = "write" }`, "[lease.grant.permissions]"},
+		"an empty repository": {`repositories = ["acme/support"]`, `repositories = [""]`},
+		"an empty permission": {`permissions = { issues = "write" }`, `permissions = { issues = "" }`},
+	} {
+		// The grant's own lines are the last of each in the file.
+		at := strings.LastIndex(lent, change[0])
+		if at < 0 {
+			t.Fatal(name)
+		}
+		content := lent[:at] + change[1] + lent[at+len(change[0]):]
+		if _, err := ParseConnection("github", []byte(content), t.TempDir(), r); err == nil {
+			t.Errorf("%s: taken", name)
+		}
+	}
+}

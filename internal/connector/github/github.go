@@ -116,9 +116,14 @@ func read(c connector.Connection) (settings, error) {
 		}
 	}
 	for name, level := range s.most {
-		if !slices.Contains(levels[name], level) {
+		// No tool writes contents; only a lease hands that out.
+		lent := name == "contents" && level == "write" && c.Lease != nil
+		if !lent && !slices.Contains(levels[name], level) {
 			return fail(fmt.Sprintf("permissions_max: %q cannot be %q", name, level))
 		}
+	}
+	if err := checkGrants(c.Lease, s); err != nil {
+		return settings{}, err
 	}
 	if s.title == 0 {
 		s.title = defaultTitle
@@ -277,4 +282,39 @@ func (t tool) Build(e model.Effect) (model.Request, error) {
 
 func bound(field, message string) error {
 	return &model.Error{Code: model.CodeBoundViolation, Field: field, Message: message}
+}
+
+// checkGrants holds every grant within the connection. A grant names both its
+// bounds: GitHub gives everything the installation has for one that is left out.
+func checkGrants(l *connector.Lease, s settings) error {
+	if l == nil {
+		return nil
+	}
+	for i, g := range l.Grants {
+		fail := func(what string) error { return fmt.Errorf("lease grant %d: %s", i+1, what) }
+		if len(g.Repositories) == 0 {
+			return fail("repositories lists no repository")
+		}
+		if len(g.Permissions) == 0 {
+			return fail("permissions names no permission")
+		}
+		for n, repo := range g.Repositories {
+			if _, ok := find(s.repos, repo); !ok {
+				return fail(fmt.Sprintf("repositories: %q is not in repos", repo))
+			}
+			if _, twice := find(g.Repositories[:n], repo); twice {
+				return fail(fmt.Sprintf("repositories lists %q twice", repo))
+			}
+		}
+		for _, name := range slices.Sorted(maps.Keys(g.Permissions)) {
+			level, most := g.Permissions[name], s.most[name]
+			if level != "read" && level != "write" {
+				return fail(fmt.Sprintf("permissions: %q is read or write", name))
+			}
+			if most != "write" && (most != "read" || level != "read") {
+				return fail(fmt.Sprintf("permissions: %q is more than permissions_max allows", name))
+			}
+		}
+	}
+	return nil
 }
