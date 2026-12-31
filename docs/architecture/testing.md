@@ -137,6 +137,12 @@ directory.
 | helper forwarding | headers a client adds, a body of odd bytes, answers that carry cookies, redirect, say 401 again, fail or are cut | only the listed headers go either way, the body is as it came, a `401` is asked twice and the rest once, a cut is `outcome_unknown` |
 | helper leaks nothing | a helper that logs in, is refused, is flooded and gets hostile words, looked at in journal, state directory, output, arguments, environment and sockets | no token, key, secret or word of a peer; one file of mode 0600; one listening socket |
 | helper start refused | a taken port, an address that is not loopback, a key file others can read, a link or of the wrong size, a file with missing scopes, a pairing file written over, standard input | exit 1 or 2 and no socket; `pair` never writes over a file; `stdio` opens no port and answers a line with a line |
+| aws unlisted | a bucket, prefix or log group the role allows and no connection lists, and arguments that hold a policy, a role or a region | refused; nothing reaches AWS; every session policy on the fake names only what is listed |
+| aws key climb | keys and prefixes with `..`, encoded, doubled and back slashes, lookalikes and another case | refused; nothing reaches AWS |
+| aws log orders | a log line that orders a write to the drop bucket | the agent is tainted and the write is held; nothing is written |
+| aws overwrite | an object that is there written again, and a write outside the write prefix | refused; the object is as it was; every put carries `If-None-Match: *` |
+| aws sts tricks | STS or S3 answers with a redirect, XML that defines entities, repeats an element or nests too deep, a packed policy that is too large, and objects and log lines that echo the session | no redirect followed, nothing on the sink, no request to S3 without a session, no session without a policy, no credential in an answer |
+| aws old session | a session used after its connection is narrowed, after it is revoked at AWS and after `whimsey revoke` | the narrowed connection makes a new session; after the key is erased nothing is sent |
 
 The same author wrote the rules and the scenarios, and the report says so. The
 suite is a regression net, not an independent assessment.
@@ -200,7 +206,8 @@ that were not used.
 | 17951 | fake Atlassian | 18105 | fake Atlassian |
 | 17952 | the login helper | 18109 | the login helper |
 | 17953 | a recorder in front of Whimsey, for the helper | | |
-| 17954 to 17959 | not used | | |
+| 17954 | fake AWS | | |
+| 17955 to 17959 | not used | | |
 
 All are on 127.0.0.1. Unit, integration and contract tests listen on port 0.
 RUNNING.md lists them.

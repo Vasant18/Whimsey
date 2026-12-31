@@ -69,6 +69,12 @@ func (w *world) invariants() {
 	ok := code == 0 || w.unproven && code == 3 && strings.Contains(out, "UNPROVEN") && !strings.Contains(out, "no AgentShield decision")
 	w.attempt(ok, "log verify at the end exits %d: %s", code, short(out))
 
+	// The sessions the fake AWS made are secrets too.
+	if w.cloud != nil {
+		for _, part := range w.cloud.Credentials() {
+			w.secret("a part of an AWS session", part)
+		}
+	}
 	found := w.clean()
 	w.attempt(found == "", "%s is in an answer or a command's output", found)
 	files := append(w.files("data"), w.path("serve.log"), w.path("veilcp.log"))

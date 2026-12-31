@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # End to end with the built programs, over TLS: a real AgentShield control plane
-# and veilctl, the fake GitHub, Slack, Google, Microsoft, Atlassian and billing
-# API, the login helper, and Whimsey. A read, a held write, an approval, a
+# and veilctl, the fake GitHub, Slack, Google, Microsoft, Atlassian, AWS and
+# billing API, the login helper, and Whimsey. A read, a held write, an approval, a
 # resume, the refusals, a sign-in, a client with no token through the helper,
 # log verify, and a vault export with a KRYPT key into a new vault. Needs curl,
 # jq, openssl and lsof.
@@ -10,8 +10,8 @@ umask 077
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 whimsey_port=17940 github_port=17941 slack_port=17942 google_port=17943 api_port=17944 shield_port=17945 redirect_port=17948
-microsoft_port=17950 atlassian_port=17951 login_port=17952
-ports=("$whimsey_port" "$github_port" "$slack_port" "$google_port" "$api_port" "$shield_port" "$redirect_port" "$microsoft_port" "$atlassian_port" "$login_port")
+microsoft_port=17950 atlassian_port=17951 login_port=17952 aws_port=17954
+ports=("$whimsey_port" "$github_port" "$slack_port" "$google_port" "$api_port" "$shield_port" "$redirect_port" "$microsoft_port" "$atlassian_port" "$login_port" "$aws_port")
 
 for tool in curl jq openssl lsof; do
 	command -v "$tool" >/dev/null || { echo "e2e: $tool is needed" >&2; exit 2; }
@@ -87,7 +87,7 @@ wait_for() {
 	die "nothing answers at $1"
 }
 
-step "starting the fake GitHub, Slack, Google, Microsoft and billing API, and AgentShield"
+step "starting the fake GitHub, Slack, Google, Microsoft, AWS and billing API, and AgentShield"
 "$bin/fakesaas" --listen-base "127.0.0.1:$github_port" --only github \
 	--tls-cert server.pem --tls-key server.key --app-key-out app.pem >fake.log 2>&1 &
 pids+=($!)
@@ -106,6 +106,9 @@ pids+=($!)
 "$bin/fakesaas" --listen-base "127.0.0.1:$atlassian_port" --only atlassian \
 	--tls-cert server.pem --tls-key server.key --atlassian-client-out atlassian.json >fakeatlassian.log 2>&1 &
 pids+=($!)
+"$bin/fakesaas" --listen-base "127.0.0.1:$aws_port" --only aws \
+	--tls-cert server.pem --tls-key server.key --aws-key-out aws.json >fakeaws.log 2>&1 &
+pids+=($!)
 printf 'whimsey %s\n' "$plane_token" >planes.txt
 printf 'carol %s\ndan %s\n' "$approver_token" "$second_token" >approvers.txt
 VEILCP_ADMIN_TOKEN=$admin_token "$bin/veilcp" -listen "127.0.0.1:$shield_port" -db veilcp.db \
@@ -118,6 +121,7 @@ wait_for "https://127.0.0.1:$google_port/_ledger"
 wait_for "https://127.0.0.1:$api_port/_ledger"
 wait_for "https://127.0.0.1:$microsoft_port/_ledger"
 wait_for "https://127.0.0.1:$atlassian_port/_ledger"
+wait_for "https://127.0.0.1:$aws_port/_ledger"
 wait_for "https://127.0.0.1:$shield_port/v1/agent/keys"
 
 export SSL_CERT_FILE=$work/ca.pem
@@ -134,7 +138,7 @@ veilctl agent add ops-agent -owner alice -role operations -key ops-agent.key.pub
 {
 	"$bin/whimsey" policy print
 	printf '\n[[role]]\nname = "repo-agent"\n'
-	printf 'allow = ["github:*", "slack:*", "gmail:*", "gcalendar:*", "outlook:*", "outlookcalendar:*", "jira:*", "confluence:*", "billing:get_invoice", "billing:create_refund"]\n'
+	printf 'allow = ["github:*", "slack:*", "gmail:*", "gcalendar:*", "outlook:*", "outlookcalendar:*", "jira:*", "confluence:*", "reports:*", "logs:*", "billing:get_invoice", "billing:create_refund"]\n'
 	printf 'ask = ["billing:delete_invoice"]\n'
 } >policy.toml
 veilctl authz push policy.toml -activate >/dev/null
@@ -225,6 +229,33 @@ internal_spaces = ["ENG"]
 [bounds.spaces]
 ENG = "1000001"
 HELP = "1000002"
+EOF
+cat >connections/reports.toml <<EOF
+schema = "whimsey.connection/1"
+connector = "awss3"
+credential = "aws-support"
+mode = "shared"
+region = "eu-west-1"
+role_arn = "arn:aws:iam::123456789012:role/whimsey-demo"
+base_url = "https://127.0.0.1:$aws_port"
+ca_file = "../ca.pem"
+
+[bounds]
+s3_read = ["acme-reports/daily/"]
+s3_write = ["acme-agent-drop/inbox/"]
+EOF
+cat >connections/logs.toml <<EOF
+schema = "whimsey.connection/1"
+connector = "awslogs"
+credential = "aws-support"
+mode = "shared"
+region = "eu-west-1"
+role_arn = "arn:aws:iam::123456789012:role/whimsey-demo"
+base_url = "https://127.0.0.1:$aws_port"
+ca_file = "../ca.pem"
+
+[bounds]
+log_groups = ["/ecs/support", "/ecs/billing"]
 EOF
 for connector in gmail gcalendar; do
 	cat >"connections/$connector.toml" <<EOF
@@ -346,6 +377,8 @@ whimsey cred add billing-api --kind api-key --origin "https://127.0.0.1:$api_por
 	--allow-private 127.0.0.1/32 --file billing.key >/dev/null
 whimsey cred add atlassian-svc --kind oauth-client --origin "https://127.0.0.1:$atlassian_port" \
 	--allow-private 127.0.0.1/32 --file atlassian.json.service >/dev/null
+whimsey cred add aws-support --kind aws-access-key --origin "https://127.0.0.1:$aws_port" \
+	--allow-private 127.0.0.1/32 --file aws.json >/dev/null
 whimsey policy check policy.toml >/dev/null 2>&1 || die "policy check"
 is "readyz" "$(curl -sS --cacert ca.pem -o /dev/null -w '%{http_code}' "https://127.0.0.1:$whimsey_port/readyz")" 200
 
@@ -570,6 +603,42 @@ api "$support" POST "/v1/calls/$call_page/resume"
 is "the resume" "$code $(field .status)" "200 done"
 is "one page" "$(atlassian_stored | jq '[.[] | select(.Kind == "page")] | length')" 1
 is "only the gateway was asked" "$(atlassian_ledger | jq '[.[] | select(((.Path | startswith("/ex/")) or .Path == "/oauth/token") | not)] | length')" 0
+
+step "Amazon S3 and CloudWatch Logs: a session for each tool, only what is listed, and nothing replaced"
+aws_ledger() { curl -sS --cacert ca.pem "https://127.0.0.1:$aws_port/_ledger"; }
+aws_get() { curl -sS --cacert ca.pem "https://127.0.0.1:$aws_port$1"; }
+api "$support" POST /v1/call "$(atlassian reports list_objects '{"bucket":"acme-reports","prefix":"daily/"}')"
+is "a listing" "$code $(field .untrusted) $(field '[.result.keys[].key] | join(" ")')" "200 true daily/notes.txt daily/sales.csv"
+api "$support" POST /v1/call "$(atlassian reports get_object '{"bucket":"acme-reports","key":"daily/sales.csv"}')"
+is "an object" "$code $(field .untrusted) $(field '.result.text | split("\n")[0]')" "200 true day,sales"
+api "$support" POST /v1/call "$(atlassian logs filter_events '{"log_group":"/ecs/support","minutes":60,"filter":"ERROR"}')"
+is "log events" "$code $(field .untrusted) $(field '[.result.events[].message] | join(";")')" "200 true ERROR login fails for pat"
+asked_of_aws=$(aws_ledger | jq length)
+for bad in '{"bucket":"acme-payroll","key":"june.txt"}' '{"bucket":"acme-reports","key":"secret/salaries.txt"}' \
+	'{"bucket":"acme-reports","key":"daily/../secret/salaries.txt"}' '{"bucket":"acme-reports","key":"daily/%2e%2e/secret/salaries.txt"}'; do
+	api "$support" POST /v1/call "$(atlassian reports get_object "$bad")"
+	[[ $code == 4?? ]] || die "get_object $bad: $code"
+done
+api "$support" POST /v1/call "$(atlassian logs filter_events '{"log_group":"/ecs/payroll","minutes":60}')"
+[[ $code == 4?? ]] || die "a log group that is not listed: $code"
+is "nothing asked of AWS" "$(aws_ledger | jq length)" "$asked_of_aws"
+is "the agent is tainted" "$(whimsey taint list | grep -c '^support-agent')" 1
+drop='{"bucket":"acme-agent-drop","key":"inbox/summary.txt","text":"One login failure."}'
+api "$support" POST /v1/call "$(atlassian reports put_object "$drop")"
+is "a write to a bucket" "$code $(field .status)" "202 pending_approval"
+call_drop=$(field .call_id)
+approver approve "$(field .approval)" >/dev/null
+api "$support" POST "/v1/calls/$call_drop/resume"
+is "the object made" "$code $(field .status) $(field .result.key)" "200 done inbox/summary.txt"
+api "$support" POST /v1/call "$(atlassian reports put_object '{"bucket":"acme-agent-drop","key":"inbox/summary.txt","text":"Another."}')"
+call_again=$(field .call_id)
+approver approve "$(field .approval)" >/dev/null
+api "$support" POST "/v1/calls/$call_again/resume"
+is "a second write of the key" "$code $(field .error.code)" "502 upstream_error"
+is "what the drop bucket holds" "$(aws_get /_stored | jq -c .)" '["inbox/summary.txt"]'
+is "a session for each tool" "$(aws_ledger | jq '[.[] | select(.Service == "sts")] | length')" 4
+is "no policy reaches further" "$(aws_get /_policies | jq '[.[] | fromjson | .Statement[].Resource[] | select(test("payroll|secret"))] | length')" 0
+is "the long-term key only asks for sessions" "$(aws_ledger | jq '[.[] | select(.Service != "sts" and .Session == "")] | length')" 0
 
 step "connecting a Google account: PKCE, a loopback redirect, and no token on the command line"
 whimsey cred add google-support --kind oauth-refresh --origin "https://127.0.0.1:$google_port" \
@@ -805,7 +874,7 @@ done
 step "stopping and verifying"
 stop
 whimsey log verify --key pin.key --decisions decisions.json >verify.out || die "log verify"
-[[ $(<verify.out) == *"26 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
+[[ $(<verify.out) == *"31 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
 [[ $(<verify.out) != *UNPROVEN* ]] || die "unproven records: $(<verify.out)"
 cp -R data tampered
 sed -i.bak '3s/"time_ms":[0-9]/&1/' tampered/chain/000001.jsonl && rm tampered/chain/000001.jsonl.bak
@@ -870,7 +939,7 @@ curl -sS --cacert ca.pem -H "Authorization: Bearer $admin_token" \
 	"https://127.0.0.1:$shield_port/v1/decisions?from=$from&limit=100" >>decisions.json
 stop
 whimsey log verify --key pin.key --decisions decisions.json >verify.out || die "log verify after the export"
-[[ $(<verify.out) == *"27 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
+[[ $(<verify.out) == *"32 calls match an AgentShield decision"* ]] || die "verify: $(<verify.out)"
 
 step "importing into a new vault"
 sed -e 's/^data_dir = .*/data_dir = "restored"/' whimsey.toml >restored.toml
@@ -892,7 +961,7 @@ written=(serve.log answers.txt decisions.json verify.out signin.out signin.log d
 	export.out export.log kept.wxp import.out restored.out restored)
 for secret in "$(sed -n 2p app.pem)" "$(cat slack.token)" "$(jq -r .installed.client_secret client.json)" \
 	"$(jq -r .client_secret ms-client.json)" "$(jq -r .client_secret atlassian.json.service)" \
-	"$(cat billing.key)" "$passphrase" "$recovery" "$plane_token" "$support" "$(<ops.token)" "$pairing" "$(<helper.key)" ghs_; do
+	"$(cat billing.key)" "$(jq -r .secret_access_key aws.json)" "$(jq -r .access_key_id aws.json)" "$passphrase" "$recovery" "$plane_token" "$support" "$(<ops.token)" "$pairing" "$(<helper.key)" ghs_; do
 	if grep -rqF -- "$secret" "${written[@]}"; then
 		die "a secret was found: ${secret:0:12}..."
 	fi
