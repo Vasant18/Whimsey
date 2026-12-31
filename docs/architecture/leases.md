@@ -14,7 +14,7 @@ never lent.
 | Provider | What is lent | Narrowed by | Ends | Revoked by Whimsey |
 |---|---|---|---|---|
 | GitHub | a new installation token | repositories and permissions | 1 hour, fixed by GitHub | yes: `DELETE /installation/token`, with the lent token |
-| AWS | a new role session: key ID, secret, session token | a session policy | 15 to 60 minutes | **no**: AWS has no way to end one session |
+| AWS | a new role session: key ID, secret, session token | a session policy | 15 to 60 minutes | **no**: no call ends a session; the operator can deny it in IAM |
 | Cloudflare | a new account token | permission groups on listed zones | the lease's end, as `expires_on` | yes: `DELETE /accounts/{account_id}/tokens/{id}` |
 | Slack, Google, Microsoft, Atlassian, OpenAPI | nothing | | | |
 
@@ -80,6 +80,10 @@ bounds, its GitHub permissions within `permissions_max`. An AWS grant takes the
 same three resource kinds as the AWS connectors and becomes a session policy by
 the same code. `max_minutes` is 60 at most, and 15 at least for AWS. A grant that
 breaks any of this is refused when the file loads.
+
+A GitHub grant **must** name both `repositories` and `permissions`. A grant that
+lacks either, or has an empty one, does not load: GitHub gives a token everything
+the installation has when a field is left out.
 
 ### The Cloudflare minting token
 
@@ -152,9 +156,25 @@ every answer but the one that lends them. An argument that holds one is refused.
 | the grant or connection is removed and the configuration reloaded | the same |
 
 `lease.revoked` says `revoked`, `failed` or `not_possible`. A failed revoke is
-retried until the lease's own end and reported by `whimsey lease list`. For AWS,
-`whimsey lease revoke` says that the session cannot be ended, names the
-console's "Revoke active sessions" on the role, and exits 1.
+retried until the lease's own end and reported by `whimsey lease list`.
+
+No AWS call ends one session, so revoking an AWS lease is `not_possible`.
+`whimsey lease revoke` says so, prints a policy and exits 1, because Whimsey did
+not end the session. The operator can add the policy to the role:
+
+```json
+{"Version": "2012-10-17", "Statement": [{"Effect": "Deny", "Action": "*",
+  "Resource": "*", "Condition": {"StringEquals":
+    {"aws:userid": "<role id>:lease-<call ID>"}}}]}
+```
+
+It denies that session and no other, once IAM has spread the change. The value is
+the `AssumedRoleId` that STS returned, which the lease file holds; the session
+policy grants no `sts:AssumeRole`, so the session cannot take another name.
+Whimsey has no permission to write IAM policy and asks for none. The console's
+"Revoke active sessions" on the role is the other way: it cuts every session of
+the role issued until then. `--all` and `whimsey revoke` print the policy for
+each live AWS lease.
 
 `leases/` is not in a backup, as `held/` is not. A restored Whimsey neither
 knows nor revokes the leases that were live: they end at the provider's expiry.
@@ -183,6 +203,8 @@ effects, for the length of the lease.
 |---|---|---|
 | The shipped policies deny a lease, and it asks even where allowed | `TestLeasesAreDeniedThenAsk` | `shield` |
 | Only a listed agent gets a grant, and a grant wider than its connection does not load | `TestAGrantStaysWithinItsConnection` | `config` |
+| A GitHub grant without repositories or permissions, or with an empty one, does not load | `TestAGitHubGrantNamesBothBounds` | `config` |
+| Revoking an AWS lease exits 1 and prints a deny for that session alone | `TestAnAWSLeaseRevokeNamesOneSession` | `broker` |
 | A tainted session gets no lease, at the call and at resume | `TestNoLeaseForATaintedSession` | `broker` |
 | What is lent is new: not the cached token and never a stored credential | `TestALeaseNeverLendsAStoredCredential` | `broker` |
 | The value is in one answer: not in the record, the held call, a report or a second resume | `TestALeaseValueIsSentOnce` | `broker` |

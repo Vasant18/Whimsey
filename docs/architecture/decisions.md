@@ -1187,10 +1187,10 @@ policy document at speed. A credential in the hands of an agent that has read a
 hostile page can leave by any route Whimsey does not see, so the person would be
 approving something they cannot judge.
 
-## AWS leases are offered although they cannot be revoked
+## AWS leases are offered although Whimsey cannot revoke them
 
-**Chosen:** lend a session of 15 to 60 minutes and say that nothing ends it
-early.
+**Chosen:** lend a session of 15 to 60 minutes. Whimsey cannot end it early;
+`lease revoke` prints the role policy with which the operator can.
 
 **Alternatives:** no AWS leases; ending all sessions of the role on revoke.
 

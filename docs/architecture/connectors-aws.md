@@ -15,7 +15,7 @@ There are two connectors because a connection has one provider host: S3 at
 |---|---|
 | A role session takes a session policy. What the session may do is what the role allows **and** the policy allows, never more | Mints a session for each connection and tool, with a policy naming that tool's actions on the connection's listed resources |
 | A session lasts 900 seconds or more | Asks for 900, the least there is |
-| Nothing revokes one session. The console's "Revoke active sessions" denies every session of the role | Keeps sessions short and cached only in memory; `whimsey revoke` erases the access key and says that AWS still holds it |
+| No call ends one session. An operator can deny one session name by a role policy; the console's "Revoke active sessions" denies every session of the role | Keeps sessions short and cached only in memory; `whimsey revoke` erases the access key and says that AWS still holds it |
 | A role decides who may assume it | Holds one access key whose only permission is `sts:AssumeRole` on that role |
 
 So the rule of the design holds: AWS can mint narrower and shorter, and Whimsey
