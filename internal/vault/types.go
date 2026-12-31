@@ -13,6 +13,7 @@ const (
 	KindAppKey       Kind = "app-key"
 	KindOAuthRefresh Kind = "oauth-refresh"
 	KindOAuthClient  Kind = "oauth-client"
+	KindAWSAccessKey Kind = "aws-access-key"
 	KindSigningKey   Kind = "signing-key"
 	KindHeldKey      Kind = "held-key"
 )
@@ -61,4 +62,7 @@ type Credential struct {
 	// ClientAuth is where client credentials go: "basic", as HTTP Basic, or
 	// "body", as two form fields.
 	ClientAuth string
+
+	AccessKeyID     Secret // aws-access-key
+	SecretAccessKey Secret // aws-access-key
 }

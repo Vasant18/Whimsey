@@ -74,7 +74,7 @@ const usage = `usage: whimsey [--config FILE] <command>
   init --key passphrase|shamir|keyfile [--shares N --threshold K] [--key-file F]
   serve
   status [--json]        unseal [--share]        seal
-  cred add NAME --kind api-key|app-key|oauth-client --origin URL... [--allow-private CIDR] [--file F]
+  cred add NAME --kind api-key|app-key|oauth-client|aws-access-key --origin URL... [--allow-private CIDR] [--file F]
   cred add NAME --kind oauth-refresh --origin URL... --account EMAIL --scope S... --file CLIENT.json
        [--redirect-port N | --paste] [--ca-file F]     (cred rotate NAME takes the same, without --origin)
        [--provider atlassian --cloud-id ID]            (the origins default to Atlassian's two hosts)

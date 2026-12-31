@@ -9,6 +9,7 @@ import (
 
 	"github.com/Vasant18/whimsey/internal/chain"
 	"github.com/Vasant18/whimsey/internal/model"
+	"github.com/Vasant18/whimsey/internal/vault"
 )
 
 // A provider with no endpoint to revoke at loses the entry here and is reported
@@ -36,5 +37,29 @@ func TestARefreshTokenWithNoRevokeEndpointIsErasedAndSaidToLive(t *testing.T) {
 	must(t, err)
 	if len(got) != 1 || !got[0].Reached {
 		t.Errorf("%+v", got)
+	}
+}
+
+// AWS has no call that ends an access key from here, so it is never reported as
+// revoked.
+func TestAnAccessKeyIsErasedAndSaidToStay(t *testing.T) {
+	w := start(t)
+	document := []byte(`{"access_key_id":"AKIA` + strings.Repeat("Q7", 8) + `","secret_access_key":"` + strings.Repeat("s9/+", 10) + `"}`)
+	_, err := w.b.CredentialAdd("aws", vault.KindAWSAccessKey, []string{"https://sts.eu-west-1.amazonaws.com"}, nil, document)
+	must(t, err)
+	got, err := w.b.Revoke(context.Background(), "")
+	must(t, err)
+	found := false
+	for _, r := range got {
+		if r.Name != "aws" {
+			continue
+		}
+		found = true
+		if r.Reached || !strings.Contains(r.Answer, "AWS still holds the access key") {
+			t.Errorf("%+v", r)
+		}
+	}
+	if !found {
+		t.Fatalf("%+v", got)
 	}
 }

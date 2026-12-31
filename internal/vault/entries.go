@@ -189,7 +189,7 @@ func (v *Vault) Add(name string, kind Kind, origins, allowPrivate []string, secr
 		return Info{}, err
 	}
 	if kind.ownKey() || !knownKind(kind) {
-		return Info{}, errors.New("vault: a credential is an api-key, app-key, oauth-refresh or oauth-client")
+		return Info{}, errors.New("vault: a credential is an api-key, app-key, oauth-refresh, oauth-client or aws-access-key")
 	}
 	if err := checkDestinations(kind, origins, allowPrivate); err != nil {
 		return Info{}, fmt.Errorf("vault: %w", err)
@@ -349,13 +349,14 @@ func (v *Vault) Use(name string, use func(Credential) error) error {
 		Account: string(d.account), BodyFormat: orDefault(d.bodyFormat, "form"), ClientAuth: orDefault(d.clientAuth, "basic"),
 		Value: newSecret(d.value), PrivateKeyPEM: newSecret(d.privateKey),
 		ClientSecret: newSecret(d.clientSecret), RefreshToken: newSecret(d.refreshToken),
+		AccessKeyID: newSecret(d.accessKeyID), SecretAccessKey: newSecret(d.secretAccessKey),
 	}
 	for _, p := range e.AllowPrivate {
 		c.AllowPrivate = append(c.AllowPrivate, netip.MustParsePrefix(p)) // parseEntry checked it
 	}
 	// Wiping through each holder also empties the copies use may have kept.
 	defer func() {
-		for _, s := range []Secret{c.Value, c.PrivateKeyPEM, c.ClientSecret, c.RefreshToken} {
+		for _, s := range []Secret{c.Value, c.PrivateKeyPEM, c.ClientSecret, c.RefreshToken, c.AccessKeyID, c.SecretAccessKey} {
 			s.wipe()
 		}
 	}()

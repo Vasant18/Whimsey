@@ -66,9 +66,14 @@ func goodDocuments(t testing.TB) map[Kind][]map[string]any {
 		KindOAuthRefresh: {refresh, full},
 		KindOAuthClient: {{"client_id": "cid", "client_secret": filler("cs-", 4), "token_url": "https://a.example/t"},
 			{"client_id": "cid", "client_secret": filler("cs-", 4), "token_url": "https://a.example/t", "scopes": []string{}}},
-		KindSigningKey: {{"seed": b64(make([]byte, ed25519.SeedSize))}},
+		KindSigningKey:   {{"seed": b64(make([]byte, ed25519.SeedSize))}},
+		KindAWSAccessKey: {{"access_key_id": awsKeyID(), "secret_access_key": awsSecret()}},
 	}
 }
+
+// Built at run time, in the shapes AWS gives them.
+func awsKeyID() string  { return "AKIA" + strings.Repeat("Q7", 8) }
+func awsSecret() string { return strings.Repeat("s9/+", 10) }
 
 func TestSecretDocuments(t *testing.T) {
 	for kind, list := range goodDocuments(t) {
@@ -200,7 +205,7 @@ func TestDocumentWipe(t *testing.T) {
 }
 
 func FuzzDocument(f *testing.F) {
-	kinds := []Kind{KindAPIKey, KindAppKey, KindOAuthRefresh, KindOAuthClient, KindSigningKey}
+	kinds := []Kind{KindAPIKey, KindAppKey, KindOAuthRefresh, KindOAuthClient, KindSigningKey, KindAWSAccessKey}
 	for i, kind := range kinds {
 		for _, fields := range goodDocuments(f)[kind] {
 			f.Add(i, doc(f, fields))
@@ -220,7 +225,7 @@ func FuzzDocument(f *testing.F) {
 			t.Fatalf("accepted what is not JSON: %q", data)
 		}
 		key := map[Kind]string{KindAPIKey: "value", KindAppKey: "pem", KindOAuthRefresh: "refresh_token",
-			KindOAuthClient: "client_secret", KindSigningKey: "seed"}[kind]
+			KindOAuthClient: "client_secret", KindSigningKey: "seed", KindAWSAccessKey: "secret_access_key"}[kind]
 		if tree[key] != string(d.primary()) {
 			t.Errorf("read another value than JSON does: %q", data)
 		}

@@ -170,7 +170,7 @@ func parseHeader(data []byte) (*header, error) {
 
 func knownKind(k Kind) bool {
 	switch k {
-	case KindAPIKey, KindAppKey, KindOAuthRefresh, KindOAuthClient, KindSigningKey, KindHeldKey:
+	case KindAPIKey, KindAppKey, KindOAuthRefresh, KindOAuthClient, KindAWSAccessKey, KindSigningKey, KindHeldKey:
 		return true
 	}
 	return false

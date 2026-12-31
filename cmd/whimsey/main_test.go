@@ -246,6 +246,12 @@ func TestTheCommandsAgainstAServer(t *testing.T) {
 	}
 	e.exit(2, pemText, "cred", "add", "github-app", "--kind", "app-key", "--origin", "https://127.0.0.1:1")
 	e.exit(2, "x", "cred", "add", "other", "--kind", "oauth-refresh", "--origin", "https://a.example")
+	awsSecret := strings.Repeat("s9/+", 10)
+	added = e.ok(`{"access_key_id":"AKIA`+strings.Repeat("Q7", 8)+`","secret_access_key":"`+awsSecret+`"}`,
+		"cred", "add", "aws-support", "--kind", "aws-access-key", "--origin", "https://sts.eu-west-1.amazonaws.com", "--origin", "https://s3.eu-west-1.amazonaws.com")
+	if strings.Contains(added, awsSecret) || !strings.Contains(e.ok("", "cred", "list"), "aws-support  aws-access-key") {
+		t.Fatal(added)
+	}
 	key := "gk-" + strings.Repeat("Rv6y", 8)
 	file := e.write("key.txt", key+"\n")
 	e.ok("", "cred", "add", "api", "--kind", "api-key", "--origin", "https://api.example.com", "--file", file)

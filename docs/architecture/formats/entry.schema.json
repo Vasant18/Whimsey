@@ -8,7 +8,7 @@
     "schema": { "const": "whimsey.entry/1" },
     "id": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
     "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
-    "kind": { "enum": ["api-key", "app-key", "oauth-refresh", "oauth-client", "signing-key", "held-key"] },
+    "kind": { "enum": ["api-key", "app-key", "oauth-refresh", "oauth-client", "aws-access-key", "signing-key", "held-key"] },
     "version": { "type": "integer", "minimum": 1 },
     "state": { "enum": ["current", "unconfirmed", "previous"] },
     "created_ms": { "type": "integer" },

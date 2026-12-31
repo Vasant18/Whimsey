@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -20,6 +21,11 @@ import (
 const (
 	minRSABits = 2048
 	maxScopes  = 64
+)
+
+var (
+	longTermKeyID   = regexp.MustCompile(`^AKIA[A-Z0-9]{12,124}$`)
+	secretAccessKey = regexp.MustCompile(`^[A-Za-z0-9/+=]{32,128}$`)
 )
 
 // document is the sealed plaintext of an entry. It is read by hand so that no
@@ -35,6 +41,9 @@ type document struct {
 	revokeURL    []byte
 	account      []byte
 	seed         []byte
+	// The two halves of a long-term AWS access key.
+	accessKeyID     []byte
+	secretAccessKey []byte
 	// bodyFormat and clientAuth say how a provider is asked for tokens. They are
 	// nil where the entry says nothing, which reads as the first release did.
 	bodyFormat []byte
@@ -105,7 +114,7 @@ func (d *document) watchable() error {
 
 // secrets are the values that must never be seen outside the vault.
 func (d *document) secrets() [][]byte {
-	return [][]byte{d.value, d.privateKey, d.clientSecret, d.refreshToken, d.seed}
+	return [][]byte{d.value, d.privateKey, d.clientSecret, d.refreshToken, d.seed, d.accessKeyID, d.secretAccessKey}
 }
 
 // primary is the value the fingerprint is taken of.
@@ -119,6 +128,8 @@ func (d *document) primary() []byte {
 		return d.refreshToken
 	case KindOAuthClient:
 		return d.clientSecret
+	case KindAWSAccessKey:
+		return d.secretAccessKey
 	case KindSigningKey, KindHeldKey:
 		return d.seed
 	}
@@ -157,6 +168,10 @@ func (d *document) field(name string) *[]byte {
 		return &d.bodyFormat
 	case d.kind == KindOAuthClient && name == "client_auth":
 		return &d.clientAuth
+	case d.kind == KindAWSAccessKey && name == "access_key_id":
+		return &d.accessKeyID
+	case d.kind == KindAWSAccessKey && name == "secret_access_key":
+		return &d.secretAccessKey
 	}
 	return nil
 }
@@ -168,6 +183,7 @@ var requiredFields = map[Kind][]string{
 	KindHeldKey:      {"seed"},
 	KindOAuthClient:  {"client_id", "client_secret", "token_url"},
 	KindOAuthRefresh: {"client_id", "client_secret", "refresh_token", "token_url", "scopes"},
+	KindAWSAccessKey: {"access_key_id", "secret_access_key"},
 }
 
 // Errors name only the kind and the fields known here, never anything read.
@@ -283,6 +299,14 @@ func (d *document) check(seen map[string]bool) error {
 	case KindAppKey:
 		if len(d.privateKey) > 16384 || !rsaKey(d.privateKey) {
 			return d.fail(fmt.Sprintf("pem must be one unencrypted RSA private key of %d bits or more", minRSABits))
+		}
+	case KindAWSAccessKey:
+		// A temporary key, which starts ASIA, is no use without its session token.
+		if !longTermKeyID.Match(d.accessKeyID) {
+			return d.fail("access_key_id must be that of a long-term access key, which starts AKIA")
+		}
+		if !secretAccessKey.Match(d.secretAccessKey) {
+			return d.fail("secret_access_key must be 32 to 128 letters, digits, \"/\", \"+\" or \"=\"")
 		}
 	case KindSigningKey, KindHeldKey:
 		seed := make([]byte, ed25519.SeedSize)

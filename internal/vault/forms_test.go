@@ -27,7 +27,7 @@ func TestSecretsMatchTheSchema(t *testing.T) {
 			candidates[name] = true
 		}
 	}
-	for _, kind := range []Kind{KindAPIKey, KindAppKey, KindOAuthRefresh, KindOAuthClient, KindSigningKey, KindHeldKey} {
+	for _, kind := range []Kind{KindAPIKey, KindAppKey, KindOAuthRefresh, KindOAuthClient, KindAWSAccessKey, KindSigningKey, KindHeldKey} {
 		def, ok := schema.Defs[string(kind)]
 		if !ok {
 			t.Errorf("%s: no schema", kind)

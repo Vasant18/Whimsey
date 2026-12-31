@@ -144,8 +144,11 @@ func document(kind vault.Kind, secret []byte) ([]byte, error) {
 	case vault.KindOAuthClient:
 		// The document itself: client_id, client_secret, token_url, scopes.
 		return bytes.Clone(secret), nil
+	case vault.KindAWSAccessKey:
+		// The document itself: access_key_id and secret_access_key.
+		return bytes.Clone(secret), nil
 	}
-	return nil, errors.New("the kind is api-key, app-key or oauth-client")
+	return nil, errors.New("the kind is api-key, app-key, oauth-client or aws-access-key")
 }
 
 // newPassphrase reads a passphrase being chosen, twice from a person.
