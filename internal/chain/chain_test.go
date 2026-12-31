@@ -512,3 +512,19 @@ func TestALogThatCannotBeOpenedIsAnError(t *testing.T) {
 		}
 	}
 }
+
+// A lease is lent and ended only with the vault open: its records are signed.
+func TestALeaseRecordIsNeverUnsigned(t *testing.T) {
+	e := newEnv(t)
+	e.add(1)
+	must(t, e.Checkpoint())
+	for _, kind := range []Kind{KindLeaseIssued, KindLeaseExpired, KindLeaseRevoked} {
+		_, err := e.Append(kind, map[string]any{})
+		must(t, err)
+		e.vault.Seal()
+		if _, err := e.Append(kind, map[string]any{}); err == nil {
+			t.Errorf("%s was written while sealed", kind)
+		}
+		e.unseal()
+	}
+}
