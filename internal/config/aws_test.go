@@ -1,10 +1,14 @@
 package config
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/Vasant18/whimsey/internal/clock"
 	"github.com/Vasant18/whimsey/internal/connector"
+	"github.com/Vasant18/whimsey/internal/connector/awslogs"
+	"github.com/Vasant18/whimsey/internal/connector/awss3"
 )
 
 const s3 = `schema = "whimsey.connection/1"
@@ -64,6 +68,48 @@ func TestTheAWSKeysAreReadAtLoad(t *testing.T) {
 	} {
 		if _, err := parse(content); err == nil {
 			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
+// A connection whose bounds could widen a session policy, or make one AWS would
+// not take, does not load.
+func TestAWildcardBoundIsRefused(t *testing.T) {
+	r, err := connector.NewRegistry(awss3.New(), awslogs.New(clock.System{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parse := func(content string) error {
+		_, err := ParseConnection("aws", []byte(content), t.TempDir(), r)
+		return err
+	}
+	for _, good := range []string{s3, logs} {
+		if err := parse(good); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func(format string, n int) string {
+		var out []string
+		for i := range n {
+			out = append(out, fmt.Sprintf(`"`+format+`"`, i))
+		}
+		return strings.Join(out, ", ")
+	}
+	cases := map[string]string{
+		"a policy too long to list":  strings.Replace(s3, `"acme-reports/daily/"`, list("acme-reports/p%03d/", 80), 1),
+		"a policy too long to read":  strings.Replace(s3, `"acme-reports/daily/"`, list("acme-reports-%03d/", 60), 1),
+		"a policy too long to write": strings.Replace(s3, `"acme-agent-drop/inbox/"`, list("acme-agent-drop/p%03d/", 80), 1),
+		"a policy too long for logs": strings.Replace(logs, `"/ecs/support"`, list("/ecs/service-%03d", 60), 1),
+	}
+	for _, wild := range []string{"*", "?", "$", "${aws:username}", "a*", `\u002a`} {
+		cases["a bucket of "+wild] = strings.Replace(s3, "acme-reports/", wild+"/", 1)
+		cases["a read prefix of "+wild] = strings.Replace(s3, "daily/", wild+"/", 1)
+		cases["a write prefix of "+wild] = strings.Replace(s3, "inbox/", wild+"/", 1)
+		cases["a group of "+wild] = strings.Replace(logs, "/ecs/billing", "/ecs/"+wild, 1)
+	}
+	for name, content := range cases {
+		if err := parse(content); err == nil {
+			t.Errorf("%s: loaded", name)
 		}
 	}
 }

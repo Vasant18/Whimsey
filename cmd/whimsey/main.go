@@ -16,8 +16,11 @@ import (
 	"syscall"
 
 	"github.com/Vasant18/whimsey/internal/admin"
+	"github.com/Vasant18/whimsey/internal/clock"
 	"github.com/Vasant18/whimsey/internal/config"
 	"github.com/Vasant18/whimsey/internal/connector"
+	"github.com/Vasant18/whimsey/internal/connector/awslogs"
+	"github.com/Vasant18/whimsey/internal/connector/awss3"
 	"github.com/Vasant18/whimsey/internal/connector/confluence"
 	"github.com/Vasant18/whimsey/internal/connector/gcalendar"
 	"github.com/Vasant18/whimsey/internal/connector/github"
@@ -195,7 +198,8 @@ func set(name string) *flag.FlagSet { return flag.NewFlagSet(name, flag.Continue
 
 func registry() (*connector.Registry, error) {
 	return connector.NewRegistry(github.New(), slack.New(), gmail.New(), gcalendar.New(), openapi.New(),
-		outlook.New(), outlookcalendar.New(), jira.New(), confluence.New())
+		outlook.New(), outlookcalendar.New(), jira.New(), confluence.New(),
+		awss3.New(), awslogs.New(clock.System{}))
 }
 
 func (c *cli) load() (*config.Config, error) {

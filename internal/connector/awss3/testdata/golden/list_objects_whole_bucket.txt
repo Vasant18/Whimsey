@@ -1,0 +1,8 @@
+args    {"bucket":"acme-logs","prefix":""}
+tree    {"ctx":{"connection":"reports","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"bucket":"acme-logs","external":false,"prefix":"","risk":"read","tool":"list_objects","tool_version":1}}
+
+GET /{acme-logs}?delimiter=%2F&list-type=2&max-keys=100&prefix=
+
+read only: true
+
+

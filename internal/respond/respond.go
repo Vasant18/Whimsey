@@ -104,6 +104,7 @@ func (r *run) process(tool connector.Tool, a Answer) (Result, error) {
 		unchecked = err
 	}
 	if err := failed(a); err != nil {
+		r.explain(tool, a.Response, err)
 		return Result{}, err
 	}
 
@@ -271,6 +272,24 @@ func (r *run) read(tool connector.Tool, a Answer) (Result, error) {
 			r.info.ResultLimit(), c.shortened, c.items, c.fields)
 	}
 	return out, nil
+}
+
+// explain adds the provider's listed word for a refusal, where the tool reads one.
+func (r *run) explain(tool connector.Tool, a model.Response, out *model.Error) {
+	x, ok := tool.(connector.Explained)
+	if !ok {
+		return
+	}
+	defer func() { _ = recover() }()
+	a.Body = bytes.Clone(a.Body)
+	code, word := x.Explain(a)
+	if plain, err := r.plain(word, 64); err != nil || !plain || word == "" {
+		return
+	}
+	out.Message += " (" + word + ")"
+	if code != "" {
+		out.Code = code
+	}
 }
 
 // plain reports text of Whimsey's own kind: one visible line holding nothing

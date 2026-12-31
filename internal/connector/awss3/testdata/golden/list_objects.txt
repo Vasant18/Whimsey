@@ -1,0 +1,8 @@
+args    {"bucket":"acme-reports","prefix":"daily/2026-"}
+tree    {"ctx":{"connection":"reports","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"bucket":"acme-reports","external":false,"prefix":"daily/2026-","risk":"read","tool":"list_objects","tool_version":1}}
+
+GET /{acme-reports}?delimiter=%2F&list-type=2&max-keys=100&prefix=daily%2F2026-
+
+read only: true
+
+

@@ -33,7 +33,7 @@ var owners = map[string]string{
 	"respond": "internal/respond", "scan": "internal/scan", "safeout": "internal/safeout", "schema": "internal/schema",
 	"server": "internal/server", "shield": "internal/shield", "statefs": "internal/statefs",
 	"token": "internal/token", "vault": "internal/vault", "backup": "internal/backup", "whimsey": "cmd/whimsey",
-	"sigv4": "internal/sigv4", "awsxml": "internal/awsxml",
+	"sigv4": "internal/sigv4", "awsxml": "internal/awsxml", "awss3": "internal/connector/awss3", "awslogs": "internal/connector/awslogs",
 	"login": "internal/login", "agentkey": "internal/agentkey", "agentlogin": "internal/agentlogin",
 }
 

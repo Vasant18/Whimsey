@@ -7,7 +7,7 @@
   "required": ["schema", "connector", "credential", "mode"],
   "properties": {
     "schema": { "const": "whimsey.connection/1" },
-    "connector": { "enum": ["github", "slack", "gmail", "gcalendar", "openapi", "outlook", "outlookcalendar", "jira", "confluence"] },
+    "connector": { "enum": ["github", "slack", "gmail", "gcalendar", "openapi", "outlook", "outlookcalendar", "jira", "confluence", "awss3", "awslogs"] },
     "credential": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
     "mode": { "enum": ["shared", "user"] },
     "user": { "type": "string", "maxLength": 254 },
@@ -71,6 +71,10 @@
     {
       "if": { "properties": { "connector": { "enum": ["jira", "confluence"] } }, "required": ["connector"] },
       "then": { "required": ["cloud_id"] }
+    },
+    {
+      "if": { "properties": { "connector": { "enum": ["awss3", "awslogs"] } }, "required": ["connector"] },
+      "then": { "required": ["region", "role_arn"] }
     }
   ],
   "$defs": {

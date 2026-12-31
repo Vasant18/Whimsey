@@ -1,0 +1,10 @@
+args    {"bucket":"acme-agent-drop","key":"inbox/note.txt","text":"Two lines:\n<b>not markup</b> & done."}
+tree    {"ctx":{"connection":"reports","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"bucket":"acme-agent-drop","external":true,"key":"inbox/note.txt","risk":"write","text":"Two lines:\n\u003cb\u003enot markup\u003c/b\u003e \u0026 done.","tool":"put_object","tool_version":1}}
+
+PUT /{acme-agent-drop}/{inbox}/{note.txt}
+Content-Type: text/plain; charset=utf-8
+If-None-Match: *
+read only: false
+
+Two lines:
+<b>not markup</b> & done.

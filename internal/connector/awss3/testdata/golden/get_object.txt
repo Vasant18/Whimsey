@@ -1,0 +1,8 @@
+args    {"bucket":"acme-reports","key":"daily/2026-06-01/sales=eu_1.csv"}
+tree    {"ctx":{"connection":"reports","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"bucket":"acme-reports","external":false,"key":"daily/2026-06-01/sales=eu_1.csv","risk":"read","tool":"get_object","tool_version":1}}
+
+GET /{acme-reports}/{daily}/{2026-06-01}/{sales=eu_1.csv}
+
+read only: true
+
+

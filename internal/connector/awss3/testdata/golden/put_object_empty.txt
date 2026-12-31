@@ -1,0 +1,9 @@
+args    {"bucket":"acme-agent-drop","key":"inbox/a/b/.hidden","text":""}
+tree    {"ctx":{"connection":"reports","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"bucket":"acme-agent-drop","external":true,"key":"inbox/a/b/.hidden","risk":"write","text":"","tool":"put_object","tool_version":1}}
+
+PUT /{acme-agent-drop}/{inbox}/{a}/{b}/{.hidden}
+Content-Type: text/plain; charset=utf-8
+If-None-Match: *
+read only: false
+
+

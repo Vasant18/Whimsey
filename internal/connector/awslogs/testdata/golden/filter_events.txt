@@ -1,0 +1,9 @@
+args    {"log_group":"/ecs/support","minutes":15,"filter":"?ERROR ?WARN","limit":20}
+tree    {"ctx":{"connection":"logs","connection_version":"0123456789abcdef","floor":"none","tainted":false},"effect":{"external":false,"filter":"?ERROR ?WARN","limit":20,"log_group":"/ecs/support","minutes":15,"risk":"read","tool":"filter_events","tool_version":1}}
+
+POST root=true path=0 query=0
+Content-Type: application/x-amz-json-1.1
+X-Amz-Target: Logs_20140328.FilterLogEvents
+read only: false
+
+{"logGroupName":"/ecs/support","startTime":1780314300000,"endTime":1780315200000,"limit":20,"filterPattern":"?ERROR ?WARN"}
