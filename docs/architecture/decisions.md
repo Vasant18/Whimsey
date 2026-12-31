@@ -1210,3 +1210,45 @@ makes tokens is close to the whole account, so it must not sit behind any tool.
 Whether to offer this at all is a fair question for a reviewer: leaving it out
 costs little and removes the most powerful key Whimsey would hold.
 
+## A lease is one more held call
+
+**Chosen:** a lease goes the way of a call (render, ask, spend the approval,
+record the intent) and differs only in what happens then. The lease ID is the
+call ID. The credential is not put on the call's stored result.
+
+**Alternatives:** an approval flow of its own.
+
+**Why:** one path holds the rules about who may resume, what a person approved
+and what a restart leaves open.
+
+## A failed revoke is tried until the provider's own end
+
+**Chosen:** a lease whose revoke failed is kept, recognised and counted until
+GitHub has ended the token, not only until the lease's end.
+
+**Alternatives:** forget it at the lease's end.
+
+**Why:** the value still works until the provider ends it, so forgetting it
+sooner would let it back through an answer or an argument.
+
+## A token GitHub says is more than the grant is revoked
+
+**Chosen:** the answer must name the selected repositories and permissions no
+wider than the grant and an end within the hour; anything else, unreadable or
+silent, is revoked and not lent. A token Whimsey already knows is neither lent
+nor sent back.
+
+**Alternatives:** trust the request that was made.
+
+**Why:** the person approved the grant, and this is the one place a credential
+reaches an agent.
+
+## `contents = "write"` only where a lease may hand it out
+
+**Chosen:** `permissions_max` takes it on a connection with a `[lease]` table
+only.
+
+**Alternatives:** take it on any connection.
+
+**Why:** no tool writes contents, so elsewhere it would be set and silently do
+nothing.

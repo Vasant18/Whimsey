@@ -551,7 +551,8 @@ switch (revoke token, agent or key) stops all calls at the next check.
 ## Leases (the escape hatch)
 
 Not in v0.1. This is the design for a later release; the contract for the code is
-[docs/architecture/leases.md](docs/architecture/leases.md).
+[docs/architecture/leases.md](docs/architecture/leases.md), which says what of
+it is built.
 
 Sometimes an agent really needs a direct token (a build tool that talks to
 GitHub itself). Whimsey has one tool for it, `whimsey.lease`, with these rules:

@@ -31,6 +31,7 @@ recipient file or inside the data directory, stops the backup.
 | the passphrase, the shares, the key file | no key is read. `[key] file` is not opened. The header holds the salt, the iteration count and the check value, which are public by design |
 | a minted token, an agent token, an approval secret | they live in memory only |
 | a held call | `held/` is left out. A held call that was resumed after the backup would otherwise come back as one that was not, and its approval would run it a second time |
+| a lease | `leases/` is left out: what is lent ends at the provider's own expiry, and a restored host neither knows nor revokes it |
 | `whimsey.toml`, the plane token, the TLS key, the recipient file | they belong to the host and name secret files. They come from the operator's own configuration and secret store |
 | the lock, the admin socket, temporary files, other vault generations, last-use times | they are not state a new host needs. A vault generation other than the one `vault.json` names is the leftover of a rekey that was cut short; `backup` says how many it left out |
 

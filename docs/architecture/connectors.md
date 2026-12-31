@@ -75,6 +75,11 @@ what the tool needs, never more than `permissions_max`. Tokens are cached in
 memory per (repository, permissions) until 5 minutes before expiry. Token text
 is treated as opaque: no length or prefix is assumed.
 
+A connection may also [lend](leases.md) a new installation token for the
+repositories and permissions of a grant. That token is never taken from the
+cache or put in it. Only such a connection may name `contents = "write"` in
+`permissions_max`: no tool writes contents.
+
 **Host:** `https://api.github.com`, or an operator's own host.
 
 ```toml
@@ -620,8 +625,9 @@ was named, and a token exchange that may be a GET for `/me` and the list of site
 
 ## Release 0.3: AWS, Cloudflare and leases
 
-The pages are the contract for the code. The connectors are built and `early`;
-short leases are not built.
+The pages are the contract for the code. The connectors are built and `early`.
+Short leases are built for GitHub and `early`; AWS and Cloudflare leases are not
+built.
 
 | Connector | Page | Provider | Package | Fake |
 |---|---|---|---|---|

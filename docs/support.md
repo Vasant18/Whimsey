@@ -53,6 +53,7 @@ Today:
 | `whimsey.checkpoint` | 1 | a checkpoint of the chain | no change |
 | `whimsey.keys` | 1 | the public checkpoint keys | no change |
 | `whimsey.held` | 1 | a call that waits for a person | no change |
+| `whimsey.lease` | 1 | a live lease, sealed | none; it is new in 0.3 |
 | `whimsey.taint`, `whimsey.limits`, `whimsey.entries` | 1 | the state of the broker | no change |
 | `whimsey.export`, `whimsey-export` | 1 | a break-glass export | no change |
 | `whimsey-share` | 1 | a Shamir share | no change |
@@ -67,6 +68,13 @@ Today:
 and does not unseal a vault that holds an AWS access key. It also adds the
 connector `cloudflare` and the bound `zones`, which an earlier release refuses in
 the same way. A Cloudflare token is an `api-key`, so it changes no vault format.
+
+GitHub leases, also 0.3, add the `[lease]` table to `whimsey.connection`, the
+keys `lease_id` and `lease_ends_ms` to `whimsey.held` for a lease call, the
+record kinds `lease.issued`, `lease.expired` and `lease.revoked` to
+`whimsey.record`, and `write` for `contents` in `permissions_max` of a
+connection that lends. An earlier release refuses each of them. Before going
+back to one, revoke the live leases, which it neither knows nor revokes.
 
 The HTTP API is under the path `/v1`.
 

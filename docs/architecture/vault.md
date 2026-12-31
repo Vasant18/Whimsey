@@ -12,10 +12,12 @@
 | `oauth-client` | client ID, client secret | client-credential tokens |
 | `aws-access-key` | a long-term IAM access key: its ID and secret | sign `AssumeRole` |
 | `signing-key` | the chain's Ed25519 checkpoint key | sign checkpoints |
-| `held-key` | a random 256-bit key | wrap the data key of each held call |
+| `held-key` | a random 256-bit key | wrap the data key of each held call and each lease |
 
 Minted tokens (App JWT, installation token, access token) live only in memory
-and are dropped at expiry, seal or exit.
+and are dropped at expiry, seal or exit. A token lent with a
+[lease](leases.md) is the exception: it is sealed in `leases/` until it is
+revoked.
 
 ## Sealing
 

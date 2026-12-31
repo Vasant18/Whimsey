@@ -228,6 +228,26 @@ The helper runs on the client's host and is described in [login-helper.md](login
 | A helper's tokens end at once when its key is removed, and a token is held to its scopes | `TestRemovingTheKeyEndsTheTokens` | `contracttest` |
 | The helper holds no provider credential: it imports none of the packages that do | `TestTheHelperHoldsNoProviderCredential` | `archtest` |
 
+## Leases
+
+The contract is [leases.md](leases.md); these rows hold the part that is built,
+GitHub.
+
+| Invariant | Test | Where |
+|---|---|---|
+| The shipped policies deny a lease, and it asks even where allowed | `TestLeasesAreDeniedThenAsk` | `shield` |
+| Only a listed agent gets a grant, and a grant wider than its connection does not load | `TestAGrantStaysWithinItsConnection` | `config` |
+| A GitHub grant without repositories or permissions, or with an empty one, does not load | `TestAGitHubGrantNamesBothBounds` | `config` |
+| A tainted session gets no lease, at the call and at resume | `TestNoLeaseForATaintedSession` | `broker` |
+| What is lent is new: not the cached token and never a stored credential | `TestALeaseNeverLendsAStoredCredential` | `broker` |
+| The value is in one answer: not in the record, the held call, a report or a second resume | `TestALeaseValueIsSentOnce` | `broker` |
+| Nothing is sent if the lease was not sealed and recorded | `TestNoLeaseWithoutARecord` | `broker` |
+| The value is recognised until the lease ends, across a restart | `TestALeaseValueStaysKnownAfterRestart` | `broker` |
+| An overdue lease is revoked when the vault opens | `TestOverdueLeasesAreRevokedFirst` | `broker` |
+| A token with more than the grant is revoked and not lent | `TestGitHubThatGrantsMoreIsRevoked` | `broker` |
+| What is revoked, removed or changed while a lease is being made stops it | `TestARevokeDuringAnIssueLendsNothing` | `broker` |
+| A lease file is sealed and a changed one is refused | `TestLeaseFilesAreSealed` | `lease` |
+
 ## Release 0.2
 
 The guard read, the documents of Atlassian, the login helper and the connectors

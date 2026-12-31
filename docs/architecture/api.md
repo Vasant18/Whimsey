@@ -29,6 +29,7 @@ API on a unix socket. Bodies are in
 | `POST /v1/call` | one call | 200 done, or 202 pending |
 | `GET /v1/calls/{id}?wait=N` | state of a held call; `N` 0 to 60 seconds; runs nothing | 200 status |
 | `POST /v1/calls/{id}/resume` | run an approved held call, once | 200 done, or 202 pending |
+| `POST /v1/connections/{connection}/lease` | ask for a [lease](leases.md): `{"grant", "minutes", "reason"}` | 202 pending, then 200 done on resume |
 | `GET /healthz` | the process is up | 200 |
 | `GET /readyz` | unsealed, chain writable, AgentShield reachable | 200, or 503 with one reason code |
 | `GET /.well-known/oauth-protected-resource` | RFC 9728 metadata naming AgentShield as issuer | 200 |
@@ -47,6 +48,32 @@ POST /v1/call
 {"status":"pending_approval","call_id":"call_4be1…","approval":"apr_9f2c…",
  "expires_ms":1798383600000}
 ```
+
+## Leases
+
+```
+POST /v1/connections/github/lease
+{"grant":"push-fix","minutes":20,"reason":"push the fix for the login page"}
+
+202
+{"status":"pending_approval","call_id":"call_4be1…","approval":"apr_9f2c…",
+ "expires_ms":1798383600000}
+
+POST /v1/calls/call_4be1…/resume
+
+200
+{"status":"done","call_id":"call_4be1…","untrusted":false,"truncated":false,
+ "result":{"lease_id":"call_4be1…","provider":"github","grant":"push-fix",
+           "token":"…","repositories":["acme/support"],
+           "permissions":{"contents":"write"},"ends_ms":1798384800000}}
+```
+
+This answer is the only place the token appears. A second resume is
+`already_run`, and the status of the call holds `lease_id` and `lease_ends_ms`.
+A lease is refused without asking with `denied` for a tainted session, and with
+`rate_limited` when the agent already holds one on the connection, ten are live,
+or the day's external writes are used up. A grant that does not list the agent
+is `not_found`.
 
 ## Errors
 
@@ -98,7 +125,7 @@ holds every kind of answer to the published schema.
 | Method | Answer |
 |---|---|
 | `server/discover` | `supportedVersions`, the `tools` capability, instructions; server name and version in `_meta` |
-| `tools/list` | tools the token's scopes allow, named `<connection>.<tool>` and sorted, then the two built in; one page, `ttlMs` 0, `cacheScope` private |
+| `tools/list` | tools the token's scopes allow, named `<connection>.<tool>` and sorted, then `whimsey.lease` if a grant lists the agent, then the two built in; one page, `ttlMs` 0, `cacheScope` private |
 | `tools/call` | the result, the pending notice, or an error result |
 
 The two built-in tools act only on the caller's own held calls:
@@ -107,6 +134,10 @@ The two built-in tools act only on the caller's own held calls:
 |---|---|
 | `whimsey.wait {call_id, seconds?}` | reports, as `GET /v1/calls/{id}?wait=seconds`; `seconds` 0 to 60, 0 if not given |
 | `whimsey.resume {call_id}` | runs an approved call, as `POST /v1/calls/{id}/resume` |
+
+A third tool, `whimsey.lease {connection, grant, minutes, reason}`, asks for a
+[lease](leases.md) as `POST /v1/connections/{connection}/lease` does. A lease
+call is held like any other; `whimsey.resume` answers once with the credential.
 
 ### What a request must hold
 
@@ -186,6 +217,7 @@ admin in v0.1.
 | `POST /admin/reload` | `reload`, `connector enable`, `connector disable` |
 | `GET /admin/calls`, `POST /admin/calls/{id}/resolve` | `calls` |
 | `GET /admin/taint`, `DELETE /admin/taint/{agent}` | `taint` |
+| `GET /admin/leases`, `POST /admin/leases/revoke?id=…` or `?all=true` | `lease list`, `lease revoke` |
 | `POST /admin/vault/rekey` | `vault rekey` |
 | `POST /admin/vault/export` | `vault export`: a body of `{"token": …, "resume": …}`; answers that the export is held, or gives the sealed file in base64 |
 | `POST /admin/log/rotate-key` | `log rotate-key` |

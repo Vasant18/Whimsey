@@ -2,8 +2,13 @@
 
 This page is the contract for leases: lending an agent a credential for a short
 time, for a tool that cannot go through a broker, such as `git` or the `aws`
-command. Nothing here is built. It settles the sketch in
+command. It settles the sketch in
 [DESIGN.md](../../DESIGN.md#leases-the-escape-hatch).
+
+GitHub leases are built and `early`: they have run against the fake GitHub and
+a real AgentShield, not against GitHub. AWS and Cloudflare leases are not built:
+a connection of any connector but `github` that has a `[lease]` table is refused
+when it is loaded.
 
 A lease is the one crossing of the rule that no credential reaches an agent.
 What is lent is minted for the lease, narrow and short. A stored credential is
@@ -76,10 +81,15 @@ permission_groups = ["0123456789abcdef0123456789abcdef"]
 ```
 
 A grant is never wider than the connection: its resources are within the
-bounds, its GitHub permissions within `permissions_max`. An AWS grant takes the
-same three resource kinds as the AWS connectors and becomes a session policy by
-the same code. `max_minutes` is 60 at most, and 15 at least for AWS. A grant that
-breaks any of this is refused when the file loads.
+bounds, its GitHub permissions within `permissions_max`, and the agents it lists
+are ones the connection admits. An AWS grant takes the same three resource kinds
+as the AWS connectors and becomes a session policy by the same code.
+`max_minutes` is 60 at most, at least 1, and 15 at least for AWS. A connection
+has at most 32 grants. A grant that breaks any of this is refused when the file
+loads.
+
+No GitHub tool writes repository contents, so `permissions_max` takes
+`contents = "write"` only on a connection that has a `[lease]` table.
 
 A GitHub grant **must** name both `repositories` and `permissions`. A grant that
 lacks either, or has an empty one, does not load: GitHub gives a token everything
@@ -103,8 +113,11 @@ control, direction or zero-width character, and is shown to the approver as the
 agent's own words.
 
 The effect, which is what a person approves: `grant`, `minutes`, the provider,
-and the grant's resources and permissions written out. No key of it matches
-AgentShield's secret-name pattern.
+the grant's repositories and permissions written out, the agent's reason as
+`agent_says`, and `warning`, Whimsey's own words that no tool stands between.
+Its risk is `irreversible` and it is external, so no list of unattended tools
+reaches it. The reason is recorded as a hash and a length. No key of the effect
+matches AgentShield's secret-name pattern.
 
 A lease is refused, without asking, when:
 
@@ -113,7 +126,11 @@ A lease is refused, without asking, when:
 - the agent already holds a lease on the connection, or ten are live;
 - it is over the limit of external writes, which a lease counts against.
 
-Taint is checked again when an approved call resumes.
+A grant that does not list the agent is not found, as a connection is. All of
+this is checked again when an approved call resumes, and taint once more just
+before the answer: a session tainted while the credential was being made gets
+nothing, and the credential is revoked. A resume refused for taint ends the held
+call.
 
 ## Issuing
 
@@ -130,12 +147,26 @@ After the approval is spent and the intent is on disk, in this order:
 4. The answer carries the credential.
 
 If 2 or 3 fails, Whimsey revokes what it minted where it can, answers an error
-and sends nothing. If Whimsey stops between 1 and 2, the call is
-`outcome_unknown`; the credential is lost and ends at the provider's own expiry
-(Cloudflare's token is named `whimsey-lease-<call ID>` so that it can be found).
+and sends nothing; a revoke that fails is kept in `leases/` and tried again. If
+Whimsey stops between 1 and 2, the call is `outcome_unknown`; the credential is
+lost and ends at the provider's own expiry (Cloudflare's token is named
+`whimsey-lease-<call ID>` so that it can be found). A lease file with no
+`lease.issued` record was never sent, and is revoked when the vault opens. The
+lease ID is the call ID.
+
+GitHub's answer is held to the grant: the token is for the selected
+repositories asked for and no others, it has no permission beyond those asked
+for but the `metadata: read` that GitHub adds, and it ends within an hour, with
+ten minutes for a clock that differs. A token that fails this is revoked and not
+lent. A token that Whimsey already knows, a stored secret or one of its own, is
+not lent and is not sent back.
+
+The same holds when, between the approval and the answer, the connection
+changes, `whimsey revoke` or `lease revoke --all` runs, the vault is sealed or
+the daily limit is reached: nothing is sent.
 
 The credential is **in that one answer and nowhere else**. The held call's stored
-result holds the lease ID and end time only, so `whimsey.wait`, `GET
+result holds the lease ID and end time only (`lease_id`, `lease_ends_ms`), so `whimsey.wait`, `GET
 /v1/calls/{id}` and a second resume never return it. An answer lost on the way
 is a lease nobody holds: ask again after revoking it.
 
@@ -155,8 +186,16 @@ every answer but the one that lends them. An argument that holds one is refused.
 | `whimsey revoke` of the credential it came from | its leases are revoked first |
 | the grant or connection is removed and the configuration reloaded | the same |
 
-`lease.revoked` says `revoked`, `failed` or `not_possible`. A failed revoke is
-retried until the lease's own end and reported by `whimsey lease list`.
+`lease.revoked` says `revoked`, `failed` or `not_possible`, and `by` what:
+`operator`, `credential`, `configuration`, `restart` or `retry`. A failed revoke
+is retried every 30 seconds, until the lease's own end and on to the provider's
+expiry, since the value works until then; `whimsey lease list` reports it, it
+counts against the limits of live leases, and the scanner knows the value for as
+long. A GitHub revoke answered with 401 is `revoked`: the token no longer works.
+
+A grant that is changed so that it no longer covers what was lent, one that no
+longer lists the agent, a connection with another credential and a connection
+that is removed all end their leases at the reload, or when the vault opens.
 
 No AWS call ends one session, so revoking an AWS lease is `not_possible`.
 `whimsey lease revoke` says so, prints a policy and exits 1, because Whimsey did
@@ -181,7 +220,11 @@ knows nor revokes the leases that were live: they end at the provider's expiry.
 
 **A sealed or stopped Whimsey revokes nothing.** A lease then lasts to the
 provider's expiry: for GitHub up to an hour, whatever its grant said. When the
-vault opens again, leases past their end are revoked first.
+vault opens again, leases past their end are revoked first, before any call is
+served; the revokes get 30 seconds together, and what did not finish is retried.
+A lease file that was changed stops the unseal, as a changed vault does. A lease
+that the records name and whose file is gone is reported as a warning: it cannot
+be revoked.
 
 ## What the record can and cannot say
 
@@ -193,9 +236,10 @@ effects, for the length of the lease.
 
 ## Packages
 
-`internal/lease` (state) holds the sealed lease files. `broker` runs the flow,
-`mint` mints and revokes, `egress` sends. `record.schema.json` and the chain gain
-`lease.issued`, `lease.expired` and `lease.revoked`.
+`internal/lease` (state) holds the sealed lease files
+([format](formats/lease.schema.json)). `broker` runs the flow, `mint` mints and
+revokes, `egress` sends. `record.schema.json` and the chain gain `lease.issued`,
+`lease.expired` and `lease.revoked`.
 
 ## Tests
 

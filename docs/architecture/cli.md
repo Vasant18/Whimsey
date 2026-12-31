@@ -47,6 +47,8 @@ the others work on files.
 | `calls [--pending\|--unresolved]` | server | held calls, never their content | 4 |
 | `calls resolve ID --sent\|--not-sent` | server | closes an unknown outcome after checking at the provider | 1 |
 | `taint list`, `taint clear AGENT` | server | session taint | 4 |
+| `lease list [--json]` | server | live [leases](leases.md): ID, agent, connection and grant, state (`live`, `ending`, `revoke_failed`), end; never what was lent | 4 |
+| `lease revoke ID` / `--all` | server | revokes at the provider and says `revoked` or `failed` for each; a failed one is tried again | 1 a lease was not revoked, or there is no such lease, 4 |
 | `log verify [--key FILE] [--checkpoint FILE] [--decisions FILE] [--accept-unproven FROM-TO:HASH]` | | hashes, links, checkpoint signatures; matches calls to AgentShield decisions | 3 broken, unmatched or unproven |
 | `log show [--since T] [--call ID]`, `log export` | | records; unproven ones are marked and warned about | 2, 3 |
 | `log rotate-key` | server | new checkpoint key | 4 |

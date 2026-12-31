@@ -219,7 +219,7 @@ destinations, so it cannot be moved. Every call is a signed, hash-chained record
 | Signed releases, a published image | planned |
 | Amazon S3 and CloudWatch Logs: list, read, create and log search on listed resources | early |
 | Cloudflare: list DNS records and purge the cache of listed zones | early |
-| Short leases | planned |
+| Short leases on GitHub: a person approves lending a token for a tool such as `git`; off by default | early |
 
 `ready` means tested here, including against a real AgentShield control plane.
 `early` means it has only met fakes, or has had little use.
@@ -256,7 +256,9 @@ is one file that only grows.
 
 **Built to stop:**
 
-- an agent reading a stored credential, or finding one in an answer;
+- an agent reading a stored credential, or finding one in an answer (a
+  [lease](docs/architecture/leases.md), off by default, lends a new short-lived
+  one that a person approves);
 - a call outside the repositories, channels, recipients or operations you list;
 - content an agent reads turning into data sent out without a person seeing it;
 - one approval used twice, or used for something else;

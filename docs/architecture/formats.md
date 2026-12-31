@@ -32,6 +32,7 @@ says what a schema cannot.
 | checkpoint | `whimsey.checkpoint/1` | [checkpoint](formats/checkpoint.schema.json) | chain |
 | public checkpoint keys `chain/keys.json` | `whimsey.keys/1` | [keys](formats/keys.schema.json) | chain |
 | held call | `whimsey.held/1` | [held](formats/held.schema.json) | broker |
+| lease | `whimsey.lease/1` | [lease](formats/lease.schema.json) | broker |
 | taint, counters, last use | `whimsey.taint/1`, `whimsey.limits/1`, `whimsey.entries/1` | [state](formats/state.schema.json) | broker |
 | call tree sent to AgentShield | `tool_version` in the effect | [tree](formats/tree.schema.json) | broker |
 | HTTP API bodies | path prefix `/v1` | [api](formats/api.schema.json) | server |
@@ -64,6 +65,7 @@ writer. `call.guard` is the one record kind that 0.2 adds to the chain; see
     checkpoints.jsonl      one a line
     keys.json              public checkpoint keys
   held/<call id>.json
+  leases/<call id>.json
   state/
     taint.json
     limits.json
@@ -166,6 +168,9 @@ follows a clean shutdown, where the server leaves nothing behind it.
 | `connector.enable`, `connector.disable` | connection, connector, connection_version |
 | `taint.clear` | agent, by |
 | `leak.response`, `leak.effect` | call_id, connection, entry name, encoding |
+| `lease.issued` | lease_id, call_id, agent, connection, grant, ends_ms, fingerprint |
+| `lease.expired` | lease_id, call_id, agent, connection, grant, outcome (`revoked`, `failed`) |
+| `lease.revoked` | lease_id, call_id, agent, connection, grant, outcome, by (`operator`, `credential`, `configuration`, `restart`, `retry`) |
 | `log.key` | both public keys, both key IDs, both signatures |
 | `log.close` | none |
 | `log.recovery` | from, to |
@@ -219,6 +224,24 @@ both seals of a held call is the canonical JSON of:
 ```
 
 `state` and `reason` change during the call's life and are not part of it.
+
+### Leases
+
+A lease file is sealed as a held call is, under the same `held-key`, with its
+own label, so that the box of one is never opened as the other's. The additional
+data of both seals is the canonical JSON of:
+
+```
+["whimsey-lease-v1", "<vault id>", "<call id>", "<agent>", "<connection>",
+ "<grant>", "<credential>", "<provider>", <created_ms>, <ends_ms>,
+ <provider_ends_ms>]
+```
+
+`revoke_failed` and `ended` change during a lease's life and are not sealed.
+The sealed plaintext is one object: `token`, `base_url`, `ca`, `origins`,
+`allow_private`, `repositories` and `permissions`, where `token` and `ca` are
+base64. A lease file that cannot be read stops the start; one that does not
+open stops the unseal.
 
 ## Shamir share
 

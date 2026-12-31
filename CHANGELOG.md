@@ -4,6 +4,16 @@
 
 ### Added
 
+- Short leases on GitHub connections: an agent that a grant lists can borrow a
+  new installation token for named repositories and permissions, for at most an
+  hour, for a tool such as `git`. Leases are off under the shipped policy, every
+  one asks a person, a session that read another's words gets none, and the
+  token is in one answer and nowhere else. `whimsey.lease` over MCP,
+  `POST /v1/connections/{connection}/lease` over HTTP, `whimsey lease list` and
+  `lease revoke`, the records `lease.issued`, `lease.expired` and
+  `lease.revoked`, the `[lease]` table of a connection and six attack
+  scenarios. An earlier release refuses these. It is `early`: no GitHub account
+  was used.
 - Connectors for Amazon S3 (`awss3`: list, read and create objects under listed
   prefixes) and CloudWatch Logs (`awslogs`: read listed log groups). Each call
   uses a 15-minute role session whose policy names only that tool's actions on

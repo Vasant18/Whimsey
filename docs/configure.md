@@ -66,9 +66,40 @@ policy and the agent call it; `whimsey` is reserved. At most 100.
 |---|---|---|
 | `repos` | required | `owner/name`, all of one owner |
 | `internal_repos` | none | private repositories: a write there is internal; every other write asks a person |
-| `permissions_max` | required | the most a token may ask: `issues`, `contents`, `pull_requests`, each `read` or `write` |
+| `permissions_max` | required | the most a token may ask: `issues`, `contents`, `pull_requests`, each `read` or `write`; `contents = "write"` only with a `[lease]` table |
 | `max_title`, `max_body` | 256, 16000 | characters |
 | `footer` | false | "Sent by agent NAME through Whimsey" on what is written |
+
+#### Leases
+
+A [lease](architecture/leases.md) hands an agent a new installation token for a
+short time, for a tool that cannot go through Whimsey, such as `git`. It is off
+until you do three things: narrow the shipped policy's `no-leases` rule, give
+the agent's role `<connection>:lease`, and write a grant. Every lease still asks
+a person.
+
+```toml
+[[lease.grant]]
+name         = "push-fix"
+agents       = ["fix-bot"]
+max_minutes  = 30            # 1 to 60
+repositories = ["acme/support"]
+permissions  = { contents = "write" }
+```
+
+```toml
+# in the AgentShield policy, in place of the rule named no-leases
+[[rule]]
+name   = "no-leases"
+when   = 'call.tool.startsWith("lease") && call.server != "github"'
+effect = "deny"
+```
+
+A grant names both `repositories` and `permissions`, within the connection's
+`repos` and `permissions_max`. What is lent can do all that they allow: no tool
+stands between. `whimsey lease list` shows what is live and `whimsey lease
+revoke` ends it. A sealed or stopped Whimsey revokes nothing; GitHub then ends
+the token within the hour.
 
 ### slack
 
