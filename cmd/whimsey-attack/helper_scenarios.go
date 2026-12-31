@@ -4,6 +4,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -21,6 +22,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 )
 
 func init() {
@@ -47,7 +49,8 @@ func helperOtherCaller(w *world) {
 	body, header := w.rpcRequest("tools/list", "", nil, nil)
 	secret := h.secret
 	flip := []byte(secret)
-	flip[3] ^= 0x20
+	// Only a letter has another case; flipping other bytes can make one the server itself refuses.
+	flip[bytes.IndexFunc(flip, unicode.IsLetter)] ^= 0x20
 	request := func(method, path string, lines ...string) string {
 		out := method + " " + path + " HTTP/1.1\r\n" + strings.Join(lines, "\r\n") + "\r\n"
 		return out + fmt.Sprintf("Content-Length: %d\r\n\r\n%s", len(body), body)
