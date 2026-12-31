@@ -36,6 +36,14 @@ listed test does not exist in the repository once the part that owns it is in.
 | A signing credential cannot be printed or serialised | `TestASigningTokenCannotBePrinted` | `egress` |
 | An AWS answer with a directive, a repeated element that is used or too much depth is refused | `TestHostileXMLIsRefused` | `awsxml` |
 | An AWS access key that is erased is never reported as ended at AWS | `TestAnAccessKeyIsErasedAndSaidToStay` | `broker` |
+| An AWS session is asked for with a policy naming only one tool's actions and the listed resources | `TestTheSessionPolicyHoldsOnlyTheBounds` | `mint` |
+| No argument of a call changes a session policy | `TestNoArgumentReachesASessionPolicy` | `broker` |
+| An AWS bound with a wildcard or variable, or a policy too long, is refused at load | `TestAWildcardBoundIsRefused` | `config` |
+| A changed bound is never served by a kept AWS session | `TestAChangedBoundMakesANewSession` | `mint` |
+| A refusal of the session policy fails the call, and no session is asked for without one | `TestNoSessionWithoutAPolicy` | `mint` |
+| An object key or prefix outside the bounds, or with `..`, is refused before any request | `TestObjectKeysStayInTheirPrefix` | `awss3` |
+| `put_object` cannot replace an object | `TestPutNeverReplaces` | `awss3` |
+| The AWS access key and a session's three parts appear in no response, log or record | `TestNoAWSCredentialLeaves` | `broker` |
 | A replaced refresh token keeps the form its provider is asked in | `TestTheFormOfARequestSurvivesAReplacedToken` | `vault` |
 | A refresh token the provider cannot revoke is erased, and the provider is said to be not reached | `TestARefreshTokenWithNoRevokeEndpointIsErasedAndSaidToLive` | `broker` |
 

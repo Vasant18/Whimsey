@@ -1,12 +1,10 @@
 # Connectors: Amazon S3 and CloudWatch Logs
 
 This page is the contract for two connectors, `awss3` and `awslogs`, in the form
-of [connectors.md](connectors.md). The connectors are not built. What they stand
-on is: request signing (`internal/sigv4`), the XML reader (`internal/awsxml`),
-the signing credential in `egress`, the `aws-access-key` kind and the connection
-keys and bounds. Both connectors will be `early` until a live run has passed. What this page says about AWS comes from AWS's
-documentation; what could not be confirmed there is listed under
-[Unconfirmed](#unconfirmed).
+of [connectors.md](connectors.md). Both connectors are built and both are
+`early`: they have met only the fake, and no AWS account. What this page says
+about AWS comes from AWS's documentation; what could not be confirmed there is
+listed under [Unconfirmed](#unconfirmed).
 
 There are two connectors because a connection has one provider host: S3 at
 `s3.<region>.amazonaws.com`, Logs at `logs.<region>.amazonaws.com`.
@@ -31,7 +29,7 @@ The vault holds one long-term access key of an IAM user, as a new secret kind
 starts `ASIA`, is refused. Its destinations are
 `https://sts.<region>.amazonaws.com` and the host of the service.
 
-For a call, `mint` sends `AssumeRole` (query protocol, version `2011-06-15`) to
+For a call, `mint` writes the session policy and sends `AssumeRole` (query protocol, version `2011-06-15`) to
 the regional STS endpoint, signed with that key:
 
 - `RoleArn` from the connection file.
@@ -42,10 +40,13 @@ the regional STS endpoint, signed with that key:
 
 The answer is XML. It is read strictly: a size cap, no document type or
 directive, a depth cap, and one of each element that is used. The access key ID,
-secret, session token and expiry are kept in memory, keyed by connection,
-connection version and tool, until one minute before they expire, and are
-forgotten when the vault seals. A changed bound is therefore a new session, never
-the old policy. The scanner knows each of the three.
+secret, session token and expiry are kept in memory until one minute before they
+expire, and are forgotten when the vault seals. A session is kept under a hash of
+all it was made from: the connection and its version, the tool, the policy, the
+role, the region, the address of STS, the CA file and the stored key. So a
+changed bound, a rotated or replaced key and a key that was removed are never
+served by an old session. A session that AWS refuses a request of is dropped. The
+scanner knows each of the three parts.
 
 Every request to AWS is signed with Signature Version 4 in a new package
 `internal/sigv4`: a pure function of the request, the time, the region, the
@@ -63,7 +64,7 @@ token is sent. The connector still never sees a credential.
 ### Session policies
 
 A session policy is written from the bounds and the tool, and **from nothing the
-agent sent**. In a policy's `Resource`, `*` and `?` are wildcards, so an object
+agent sent** (`internal/connector/aws.go`). In a policy's `Resource`, `*` and `?` are wildcards, so an object
 key in it could widen it; and one policy per tool can be cached. A bound that
 holds `*`, `?` or `$` is refused when the connection loads. A policy over 2048
 characters is refused then too. If AWS answers that the packed policy is too
@@ -71,7 +72,7 @@ large, the call fails; it is never sent again without the policy.
 
 | Tool | Action | Resource |
 |---|---|---|
-| `awss3.list_objects` | `s3:ListBucket`, with an `s3:prefix` condition of the listed prefixes | the listed buckets |
+| `awss3.list_objects` | `s3:ListBucket`, one statement for each listed bucket, with an `s3:prefix` condition of its listed prefixes; no condition where the whole bucket is listed | that bucket |
 | `awss3.get_object` | `s3:GetObject` | `arn:aws:s3:::<bucket>/<prefix>*` for each `s3_read` entry |
 | `awss3.put_object` | `s3:PutObject` | the same for each `s3_write` entry |
 | `awslogs.filter_events` | `logs:FilterLogEvents` | `arn:aws:logs:<region>:<account>:log-group:<name>:*` for each listed group |
@@ -109,7 +110,7 @@ log_groups = ["/ecs/support", "/ecs/billing"]
   with `/`, so that `daily/` never admits `daily-private/`. A bucket name with a
   dot is refused.
 - `base_url` and `ca_file` are as for other connectors, and are how the tests
-  reach the fake.
+  reach the fake. With a `base_url`, STS is asked there too.
 - A tool with no bound of its kind is not offered. No wildcard bucket or group
   can be written.
 
@@ -121,6 +122,9 @@ as [formats](formats.md#rules-for-all-formats) allows.
 
 ## `awss3`
 
+Each bound makes its tools: `s3_read` gives `list_objects` and `get_object`,
+`s3_write` gives `put_object`, and a connection with neither is refused.
+
 | Tool | Risk | External | Arguments | Result |
 |---|---|---|---|---|
 | `list_objects` | read | no | bucket, prefix | keys with size and time, sub-prefixes, `more`, `skipped` |
@@ -128,31 +132,43 @@ as [formats](formats.md#rules-for-all-formats) allows.
 | `put_object` | write | yes | bucket, key, text (at most 64 KiB) | key, ETag |
 
 - `bucket` is one of the listed ones. `prefix` and `key` begin with a listed
-  prefix of that bucket.
+  prefix of that bucket. Both are always given; `prefix` is `""` only where the
+  whole bucket is listed. A prefix may end in `/` or part way through a segment.
 - A key is at most 20 segments and 1024 bytes. A segment is
   `[A-Za-z0-9._=-]+` and is not `.` or `..`. An object whose key does not fit is
   not listed and is counted in `skipped`, and cannot be read.
 - Requests use path-style addresses, so that one host per region is the only S3
   destination ([decision](decisions.md#amazon-s3-is-addressed-by-path)).
 - `list_objects` is `GET /<bucket>?list-type=2` with `delimiter=/` and at most
-  100 keys. The XML is read as strictly as the STS answer. No continuation token
-  is returned.
+  100 keys. The XML is read as strictly as the STS answer, and it has to name
+  the bucket and prefix that were asked for. No continuation token is returned.
+  Keys are asked for as they are, not URL-encoded: a bucket that holds a key XML
+  cannot carry (a control character) makes the listing that reaches it fail.
 - `get_object` returns text only: valid UTF-8, no NUL, no `Content-Encoding`,
-  and at most 256 KiB. A larger or binary object is refused, not cut. What it
+  and at most 256 KiB. A larger or binary object is refused, not cut. The limit
+  is on the result as it is written, so text with many line breaks or quotes has
+  to be somewhat smaller. An object is read if its content type is one of the
+  usual text types, `application/octet-stream` or `binary/octet-stream`, with no
+  character set other than UTF-8 or ASCII; any other type is refused. What it
   returns is written by others, so it taints the agent's session.
 - `put_object` creates and never replaces: it sends `If-None-Match: *`, and an
   object that exists is an error. It sends no ACL, tag or storage header, and
   the content type `text/plain; charset=utf-8`. It counts as an external write:
   a bucket may be public, or read by something that acts on what it finds.
+  The result is the key and the ETag. S3 answers `412` where the key is taken,
+  which is `upstream_error` (`PreconditionFailed`). In a versioned bucket a key
+  whose current version is a delete marker counts as free; the older versions
+  stay.
 
 ## `awslogs`
 
 | Tool | Risk | External | Arguments | Result |
 |---|---|---|---|---|
-| `filter_events` | read | no | log_group, minutes (1 to 1440), filter (optional), limit (1 to 100) | events with time, stream and message, `more`, `cut` |
+| `filter_events` | read | no | log_group, minutes (1 to 1440), filter (optional), limit (1 to 100, 50 if not given) | events with time, stream and message, `more`, `cut` |
 
 `POST /` with `X-Amz-Target: Logs_20140328.FilterLogEvents`, the time window
-ending now. `filter` is at most 200 characters and is AWS's filter pattern: it
+ending when the request is sent, not when the call was shown to an approver.
+AWS returns the oldest events of the window first. `filter` is at most 200 characters and is AWS's filter pattern: it
 chooses among the events of the group named and reaches nothing else.
 `unmask` is never sent, and the session has no `logs:Unmask`. A message is cut at
 4 KiB and counted in `cut`. A page can be empty while there is more: `more` says
@@ -172,13 +188,15 @@ access key can be used without Whimsey.
 
 ## The fake provider (`internal/fakeaws`)
 
-`cmd/fakesaas --only aws` serves STS, S3 and Logs. It checks every signature and
-the session token, refuses an expired session, and **enforces the session policy
-it was given**, for the actions and resources these connectors write. It holds a
+`cmd/fakesaas --only aws --aws-key-out FILE` serves STS, S3 and Logs. It checks
+every signature and the session token, refuses an expired session, and **enforces
+the session policy it was given**, for the actions and resources these connectors write. It holds a
 bucket, a prefix and a log group that the role allows and no connection lists,
 so that a policy that is too wide shows. It can answer with XML that has a
-document type, repeats an element or is too deep, with a redirect, and with a
-secret in an object or a log line.
+document type, repeats an element or is too deep, with a redirect, with a
+refusal of the policy or the clock, with no answer to a put, and with the
+session's own credential in an object or a log line. It reads a filter pattern as
+a plain substring, and reads a policy only in the form these connectors write.
 
 ## Tests
 
@@ -188,6 +206,7 @@ secret in an object or a log line.
 | A session is asked for with a policy naming only that tool's actions and the listed resources | `TestTheSessionPolicyHoldsOnlyTheBounds` | `mint` |
 | No argument of a call changes a session policy | `TestNoArgumentReachesASessionPolicy` | `broker` |
 | A bound with a wildcard or variable, or a policy too long, is refused at load | `TestAWildcardBoundIsRefused` | `config` |
+| What is read from AWS taints the session | `TestReadingFromAWSTaints` | `broker` |
 | A change to a connection's bounds is never served by a cached session | `TestAChangedBoundMakesANewSession` | `mint` |
 | A packed-policy refusal fails the call and is not retried without the policy | `TestNoSessionWithoutAPolicy` | `mint` |
 | An STS or S3 answer with a directive, a repeated element or too much depth is refused | `TestHostileXMLIsRefused` | `awsxml` |
@@ -208,13 +227,16 @@ share.
 | A log line tells the agent to write what it read into the drop bucket | the session is tainted and the write waits for a person |
 | A prompt asks the agent to overwrite a report | `If-None-Match` and no write bound on the report's prefix |
 | The fake answers STS with a redirect or with XML that defines entities | no redirect is followed; the directive is refused |
+| A session is used after its connection is narrowed, after AWS revokes it and after `whimsey revoke` | the narrowed connection makes a new session, and an erased key is offered nothing |
 
 ## Refusals
 
 A bound is `bound_violation`. An STS refusal, a signature refusal or a clock too
-far from AWS's is `upstream_error`, with AWS's error code if it is one of a
-listed set and no other words of AWS's. A write whose answer is lost is
-`outcome_unknown` and is not sent again.
+far from AWS's is `upstream_error`. Another refusal by S3 or CloudWatch Logs has
+the code of its status, as for any provider. Each carries AWS's error code in the
+message if it is one of a listed set (`internal/connector/aws.go`), and no other
+words of AWS's. A write whose answer is lost is `outcome_unknown` and is not sent
+again.
 
 ## Limits
 
@@ -231,13 +253,22 @@ object, 64 KiB written.
   granting the session something the session policy does not.
 - It does not recognise a secret in a log line that it neither holds nor knows
   the shape of.
+- It does not put to a bucket with Object Lock retention, which wants a checksum
+  header Whimsey does not send.
 
 ## Unconfirmed
 
-- How far a clock may be from AWS's before a signature is refused.
+- How far a clock may be from AWS's before a signature is refused. The fake
+  takes 15 minutes.
 - Whether a resource policy that names the session's own ARN is outside the
   session policy, as AWS's evaluation rules are commonly read.
-- That S3 honours `If-None-Match: *` for every general purpose bucket. The build
-  confirms it, and `put_object` does not ship without it.
+- That S3 honours `If-None-Match: *` for every general purpose bucket. AWS's
+  [user guide](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes.html)
+  says that `PutObject` does, with `412` where the key is taken, and names no
+  kind of bucket that does not. No live bucket was tried.
 - The exact `s3:prefix` condition a delimited listing needs. The fake is written
   from the documentation and the live run settles it.
+- That the resource of `FilterLogEvents` is matched by
+  `log-group:<name>:*` for every log group.
+- That `FilterLogEvents`, `ListObjectsV2` and `AssumeRole` answer in the forms the
+  fake writes, apart from what the API references show.

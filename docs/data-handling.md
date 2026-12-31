@@ -79,12 +79,15 @@ length (`internal/broker/records.go#redacted`):
 | Slack | `text` |
 | Jira | `description`, `body` |
 | Confluence | `body` |
+| Amazon S3 | `text` |
 | Your own API | `query`, `body` |
 
 Everything else in the effect is recorded as it is, among it: addresses of
 senders, recipients and attendees, repository, file path and branch names,
 channel IDs, the summary of a Jira issue, the title of a Confluence page, the
-words of a Jira or Confluence search and the path values of your own API.
+words of a Jira or Confluence search, S3 bucket names, keys and prefixes, the
+name and filter pattern of a log group search and the path values of your own
+API.
 
 A call that had no valid token, and some other refusals, are only counted and
 written as a sum (`TestRefusalsAreCountedAndSummarised`).
@@ -105,7 +108,9 @@ you make, holds tokens in memory only, and holds no provider credential
   `TestSecretsNeverReturned`). The data directory alone opens nothing
   (`TestDataDirAloneOpensNothing`).
 - A token minted from a credential. It lives in memory and is dropped when it
-  expires and when the vault is sealed (`internal/broker/admin.go#Seal`).
+  expires and when the vault is sealed (`internal/broker/admin.go#Seal`). The
+  same holds for the three parts of an AWS role session
+  (`internal/mint/aws.go#session`, `TestNoAWSCredentialLeaves`).
 - An agent's token. Records keep its ID, and a held call has no field for it
   (`internal/held/held.go#file`).
 - A provider's answer. It is cut down to the fields of the tool, returned to the
@@ -129,6 +134,7 @@ as long as it is set to.
 | AgentShield, at the address in `whimsey.toml` | the agent's token and the whole call: connection, tool and every value, message bodies included | `internal/shield/client.go#Authorize` |
 | The provider of a connection | the request and the credential for it | `internal/egress/send.go` |
 | A provider's sign-in and token addresses | what the sign-in or refresh needs, and a revocation | `internal/mint` |
+| AWS STS, for `awss3` and `awslogs` | the role to assume, a session name `w-<connection>` that AWS logs, and a policy that names the listed buckets, prefixes and log groups | `internal/mint/aws.go#assume` |
 | The agent that called | the provider's answer, cut down to the fields of the tool | `internal/respond` |
 | AgentShield and Whimsey, from `whimsey-login` | a signed request for a token, then the agent's calls with that token | `internal/login/helper.go` |
 

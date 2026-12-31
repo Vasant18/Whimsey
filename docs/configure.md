@@ -138,6 +138,35 @@ transition, a delete or a mention. See
 Every write is external unless its project or space is listed as internal, so
 a forgotten line asks a person. A document is plain text in both directions.
 
+### awss3 and awslogs
+
+Both are `early`: they have only met a fake AWS. Each connection is for one
+region and one role, is `mode = "shared"`, and names a stored
+`aws-access-key`, whose one permission at AWS should be `sts:AssumeRole` on that
+role. See [connectors-aws.md](architecture/connectors-aws.md).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `region` | required | a commercial region, such as `eu-west-1`; GovCloud and China regions are refused |
+| `role_arn` | required | the role a session is made of |
+| `s3_read` (awss3) | none | what may be listed and read, as `bucket/` or `bucket/prefix/`; with none, there is no `list_objects` or `get_object` |
+| `s3_write` (awss3) | none | where new objects may be made, in the same form; with none, there is no `put_object` |
+| `log_groups` (awslogs) | required | the log groups that may be read, by name |
+
+No bound takes a wildcard. Together they must make a session policy of at most
+2048 characters for each tool. Add the key with the addresses of STS and of the
+service, one `--origin` for each:
+
+```
+whimsey cred add aws-support --kind aws-access-key \
+  --origin https://sts.eu-west-1.amazonaws.com \
+  --origin https://s3.eu-west-1.amazonaws.com \
+  --origin https://logs.eu-west-1.amazonaws.com --file key.json
+```
+
+`key.json` holds `access_key_id` and `secret_access_key`; delete it afterwards.
+Every `put_object` is external, so it waits for a person.
+
 ### openapi
 
 `base_url` and `document` (an OpenAPI 3.0 or 3.1 file in JSON) are needed, and

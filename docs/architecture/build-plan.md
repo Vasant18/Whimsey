@@ -127,7 +127,7 @@ tests are the ones named on its page.
 |---|---|---|---|---|---|
 | 0.3 architecture | the three pages, the connector table rows, the decisions, the package additions | the pages are reviewed; the existing tests still pass | 0.1 | 1 | built |
 | Signing groundwork | `internal/sigv4`, `internal/awsxml`, the signing credential in `egress`, the `aws-access-key` kind, the `region` and `role_arn` keys and the AWS bounds in the schemas | the signature examples pass; hostile XML is refused; the existing connectors pass unchanged | 0.3 architecture | 1 | built |
-| Amazon S3 and CloudWatch Logs | `awss3`, `awslogs`, `AssumeRole` in `mint`, `fakeaws` | every tool has golden effects and requests; the fake enforces the session policy; the AWS tests pass | signing groundwork | 2 | not started |
+| Amazon S3 and CloudWatch Logs | `awss3`, `awslogs`, `AssumeRole` in `mint`, `fakeaws` | every tool has golden effects and requests; the fake enforces the session policy; the AWS tests pass | signing groundwork | 2 | built |
 | Cloudflare | `cloudflare`, `fakecloudflare`, the `zones` bound | every tool has golden effects and requests; the Cloudflare tests pass | 0.3 architecture | 1 | not started |
 | GitHub leases | `internal/lease`, the lease flow, the API and MCP tool, `lease list` and `lease revoke`, the three record kinds | the lease tests pass with GitHub; the data-handling page names the new files and says what a lease returns | 0.3 architecture | 2 | not started |
 | AWS and Cloudflare leases | their grants, minting and Cloudflare's deletion | the lease tests pass with both fakes | GitHub leases, both connectors | 1 to 2 | not started |

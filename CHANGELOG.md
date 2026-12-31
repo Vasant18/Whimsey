@@ -4,10 +4,17 @@
 
 ### Added
 
-- Groundwork for AWS. No AWS connector exists yet. The vault takes a long-term
+- Connectors for Amazon S3 (`awss3`: list, read and create objects under listed
+  prefixes) and CloudWatch Logs (`awslogs`: read listed log groups). Each call
+  uses a 15-minute role session whose policy names only that tool's actions on
+  the listed resources. Objects are never replaced or deleted. A fake AWS that
+  checks signatures and enforces the session policy (`fakesaas --only aws`) and
+  six attack scenarios keep them to it. Both are `early`: no AWS account was
+  used.
+- For AWS, the vault takes a long-term
   IAM access key (`cred add --kind aws-access-key`), a connection file has the
   keys `region` and `role_arn` and the bounds `s3_read`, `s3_write` and
-  `log_groups`, and requests can be signed with Signature Version 4. An earlier
+  `log_groups`, and requests are signed with Signature Version 4. An earlier
   release refuses all of these.
 - A support and upgrade policy: which versions get fixes, how file formats
   change, going back to `v0.1.0`, and how a security fix reaches you. See

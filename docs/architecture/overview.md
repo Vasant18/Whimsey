@@ -171,8 +171,8 @@ What changes in the rules above, and nothing else:
 
 ### Release 0.3 additions
 
-`sigv4` and `awsxml` exist. Each of the others goes into the layer table of
-`internal/archtest` with the code that adds it.
+`sigv4`, `awsxml`, `fakeaws`, `awss3` and `awslogs` exist. Each of the others
+goes into the layer table of `internal/archtest` with the code that adds it.
 
 ```
 edge      internal/fakeaws, fakecloudflare    fake providers, as the others
