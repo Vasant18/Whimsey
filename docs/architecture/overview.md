@@ -169,6 +169,26 @@ What changes in the rules above, and nothing else:
   the write. "Everything before record intent works without touching a provider
   credential" stays true.
 
+### Release 0.3 additions
+
+None of these exists yet. Each goes into the layer table of `internal/archtest`
+with the code that adds it.
+
+```
+edge      internal/fakeaws, fakecloudflare    fake providers, as the others
+
+state     internal/lease         sealed lease files
+
+core      internal/sigv4         signs a request; a pure function
+          internal/awsxml        the strict reader of AWS's XML answers
+          internal/connector/awss3, awslogs, cloudflare
+```
+
+`sigv4` takes a key as bytes, so only `egress` and `mint` call it with one (and
+`fakeaws`, with a test key). `egress` stays the only dialer to a provider, STS
+included. A connector stays pure: it names the service and never signs. The flow
+of a lease is `broker`'s; see [leases.md](leases.md).
+
 ## Core types (the contract between parts)
 
 ```go

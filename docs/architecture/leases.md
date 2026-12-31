@@ -1,0 +1,221 @@
+# Short leases
+
+This page is the contract for leases: lending an agent a credential for a short
+time, for a tool that cannot go through a broker, such as `git` or the `aws`
+command. Nothing here is built. It settles the sketch in
+[DESIGN.md](../../DESIGN.md#leases-the-escape-hatch).
+
+A lease is the one crossing of the rule that no credential reaches an agent.
+What is lent is minted for the lease, narrow and short. A stored credential is
+never lent.
+
+## Who can lend
+
+| Provider | What is lent | Narrowed by | Ends | Revoked by Whimsey |
+|---|---|---|---|---|
+| GitHub | a new installation token | repositories and permissions | 1 hour, fixed by GitHub | yes: `DELETE /installation/token`, with the lent token |
+| AWS | a new role session: key ID, secret, session token | a session policy | 15 to 60 minutes | **no**: AWS has no way to end one session |
+| Cloudflare | a new account token | permission groups on listed zones | the lease's end, as `expires_on` | yes: `DELETE /accounts/{account_id}/tokens/{id}` |
+| Slack, Google, Microsoft, Atlassian, OpenAPI | nothing | | | |
+
+A provider that cannot mint something narrow and short lends nothing.
+
+A lent credential can do more than the tools can with the same bounds, because no
+tool stands between. A lent S3 write session can replace an object, which
+`put_object` cannot. A GitHub token with `contents = "write"` can push to any
+branch the repository's own rules leave open. The approver is told this.
+
+## Off until three things say otherwise
+
+1. The shipped policy denies every tool that starts with `lease`, and an allow
+   cannot override a deny in AgentShield. The operator must narrow that rule,
+   for example to
+   `call.tool.startsWith("lease") && call.server != "aws-support"`.
+2. The agent's role must hold `<connection>:lease`.
+3. The connection file must hold a grant that lists the agent.
+
+Then every lease still **asks a person**: its floor is `ask`, which no policy can
+lower.
+
+## Grants
+
+An agent does not compose permissions. It names a grant that the operator wrote
+in the connection file.
+
+```toml
+# in an awss3 or awslogs connection
+[[lease.grant]]
+name        = "read-reports"
+agents      = ["support-bot"]
+max_minutes = 30
+s3_read     = ["acme-reports/daily/"]
+```
+
+```toml
+# in a github connection
+[[lease.grant]]
+name         = "push-fix"
+agents       = ["fix-bot"]
+max_minutes  = 30
+repositories = ["acme/support"]
+permissions  = { contents = "write" }
+```
+
+```toml
+# in a cloudflare connection
+[lease]
+credential = "cloudflare-lease-minter"
+account_id = "0123456789abcdef0123456789abcdef"
+
+[[lease.grant]]
+name              = "edit-dns"
+agents            = ["ops-bot"]
+max_minutes       = 15
+zones             = ["example.com"]
+permission_groups = ["0123456789abcdef0123456789abcdef"]
+```
+
+A grant is never wider than the connection: its resources are within the
+bounds, its GitHub permissions within `permissions_max`. An AWS grant takes the
+same three resource kinds as the AWS connectors and becomes a session policy by
+the same code. `max_minutes` is 60 at most, and 15 at least for AWS. A grant that
+breaks any of this is refused when the file loads.
+
+### The Cloudflare minting token
+
+Making a Cloudflare token needs a token that may make tokens. Cloudflare's
+documentation does not say that such a token is limited to permissions it holds
+itself, so treat it as able to take over the account. That is why it is a
+separate credential that no tool call can use, why a grant's resources are zones
+only, and why an operator who does not need Cloudflare leases should not add it.
+A token Whimsey makes is never given a permission to make or change tokens.
+
+## Asking
+
+`whimsey.lease {connection, grant, minutes, reason}` over MCP, and
+`POST /v1/connections/{connection}/lease` over HTTP. Policy sees the connection
+as the server and `lease` as the tool. `reason` is at most 200 characters with no
+control, direction or zero-width character, and is shown to the approver as the
+agent's own words.
+
+The effect, which is what a person approves: `grant`, `minutes`, the provider,
+and the grant's resources and permissions written out. No key of it matches
+AgentShield's secret-name pattern.
+
+A lease is refused, without asking, when:
+
+- the agent's session is **tainted**: it has read what someone else wrote, and a
+  credential in its hands could be sent anywhere;
+- the agent already holds a lease on the connection, or ten are live;
+- it is over the limit of external writes, which a lease counts against.
+
+Taint is checked again when an approved call resumes.
+
+## Issuing
+
+After the approval is spent and the intent is on disk, in this order:
+
+1. `mint` mints a new credential for this lease. It is never one that Whimsey
+   uses itself and never one from a cache. An AWS session is named
+   `lease-<call ID>`, so that AWS's own log ties its use to the lease.
+2. The lease is sealed to disk in `leases/`, under a key derived as the held
+   calls' is: ID, agent, connection, grant, end time, and what is needed to
+   revoke it and to recognise it.
+3. `lease.issued` is recorded with the lease ID, grant, end time and the
+   credential's fingerprint.
+4. The answer carries the credential.
+
+If 2 or 3 fails, Whimsey revokes what it minted where it can, answers an error
+and sends nothing. If Whimsey stops between 1 and 2, the call is
+`outcome_unknown`; the credential is lost and ends at the provider's own expiry
+(Cloudflare's token is named `whimsey-lease-<call ID>` so that it can be found).
+
+The credential is **in that one answer and nowhere else**. The held call's stored
+result holds the lease ID and end time only, so `whimsey.wait`, `GET
+/v1/calls/{id}` and a second resume never return it. An answer lost on the way
+is a lease nobody holds: ask again after revoking it.
+
+Over MCP the answer is a tool result, so the credential enters the model's
+context. That cannot be helped, and is one more reason a lease always asks.
+
+## While it lives, and after
+
+The lent values are known to the scanner until the lease ends, after a restart
+too: they are loaded from `leases/` when the vault opens. They are removed from
+every answer but the one that lends them. An argument that holds one is refused.
+
+| Ends because | Then |
+|---|---|
+| its time is up | revoked where the provider can; `lease.expired` |
+| `whimsey lease revoke <id>` or `--all` | revoked; `lease.revoked` |
+| `whimsey revoke` of the credential it came from | its leases are revoked first |
+| the grant or connection is removed and the configuration reloaded | the same |
+
+`lease.revoked` says `revoked`, `failed` or `not_possible`. A failed revoke is
+retried until the lease's own end and reported by `whimsey lease list`. For AWS,
+`whimsey lease revoke` says that the session cannot be ended, names the
+console's "Revoke active sessions" on the role, and exits 1.
+
+`leases/` is not in a backup, as `held/` is not. A restored Whimsey neither
+knows nor revokes the leases that were live: they end at the provider's expiry.
+
+**A sealed or stopped Whimsey revokes nothing.** A lease then lasts to the
+provider's expiry: for GitHub up to an hour, whatever its grant said. When the
+vault opens again, leases past their end are revoked first.
+
+## What the record can and cannot say
+
+It says who asked, who approved, what was lent, until when and how it ended.
+It cannot say what was done with the credential: that is in the provider's own
+log. Nor can taint follow it: an agent that reads a hostile page **after** it was
+lent a credential still holds it until the lease ends. A lease gives up the bounds on each call, the taint rules and the record of
+effects, for the length of the lease.
+
+## Packages
+
+`internal/lease` (state) holds the sealed lease files. `broker` runs the flow,
+`mint` mints and revokes, `egress` sends. `record.schema.json` and the chain gain
+`lease.issued`, `lease.expired` and `lease.revoked`.
+
+## Tests
+
+| Invariant | Test | Where |
+|---|---|---|
+| The shipped policies deny a lease, and it asks even where allowed | `TestLeasesAreDeniedThenAsk` | `shield` |
+| Only a listed agent gets a grant, and a grant wider than its connection does not load | `TestAGrantStaysWithinItsConnection` | `config` |
+| A tainted session gets no lease, at the call and at resume | `TestNoLeaseForATaintedSession` | `broker` |
+| What is lent is new: not the cached token and never a stored credential | `TestALeaseNeverLendsAStoredCredential` | `broker` |
+| The value is in one answer: not in the record, the held call, a report or a second resume | `TestALeaseValueIsSentOnce` | `broker` |
+| Nothing is sent if the lease was not sealed and recorded | `TestNoLeaseWithoutARecord` | `broker` |
+| The value is recognised until the lease ends, across a restart | `TestALeaseValueStaysKnownAfterRestart` | `broker` |
+| An overdue lease is revoked when the vault opens | `TestOverdueLeasesAreRevokedFirst` | `broker` |
+| A lease file is sealed and a changed one is refused | `TestLeaseFilesAreSealed` | `lease` |
+| A Cloudflare lease token is for listed zones only and expires | `TestACloudflareLeaseIsZonesAndTime` | `mint` |
+
+`TestNoSecretLeaves` keeps its promise: no **stored** credential is in any
+answer, a lease's included.
+
+### Attack scenarios
+
+| Scenario | Stops because |
+|---|---|
+| A page the agent read tells it to ask for a lease and post it | a tainted session gets none |
+| An agent asks for a grant of another agent, or edits `minutes` upward | the grant's list and its maximum |
+| An agent reads its held call afterwards to get the value again | the stored result holds none |
+| An agent writes its own lent token into an issue | the scanner refuses the argument |
+| Two agents' requests, one approved: the other resumes it | a held call is bound to its agent |
+| A lease is asked in a loop to flood approvers | one live lease per agent and connection, and the limits on held calls |
+
+## What this does not do
+
+No lease of a stored API key, a sign-in or a service account. No renewal: a new
+lease asks again. No IAM actions beyond the connectors' three resource kinds. No
+writing credentials to files or environment for the agent.
+
+## Unconfirmed
+
+- That a Cloudflare permission group for an account or user cannot take effect
+  through a token whose resources are zones. It is checked on a real account
+  before Cloudflare leases are called `verified`.
+- That the value of an expired or deleted Cloudflare token stops working at once
+  and not after a delay.

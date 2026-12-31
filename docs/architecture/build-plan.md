@@ -92,7 +92,7 @@ tests), reviewed before any code, in the same form as [connectors.md](connectors
 | Release | Adds |
 |---|---|
 | 0.2 | Microsoft 365, Jira and Confluence; a signed-login helper for MCP clients. Architecture: [connectors-microsoft.md](connectors-microsoft.md), [connectors-atlassian.md](connectors-atlassian.md), [login-helper.md](login-helper.md). Parts below. |
-| 0.3 | AWS and Cloudflare; short leases for tools that cannot go through a broker |
+| 0.3 | AWS and Cloudflare; short leases for tools that cannot go through a broker. Architecture: [connectors-aws.md](connectors-aws.md), [connectors-cloudflare.md](connectors-cloudflare.md), [leases.md](leases.md). Parts below. |
 | later | KMS key source, chain anchoring, tenants, a web page for connecting accounts |
 
 ### Whimsey 0.2
@@ -117,6 +117,25 @@ Jira with Confluence run together once the groundwork is merged. The attack
 suite follows the connectors and the helper. Packaging comes last. The longest
 chain is the groundwork, one connector part, the attack suite and packaging:
 4 to 6 sessions.
+
+### Whimsey 0.3
+
+The architecture is written first and reviewed before any code. Each part's
+tests are the ones named on its page.
+
+| Part | Builds | Done when | Needs | Sessions | Status |
+|---|---|---|---|---|---|
+| 0.3 architecture | the three pages, the connector table rows, the decisions, the package additions | the pages are reviewed; the existing tests still pass | 0.1 | 1 | built |
+| Signing groundwork | `internal/sigv4`, `internal/awsxml`, the signing credential in `egress`, the `aws-access-key` kind, the `region` and `role_arn` keys and the AWS bounds in the schemas | the signature examples pass; hostile XML is refused; the existing connectors pass unchanged | 0.3 architecture | 1 | not started |
+| Amazon S3 and CloudWatch Logs | `awss3`, `awslogs`, `AssumeRole` in `mint`, `fakeaws` | every tool has golden effects and requests; the fake enforces the session policy; the AWS tests pass | signing groundwork | 2 | not started |
+| Cloudflare | `cloudflare`, `fakecloudflare`, the `zones` bound | every tool has golden effects and requests; the Cloudflare tests pass | 0.3 architecture | 1 | not started |
+| GitHub leases | `internal/lease`, the lease flow, the API and MCP tool, `lease list` and `lease revoke`, the three record kinds | the lease tests pass with GitHub; the data-handling page names the new files and says what a lease returns | 0.3 architecture | 2 | not started |
+| AWS and Cloudflare leases | their grants, minting and Cloudflare's deletion | the lease tests pass with both fakes | GitHub leases, both connectors | 1 to 2 | not started |
+| Attack suite additions | the scenarios on the three pages | every new scenario passes; written by someone who did not write the part it attacks | connectors, leases | 1 | not started |
+| Packaging and docs | demo, README, configure, operate and data-handling pages, diagrams | the demo runs from a clean clone with the fakes | all above | 1 | not started |
+| Real accounts for 0.3 | one run of each tool and lease against throwaway AWS, Cloudflare and GitHub accounts, by the owner | every tool ran once for real, or stays `early` with the reason | all code parts | 1 | not started |
+
+Signing groundwork, Cloudflare and GitHub leases can run together.
 
 ## Ready to sell (1.0)
 

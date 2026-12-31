@@ -18,6 +18,8 @@ connector is labelled `early` until a live run has passed.
 | Microsoft 365, delegated (`early`, 0.2) | scopes by kind of data; the person's own reach; nothing on recipients | mailbox, folders, recipients, attendees, calendars, sizes, plain text, rate |
 | Microsoft 365, app-only (`early`, 0.2) | tenant-wide unless an Exchange role assignment limits it to some mailboxes | the one mailbox, then the same as delegated |
 | Jira and Confluence (`early`, 0.2) | scopes by kind of data and operation, site by cloud ID; **no** project or space in a scope | projects, spaces, issue types, search form, plain documents, no delete, update or transition |
+| Amazon S3 and CloudWatch Logs (0.3, not built) | a role session with a session policy, 15 minutes or more | buckets, prefixes, log groups, key form, sizes, text only, no replace or delete |
+| Cloudflare (0.3, not built) | a token with chosen permissions on chosen zones | zones, hosts and paths of a purge, no record changes |
 
 Where the provider cannot narrow, a stolen access token would be broader than
 the policy. Whimsey never hands one out, so the narrowing that matters is here.
@@ -616,11 +618,32 @@ was named, and a token exchange that may be a GET for `/me` and the list of site
 - A tool that returns text someone else wrote is marked untrusted, as the others.
 - The connector registry gets one line for each, merged by hand.
 
+## Release 0.3: AWS, Cloudflare and leases
+
+The pages are written and no code is. They are the contract for the code.
+
+| Connector | Page | Provider | Package | Fake |
+|---|---|---|---|---|
+| `awss3`, `awslogs` | [connectors-aws.md](connectors-aws.md) | Amazon S3 and CloudWatch Logs, by a role session | `internal/connector/awss3`, `awslogs`, and the shared `internal/sigv4`, `internal/awsxml` | `internal/fakeaws` |
+| `cloudflare` | [connectors-cloudflare.md](connectors-cloudflare.md) | Cloudflare, by a restricted token | `internal/connector/cloudflare` | `internal/fakecloudflare` |
+
+[Short leases](leases.md) are not a connector: they lend a minted credential on a
+GitHub, AWS or Cloudflare connection.
+
+What the release changes in what exists:
+
+- `egress` gains a signing credential of three parts next to the one-header one,
+  under the same seal of origins.
+- A connector may say its credential is attached as `sigv4`, with a service name.
+- The vault gains the secret kind `aws-access-key`; a connection the keys
+  `region`, `role_arn` and `lease`, and the bounds `s3_read`, `s3_write`,
+  `log_groups` and `zones`.
+- The chain gains `lease.issued`, `lease.expired` and `lease.revoked`.
+
 ## Later connectors
 
-AWS and Cloudflare come after 0.2. A new connector adds a package under
-`internal/connector/`, a fake in `cmd/fakesaas`, rows in this table and cases in
-the attack suite.
+A new connector adds a package under `internal/connector/`, a fake in
+`cmd/fakesaas`, rows in this table and cases in the attack suite.
 
 ## Live self-test
 

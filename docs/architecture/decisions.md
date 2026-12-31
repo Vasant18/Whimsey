@@ -1130,3 +1130,83 @@ already offers, and the digest covers the connection files, which no key signs.
 **Why:** a held call that was resumed after the backup is, in the backup, one
 that was not. Restoring it would let an approval run a second time. Taint and a
 count only ever refuse, so carrying them forward cannot loosen anything.
+
+## Amazon S3 and CloudWatch Logs are two connectors
+
+**Chosen:** `awss3` and `awslogs`.
+
+**Alternatives:** one `aws` connector with a host per tool.
+
+**Why:** a connection has one provider host, and the request a connector builds
+names a path, never a host. Keeping that is worth a second connection file.
+
+## A session policy is written from the bounds, one per tool
+
+**Chosen:** `AssumeRole` with a policy made of the connection's bounds and the
+tool's actions. No argument of a call enters it.
+
+**Alternatives:** a policy per call, naming the one object asked for;
+`GetScopedCredentials`.
+
+**Why:** an object key may hold `*`, which in a policy is a wildcard, so a policy
+written from arguments could be widened by them. A policy per tool is also
+cached. `GetScopedCredentials` narrows only temporary credentials, so it would
+add a session before it could be used.
+
+## Amazon S3 is addressed by path
+
+**Chosen:** `https://s3.<region>.amazonaws.com/<bucket>/<key>`.
+
+**Alternatives:** a host per bucket.
+
+**Why:** a credential is sealed to its destinations when it is added. By path,
+they follow from the region; by host, a new bucket would mean adding the
+credential again. AWS announced the end of path-style addresses and then put it
+off. If it ends, this connector changes and its credentials are added again.
+
+## Cloudflare records are read-only
+
+**Chosen:** list records and purge the cache.
+
+**Alternatives:** create and change records, behind an approval.
+
+**Why:** one wrong record moves mail or a site to someone else, and a person
+approving `CNAME www -> x.example` cannot easily see that it is wrong. It needs
+its own design: which names, which types, which targets.
+
+## A lease names a grant, and a tainted session gets none
+
+**Chosen:** the operator writes grants; an agent picks one and a number of
+minutes. A lease always asks, and is refused outright to a tainted session.
+
+**Alternatives:** the agent states the permissions it wants; a tainted session
+may ask and a person decides.
+
+**Why:** an approver can check a name they have seen before and cannot check a
+policy document at speed. A credential in the hands of an agent that has read a
+hostile page can leave by any route Whimsey does not see, so the person would be
+approving something they cannot judge.
+
+## AWS leases are offered although they cannot be revoked
+
+**Chosen:** lend a session of 15 to 60 minutes and say that nothing ends it
+early.
+
+**Alternatives:** no AWS leases; ending all sessions of the role on revoke.
+
+**Why:** the session is narrow and short. Ending every session of a role needs
+`iam:PutRolePolicy`, which would make Whimsey able to rewrite what the role may
+do, and that is more dangerous than the session it ends.
+
+## Cloudflare leases use a separate minting token
+
+**Chosen:** a second credential that only the lease path uses, opt-in, with
+grants limited to zones.
+
+**Alternatives:** no Cloudflare leases; the connector's own token mints.
+
+**Why:** the design lists Cloudflare as a provider that can mint. A token that
+makes tokens is close to the whole account, so it must not sit behind any tool.
+Whether to offer this at all is a fair question for a reviewer: leaving it out
+costs little and removes the most powerful key Whimsey would hold.
+
