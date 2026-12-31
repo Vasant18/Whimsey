@@ -399,3 +399,27 @@ func TestAGitHubGrantNamesBothBounds(t *testing.T) {
 		}
 	}
 }
+
+// The permission a lease needs is one the check knows, where a grant is there.
+func TestPolicyCheckKnowsALease(t *testing.T) {
+	r := registry(t)
+	policy := `anonymous = "deny"
+[[role]]
+name = "fixer"
+allow = ["github:lease"]
+[[rule]]
+name = "floor"
+when = 'call.args.ctx.floor == "ask"'
+effect = "ask"
+`
+	for content, known := range map[string]bool{lent: true, gh: false} {
+		link, err := ParseConnection("github", []byte(content), t.TempDir(), r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		findings, _, err := CheckPolicy([]byte(policy), []broker.Link{link}, r)
+		if err != nil || (len(findings) == 0) != known {
+			t.Errorf("known %v: %v %v", known, findings, err)
+		}
+	}
+}

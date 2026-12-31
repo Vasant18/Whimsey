@@ -63,7 +63,9 @@ func CheckPolicy(data []byte, links []broker.Link, registry *connector.Registry)
 	}
 
 	tools := map[string]map[string]connector.Tool{}
+	lends := map[string]bool{}
 	for _, l := range links {
+		lends[l.Connection.Name] = l.Connection.Lease != nil
 		t, err := registry.Tools(l.Connection)
 		if err != nil {
 			return nil, nil, errors.New(safeout.Line(err.Error()))
@@ -100,6 +102,11 @@ func CheckPolicy(data []byte, links []broker.Link, registry *connector.Registry)
 						continue
 					}
 					servers++
+					// Not flagged when allowed outright: a lease asks whatever a
+					// policy says.
+					if lends[name] && match(tool, "lease") {
+						known++
+					}
 					for toolName, t := range all {
 						if !match(tool, toolName) {
 							continue
