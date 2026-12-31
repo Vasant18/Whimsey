@@ -218,7 +218,8 @@ destinations, so it cannot be moved. Every call is a signed, hash-chained record
 | `whimsey backup` and `whimsey restore`, with a restore drill | ready |
 | Signed releases, a published image | planned |
 | Amazon S3 and CloudWatch Logs: list, read, create and log search on listed resources | early |
-| Cloudflare, short leases | planned |
+| Cloudflare: list DNS records and purge the cache of listed zones | early |
+| Short leases | planned |
 
 `ready` means tested here, including against a real AgentShield control plane.
 `early` means it has only met fakes, or has had little use.
@@ -311,7 +312,7 @@ machine. These are not figures for your network or your providers.
 An early release. In plain words:
 
 - nothing has been run against a real GitHub, Slack, Google, Microsoft 365,
-  Atlassian, AWS or other service;
+  Atlassian, AWS, Cloudflare or other service;
 - no stock MCP client has been run through `whimsey-login`, only `curl`;
 - no independent security review and no field use yet;
 - release files and the SBOM are not signed, and no image is published;

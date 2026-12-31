@@ -11,6 +11,11 @@
   checks signatures and enforces the session policy (`fakesaas --only aws`) and
   six attack scenarios keep them to it. Both are `early`: no AWS account was
   used.
+- A connector for Cloudflare (`cloudflare`: list the DNS records of listed zones
+  and purge their cache, by URL or whole). It takes an API token as `api-key` and
+  the new bound `zones`, changes no record, and every purge waits for a person. A
+  fake Cloudflare (`fakesaas --only cloudflare`) and four attack scenarios keep
+  it to that. It is `early`: no Cloudflare account was used.
 - For AWS, the vault takes a long-term
   IAM access key (`cred add --kind aws-access-key`), a connection file has the
   keys `region` and `role_arn` and the bounds `s3_read`, `s3_write` and

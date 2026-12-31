@@ -18,8 +18,8 @@ connector is labelled `early` until a live run has passed.
 | Microsoft 365, delegated (`early`, 0.2) | scopes by kind of data; the person's own reach; nothing on recipients | mailbox, folders, recipients, attendees, calendars, sizes, plain text, rate |
 | Microsoft 365, app-only (`early`, 0.2) | tenant-wide unless an Exchange role assignment limits it to some mailboxes | the one mailbox, then the same as delegated |
 | Jira and Confluence (`early`, 0.2) | scopes by kind of data and operation, site by cloud ID; **no** project or space in a scope | projects, spaces, issue types, search form, plain documents, no delete, update or transition |
-| Amazon S3 and CloudWatch Logs (0.3, not built) | a role session with a session policy, 15 minutes or more | buckets, prefixes, log groups, key form, sizes, text only, no replace or delete |
-| Cloudflare (0.3, not built) | a token with chosen permissions on chosen zones | zones, hosts and paths of a purge, no record changes |
+| Amazon S3 and CloudWatch Logs (`early`, 0.3) | a role session with a session policy, 15 minutes or more | buckets, prefixes, log groups, key form, sizes, text only, no replace or delete |
+| Cloudflare (`early`, 0.3) | a token with chosen permissions on chosen zones | zones, hosts and paths of a purge, no record changes |
 
 Where the provider cannot narrow, a stolen access token would be broader than
 the policy. Whimsey never hands one out, so the narrowing that matters is here.
@@ -620,8 +620,8 @@ was named, and a token exchange that may be a GET for `/me` and the list of site
 
 ## Release 0.3: AWS, Cloudflare and leases
 
-The pages are the contract for the code. No connector of this release is built;
-the signing, the XML reader and the new keys that the AWS connectors need are.
+The pages are the contract for the code. The connectors are built and `early`;
+short leases are not built.
 
 | Connector | Page | Provider | Package | Fake |
 |---|---|---|---|---|

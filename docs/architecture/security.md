@@ -44,6 +44,9 @@ listed test does not exist in the repository once the part that owns it is in.
 | An object key or prefix outside the bounds, or with `..`, is refused before any request | `TestObjectKeysStayInTheirPrefix` | `awss3` |
 | `put_object` cannot replace an object | `TestPutNeverReplaces` | `awss3` |
 | The AWS access key and a session's three parts appear in no response, log or record | `TestNoAWSCredentialLeaves` | `broker` |
+| Only a listed Cloudflare zone's ID is put in a path, and a purge stays on a host of that zone | `TestOnlyListedZones`, `TestPurgedAddressesStayInTheZone` | `cloudflare` |
+| A Cloudflare answer without `success: true` is never a success | `TestAFailedEnvelopeIsAnError` | `cloudflare` |
+| The Cloudflare token appears in no response, log or record | `TestNoCloudflareTokenLeaves` | `broker` |
 | A replaced refresh token keeps the form its provider is asked in | `TestTheFormOfARequestSurvivesAReplacedToken` | `vault` |
 | A refresh token the provider cannot revoke is erased, and the provider is said to be not reached | `TestARefreshTokenWithNoRevokeEndpointIsErasedAndSaidToLive` | `broker` |
 

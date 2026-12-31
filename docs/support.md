@@ -64,7 +64,9 @@ Today:
 `whimsey.export`, and the connectors `awss3` and `awslogs`, the keys `region` and
 `role_arn` and the bounds `s3_read`, `s3_write` and `log_groups` to
 `whimsey.connection`, without raising a number. An earlier release refuses them,
-and does not unseal a vault that holds an AWS access key.
+and does not unseal a vault that holds an AWS access key. It also adds the
+connector `cloudflare` and the bound `zones`, which an earlier release refuses in
+the same way. A Cloudflare token is an `api-key`, so it changes no vault format.
 
 The HTTP API is under the path `/v1`.
 

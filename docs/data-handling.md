@@ -86,8 +86,8 @@ Everything else in the effect is recorded as it is, among it: addresses of
 senders, recipients and attendees, repository, file path and branch names,
 channel IDs, the summary of a Jira issue, the title of a Confluence page, the
 words of a Jira or Confluence search, S3 bucket names, keys and prefixes, the
-name and filter pattern of a log group search and the path values of your own
-API.
+name and filter pattern of a log group search, the zone, record name, host and
+purged paths of a Cloudflare call and the path values of your own API.
 
 A call that had no valid token, and some other refusals, are only counted and
 written as a sum (`TestRefusalsAreCountedAndSummarised`).

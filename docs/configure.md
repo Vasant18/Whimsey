@@ -167,6 +167,26 @@ whimsey cred add aws-support --kind aws-access-key \
 `key.json` holds `access_key_id` and `secret_access_key`; delete it afterwards.
 Every `put_object` is external, so it waits for a person.
 
+### cloudflare
+
+It is `early`: it has only met a fake Cloudflare. A connection is
+`mode = "shared"` and names a stored `api-key` that holds a Cloudflare API token
+with `DNS Read` or `Cache Purge` on the listed zones. Make one connection and one
+token for reading and another for purging. See
+[connectors-cloudflare.md](architecture/connectors-cloudflare.md).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `zones` | required | each zone that may be used, as `name=id`: `example.com=` and the 32 hex digits of the zone ID |
+
+```
+whimsey cred add cloudflare-dns-read --kind api-key \
+  --origin https://api.cloudflare.com --file token
+```
+
+Delete `token` afterwards. Every purge waits for a person. No record can be
+created, changed or deleted.
+
 ### openapi
 
 `base_url` and `document` (an OpenAPI 3.0 or 3.1 file in JSON) are needed, and
