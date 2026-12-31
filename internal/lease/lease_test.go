@@ -177,6 +177,21 @@ func TestAFileThatIsNotALeaseStopsTheStart(t *testing.T) {
 	}
 }
 
+// A whole lease under another's name would be one lease held twice, and ended
+// once.
+func TestALeaseUnderAnotherNameStopsTheStart(t *testing.T) {
+	data, lock, v := setup(t)
+	s := open(t, data, lock)
+	l := made()
+	must(t, s.Add(l, secret(), v))
+	written, err := os.ReadFile(filepath.Join(data, "leases", l.ID+".json"))
+	must(t, err)
+	must(t, os.WriteFile(filepath.Join(data, "leases", model.NewCallID()+".json"), written, 0o600))
+	if _, err := Open(data, lock); !errors.Is(err, ErrDamaged) {
+		t.Fatal(err)
+	}
+}
+
 func FuzzLeaseFile(f *testing.F) {
 	id := "call_" + strings.Repeat("0a", 16)
 	l := made()

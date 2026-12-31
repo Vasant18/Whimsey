@@ -1159,3 +1159,25 @@ func TestAForgedEndDoesNotPutOffARevoke(t *testing.T) {
 		t.Fatal("put off")
 	}
 }
+
+// The step that mints asks for the approval itself, whoever calls it.
+func TestNothingIsMintedWithoutASpentApproval(t *testing.T) {
+	w := lending(t)
+	l := w.b.link("github")
+	tool, err := w.b.toolFor(l, leaseName, agent, true)
+	must(t, err)
+	j := &job{id: model.NewCallID(), claims: w.claims(agent), link: l, conn: l.forAgent(agent), tool: tool}
+	j.info = tool.Info()
+	must(t, w.b.render(j, map[string]any{"grant": "push-fix", "minutes": int64(5), "reason": "x"}))
+	approvalID := strings.Repeat("a", 32)
+	for name, d := range map[string]shield.Decision{
+		"allowed by a role": {Action: shield.Run, Step: "role", Approval: approvalID},
+		"no approval named": {Action: shield.Run, Step: stepApproved},
+		"nothing":           {},
+	} {
+		out, _, err := w.b.issue(context.Background(), j, d)
+		if code(err) != model.CodeFloorNotMet || tokenOf(out) != "" || w.minted() != 0 {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

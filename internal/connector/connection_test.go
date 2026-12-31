@@ -252,3 +252,16 @@ func TestTheKeysOfASiteAreChecked(t *testing.T) {
 		}
 	}
 }
+
+// A grant cannot reach past the connection's own list of agents, even in a
+// connection that was never checked.
+func TestAGrantIsForAnAdmittedAgent(t *testing.T) {
+	c := Connection{Connector: "github", Mode: ModeShared, Agents: []string{"fix-bot"},
+		Lease: &Lease{Grants: []Grant{{Name: "g", Agents: []string{"fix-bot", "other-bot"}}}}}
+	if _, ok := c.GrantFor("g", "fix-bot"); !ok || !c.Lends("fix-bot") {
+		t.Error("the admitted agent gets no grant")
+	}
+	if _, ok := c.GrantFor("g", "other-bot"); ok || c.Lends("other-bot") {
+		t.Error("an agent the connection does not admit gets a grant")
+	}
+}
