@@ -45,6 +45,8 @@ type Connection struct {
 	Tenant         string      `toml:"tenant"`
 	Mailbox        string      `toml:"mailbox"`
 	CloudID        string      `toml:"cloud_id"`
+	Region         string      `toml:"region"`
+	RoleARN        string      `toml:"role_arn"`
 	Auth           Auth        `toml:"auth"`
 	Bounds         Bounds      `toml:"bounds"`
 	Operations     []Operation `toml:"operation"`
@@ -97,6 +99,9 @@ type Bounds struct {
 	MaxSummary       int               `toml:"max_summary"`
 	Spaces           map[string]string `toml:"spaces"`
 	InternalSpaces   []string          `toml:"internal_spaces"`
+	S3Read           []string          `toml:"s3_read"`
+	S3Write          []string          `toml:"s3_write"`
+	LogGroups        []string          `toml:"log_groups"`
 }
 
 // Only refuses a bound that is set and not in the list.
@@ -161,6 +166,9 @@ func (c Connection) Check() error {
 		if !model.ValidAgentName(a) {
 			return fail("bad agent name")
 		}
+	}
+	if err := c.checkAWS(); err != nil {
+		return fail(err.Error())
 	}
 	return nil
 }

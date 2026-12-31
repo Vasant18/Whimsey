@@ -32,6 +32,17 @@
       "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
       "description": "jira, confluence: the site's cloud ID, lower case. It is the only one that appears in a path."
     },
+    "region": {
+      "type": "string",
+      "pattern": "^[a-z]{2}-[a-z]+-[0-9]$",
+      "not": { "pattern": "^cn-" },
+      "description": "awss3, awslogs: a commercial AWS region."
+    },
+    "role_arn": {
+      "type": "string",
+      "pattern": "^arn:aws:iam::[0-9]{12}:role/[\\w+=,.@/-]{1,128}$",
+      "description": "awss3, awslogs: the role whose sessions make the calls."
+    },
     "auth": {
       "type": "object",
       "additionalProperties": false,
@@ -138,6 +149,21 @@
           "uniqueItems": true,
           "items": { "type": "string" },
           "description": "confluence: space keys whose writes are not external. Each is also a key of spaces."
+        },
+        "s3_read": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]/(?:(?:[A-Za-z0-9_=-][A-Za-z0-9._=-]*|\\.[A-Za-z0-9_=-][A-Za-z0-9._=-]*|\\.\\.[A-Za-z0-9._=-]+)/){0,19}$", "maxLength": 1087 },
+          "description": "awss3: \"bucket/\" or \"bucket/prefix/\" that may be listed and read. The prefix is at most 1023 characters."
+        },
+        "s3_write": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]/(?:(?:[A-Za-z0-9_=-][A-Za-z0-9._=-]*|\\.[A-Za-z0-9_=-][A-Za-z0-9._=-]*|\\.\\.[A-Za-z0-9._=-]+)/){0,19}$", "maxLength": 1087 },
+          "description": "awss3: \"bucket/\" or \"bucket/prefix/\" that objects may be created in."
+        },
+        "log_groups": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9._/#-]{1,512}$" },
+          "description": "awslogs: log group names, each in full."
         }
       }
     },
