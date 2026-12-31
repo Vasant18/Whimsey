@@ -171,7 +171,7 @@ func TestForwardReturnsOnlyAPlainAnswer(t *testing.T) {
 func TestForwardSaysWhatMayHaveRun(t *testing.T) {
 	r, c, tok := ready(t)
 	send := func() error {
-		_, err := c.Forward(ctx(), tok, Request{Body: []byte(`{"id":1}`), Header: http.Header{}, Timeout: 300 * time.Millisecond})
+		_, err := c.Forward(ctx(), tok, Request{Body: []byte(`{"id":1}`), Header: http.Header{}, Timeout: 3 * time.Second})
 		return err
 	}
 
@@ -182,8 +182,10 @@ func TestForwardSaysWhatMayHaveRun(t *testing.T) {
 	}
 
 	r2, c2, tok2 := ready(t)
+	done := make(chan struct{})
+	defer close(done)
 	send2 := func() error {
-		_, err := c2.Forward(ctx(), tok2, Request{Body: []byte(`{"id":1}`), Header: http.Header{}, Timeout: 300 * time.Millisecond})
+		_, err := c2.Forward(ctx(), tok2, Request{Body: []byte(`{"id":1}`), Header: http.Header{}, Timeout: 3 * time.Second})
 		return err
 	}
 	cases := map[string]func(http.ResponseWriter, *loginworld.Received) bool{
@@ -193,7 +195,10 @@ func TestForwardSaysWhatMayHaveRun(t *testing.T) {
 			return true
 		},
 		"no answer in time": func(w http.ResponseWriter, _ *loginworld.Received) bool {
-			time.Sleep(900 * time.Millisecond)
+			select {
+			case <-done:
+			case <-time.After(30 * time.Second):
+			}
 			return true
 		},
 		"an answer cut short": func(w http.ResponseWriter, _ *loginworld.Received) bool {
