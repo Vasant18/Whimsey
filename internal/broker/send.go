@@ -77,7 +77,7 @@ func (b *Broker) send(ctx context.Context, j *job, d shield.Decision) (Outcome, 
 	}
 	started := b.clock.Now()
 	reply, err := b.minter.Send(ctx, mint.Call{
-		Connection: j.conn, CA: j.link.ca, Request: request, Repository: repository, Rights: j.info.Rights,
+		Connection: j.conn, CA: j.link.ca, Request: request, Tool: j.info.Name, Repository: repository, Rights: j.info.Rights,
 	})
 	b.stop("sent")
 
@@ -198,6 +198,9 @@ func host(j *job) string {
 
 // template is a request's path without its values.
 func template(r model.Request) string {
+	if r.Root {
+		return "/"
+	}
 	var b strings.Builder
 	for _, s := range r.Path {
 		if s.Literal() {

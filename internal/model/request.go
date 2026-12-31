@@ -44,8 +44,10 @@ func hidden(r rune) bool { return safeout.Invisible(r) }
 // Request is what a connector asks egress to send. It names no host and no
 // credential: egress takes both from the connection and the vault entry.
 type Request struct {
-	Method   string
-	Path     []Segment
+	Method string
+	Path   []Segment
+	// Root says the path is "/", for a provider that takes every call there.
+	Root     bool
 	Query    url.Values
 	Header   map[string]string // only names on the egress allowlist
 	Body     []byte
@@ -66,7 +68,7 @@ func (r Request) Check() error {
 	default:
 		return errors.New("request: unknown method")
 	}
-	if len(r.Path) == 0 {
+	if r.Root == (len(r.Path) > 0) {
 		return errors.New("request: no path")
 	}
 	for _, s := range r.Path {
@@ -91,4 +93,5 @@ type Response struct {
 	Status      int
 	ContentType string
 	Body        []byte // bounded by egress
+	ETag        string // the header, if it was a plain tag
 }

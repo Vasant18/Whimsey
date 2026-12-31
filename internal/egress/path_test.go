@@ -18,7 +18,7 @@ var pathValues = []string{
 func onWire(t *testing.T, value string) {
 	t.Helper()
 	e := endpoint{host: "api.example", port: 443, base: []string{"v3"}}
-	u, _, err := build(e, model.Request{Method: "GET", Path: []model.Segment{model.Lit("a"), model.Arg(value), model.Lit("z")}})
+	u, _, err := build(e, model.Request{Method: "GET", Path: []model.Segment{model.Lit("a"), model.Arg(value), model.Lit("z")}}, false)
 	if err != nil {
 		return
 	}
@@ -41,7 +41,7 @@ func TestPathSegmentsCannotEscape(t *testing.T) {
 		onWire(t, v)
 	}
 	for _, v := range []string{".", "..", "", "a/b", `a\b`, "%2f", "a\r\nb"} {
-		if _, _, err := build(endpoint{host: "a.example", port: 443}, get(v)); err == nil {
+		if _, _, err := build(endpoint{host: "a.example", port: 443}, get(v), false); err == nil {
 			t.Errorf("%q is accepted", v)
 		}
 	}

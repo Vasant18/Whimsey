@@ -56,7 +56,7 @@ func (b *Broker) guard(ctx context.Context, j *job, request, write model.Request
 	repository, _ := j.effect.Fields["repo"].(string)
 	started := b.clock.Now()
 	reply, err := b.minter.Send(ctx, mint.Call{
-		Connection: j.conn, CA: j.link.ca, Request: request, Repository: repository, Rights: j.info.Rights,
+		Connection: j.conn, CA: j.link.ca, Request: request, Tool: j.info.Name, Repository: repository, Rights: j.info.Rights,
 	})
 
 	outcome, status := guardAdmitted, reply.Status

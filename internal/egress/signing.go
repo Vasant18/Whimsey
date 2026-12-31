@@ -57,7 +57,7 @@ func (c *Client) SendSigned(ctx context.Context, conn string, t Target, r model.
 	if err != nil {
 		return Reply{}, fail(ErrRefused, "the base URL is not "+err.Error())
 	}
-	u, header, err := build(e, r)
+	u, header, err := build(e, r, true)
 	if err != nil {
 		return Reply{}, err
 	}

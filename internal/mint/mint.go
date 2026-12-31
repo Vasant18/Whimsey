@@ -45,6 +45,9 @@ type Call struct {
 	CA         []byte // the content of the connection's ca_file
 	Request    model.Request
 
+	// For AWS: the tool, which is what a session is made for.
+	Tool string
+
 	// For GitHub: the one repository of the call, as owner/name, and the
 	// rights of its tool, such as "issues:write".
 	Repository string
@@ -116,6 +119,7 @@ type Minter struct {
 
 	mu        sync.Mutex
 	cache     map[string]held
+	sessions  map[string]session
 	lost      map[string]bool // credentials whose refresh token may be spent
 	locks     map[string]chan struct{}
 	forgotten uint64
@@ -124,7 +128,7 @@ type Minter struct {
 // New makes a minter.
 func New(v Vault, net *egress.Client, clk clock.Clock, journal Journal) *Minter {
 	return &Minter{vault: v, net: net, clock: clk, journal: journal,
-		cache: map[string]held{}, lost: map[string]bool{}, locks: map[string]chan struct{}{}}
+		cache: map[string]held{}, sessions: map[string]session{}, lost: map[string]bool{}, locks: map[string]chan struct{}{}}
 }
 
 func (*Minter) Format(f fmt.State, _ rune) { io.WriteString(f, "[minter]") }
@@ -135,6 +139,7 @@ func (m *Minter) Forget() {
 	defer m.mu.Unlock()
 	m.forgotten++
 	clear(m.cache)
+	clear(m.sessions)
 }
 
 // Send makes the call with the connection's credential. An *egress.Error with
@@ -178,6 +183,8 @@ func (m *Minter) Send(ctx context.Context, c Call) (egress.Reply, error) {
 		return m.static(ctx, c, target, connector.Auth{Kind: "bearer"})
 	case "jira", "confluence":
 		return m.atlassian(ctx, c, target)
+	case "awss3", "awslogs":
+		return m.signed(ctx, c, target)
 	case "openapi":
 		if conn.Auth.Kind != "client-credentials" {
 			return m.static(ctx, c, target, conn.Auth)
@@ -303,4 +310,5 @@ func (m *Minter) drop(key string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.cache, key)
+	delete(m.sessions, key)
 }

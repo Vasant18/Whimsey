@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -34,6 +35,12 @@ type Reply struct {
 
 // The only headers a connector may set.
 var requestHeaders = []string{"accept", "content-type", "x-github-api-version", "prefer"}
+
+// The headers a signed request may also carry. Each chooses what a call does,
+// so each takes one value.
+var signedHeaders = map[string]string{"if-none-match": "*", "x-amz-target": "Logs_20140328.FilterLogEvents"}
+
+var entityTag = regexp.MustCompile(`^"[A-Za-z0-9-]{1,128}"$`)
 
 // textBody is the one Prefer value a connector may send: Microsoft Graph then
 // answers with the body as text, not HTML.
@@ -91,7 +98,7 @@ func escape(s string) string {
 
 // build makes the URL and headers of a connector's request. Scheme, host and
 // port come from the target alone.
-func build(e endpoint, r model.Request) (*url.URL, http.Header, error) {
+func build(e endpoint, r model.Request, signed bool) (*url.URL, http.Header, error) {
 	if err := r.Check(); err != nil {
 		return nil, nil, fail(ErrRefused, err.Error())
 	}
@@ -110,13 +117,19 @@ func build(e endpoint, r model.Request) (*url.URL, http.Header, error) {
 		plain.WriteString("/" + s.Text())
 		encoded.WriteString("/" + escape(s.Text()))
 	}
+	if r.Root {
+		plain.WriteString("/")
+		encoded.WriteString("/")
+	}
 	u := &url.URL{Scheme: "https", Host: e.hostPort(), Path: plain.String(), RawPath: encoded.String(), RawQuery: queryText.Replace(r.Query.Encode())}
 	if len(u.RawPath)+len(u.RawQuery) > maxURL {
 		return nil, nil, fail(ErrRefused, "the path and query are over "+strconv.Itoa(maxURL)+" bytes")
 	}
 	header := http.Header{}
 	for name, value := range r.Header {
-		if !slices.Contains(requestHeaders, strings.ToLower(name)) {
+		lower := strings.ToLower(name)
+		only, chooses := signedHeaders[lower]
+		if !slices.Contains(requestHeaders, lower) && !(signed && chooses && value == only) {
 			return nil, nil, fail(ErrRefused, "a header a connector may not set")
 		}
 		if strings.EqualFold(name, "prefer") && value != textBody {
@@ -132,7 +145,7 @@ func (c *Client) call(ctx context.Context, conn string, t Target, r model.Reques
 	if err != nil {
 		return Reply{}, fail(ErrRefused, "the base URL is not "+err.Error())
 	}
-	u, header, err := build(e, r)
+	u, header, err := build(e, r, false)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -227,8 +240,12 @@ func (c *Client) exchange(ctx context.Context, conn string, e endpoint, sealed S
 	if len(contentType) > 256 {
 		contentType = ""
 	}
+	tag := response.Header.Get("ETag")
+	if !entityTag.MatchString(tag) {
+		tag = ""
+	}
 	return Reply{
-		Response:    model.Response{Status: status, ContentType: contentType, Body: data},
+		Response:    model.Response{Status: status, ContentType: contentType, Body: data, ETag: tag},
 		RetryAfterS: retryAfter(response.Header.Get("Retry-After")),
 	}, nil
 }
@@ -263,6 +280,9 @@ func (r *Reply) scrub(secrets []string) {
 			}
 			if strings.Contains(r.ContentType, form) {
 				r.ContentType, r.Echoed = strings.ReplaceAll(r.ContentType, form, redacted), true
+			}
+			if strings.Contains(r.ETag, form) {
+				r.ETag, r.Echoed = "", true
 			}
 		}
 	}

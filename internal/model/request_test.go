@@ -47,6 +47,7 @@ func TestRequestCheck(t *testing.T) {
 		"retried write":     func(r *Request) { r.Method = "POST" },
 		"retried delete":    func(r *Request) { r.Method = "DELETE" },
 		"no path":           func(r *Request) { r.Path = nil },
+		"a root and a path": func(r *Request) { r.Root = true },
 		"bad segment":       func(r *Request) { r.Path = append(r.Path, Arg("..")) },
 		"header name":       func(r *Request) { r.Header["a b"] = "x" },
 		"header injection":  func(r *Request) { r.Header["Accept"] = "a\r\nHost: x" },
@@ -59,5 +60,11 @@ func TestRequestCheck(t *testing.T) {
 		if r.Check() == nil {
 			t.Errorf("%s accepted", name)
 		}
+	}
+}
+
+func TestTheRootOfAProviderIsSaid(t *testing.T) {
+	if err := (Request{Method: "POST", Root: true}).Check(); err != nil {
+		t.Fatal(err)
 	}
 }

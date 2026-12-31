@@ -3,6 +3,7 @@
 package mint
 
 import (
+	"bytes"
 	"context"
 	"crypto"
 	"crypto/rand"
@@ -132,6 +133,7 @@ func newWorld(t testing.TB) *world {
 	w.token = w.github(nil)
 	w.stub = httptest.NewUnstartedServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(body))
 		w.mu.Lock()
 		w.list = append(w.list, request{r.Method, r.URL.EscapedPath(), string(body), r.Header.Clone()})
 		token, api := w.token, w.api
