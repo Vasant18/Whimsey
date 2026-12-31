@@ -620,7 +620,8 @@ was named, and a token exchange that may be a GET for `/me` and the list of site
 
 ## Release 0.3: AWS, Cloudflare and leases
 
-The pages are written and no code is. They are the contract for the code.
+The pages are the contract for the code. No connector of this release is built;
+the signing, the XML reader and the new keys that the AWS connectors need are.
 
 | Connector | Page | Provider | Package | Fake |
 |---|---|---|---|---|

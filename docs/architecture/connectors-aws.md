@@ -1,8 +1,10 @@
 # Connectors: Amazon S3 and CloudWatch Logs
 
 This page is the contract for two connectors, `awss3` and `awslogs`, in the form
-of [connectors.md](connectors.md). Nothing here is built. Both will be `early`
-until a live run has passed. What this page says about AWS comes from AWS's
+of [connectors.md](connectors.md). The connectors are not built. What they stand
+on is: request signing (`internal/sigv4`), the XML reader (`internal/awsxml`),
+the signing credential in `egress`, the `aws-access-key` kind and the connection
+keys and bounds. Both connectors will be `early` until a live run has passed. What this page says about AWS comes from AWS's
 documentation; what could not be confirmed there is listed under
 [Unconfirmed](#unconfirmed).
 
@@ -25,7 +27,8 @@ is written from.
 ## Authentication
 
 The vault holds one long-term access key of an IAM user, as a new secret kind
-`aws-access-key`: `access_key_id` and `secret_access_key`. Its destinations are
+`aws-access-key`: `access_key_id` and `secret_access_key`. A temporary key, which
+starts `ASIA`, is refused. Its destinations are
 `https://sts.<region>.amazonaws.com` and the host of the service.
 
 For a call, `mint` sends `AssumeRole` (query protocol, version `2011-06-15`) to
@@ -99,8 +102,8 @@ connector = "awslogs"
 log_groups = ["/ecs/support", "/ecs/billing"]
 ```
 
-- `region` is a commercial region, `^[a-z]{2}-[a-z]+-[0-9]$`. GovCloud and China
-  regions are refused.
+- `region` is a commercial region, `^[a-z]{2}-[a-z]+-[0-9]$`, and does not start
+  `cn-`. GovCloud and China regions are refused.
 - `role_arn` matches `^arn:aws:iam::[0-9]{12}:role/[\w+=,.@/-]{1,128}$`.
 - An `s3_read` or `s3_write` entry is `bucket/` or `bucket/prefix/`. It ends
   with `/`, so that `daily/` never admits `daily-private/`. A bucket name with a

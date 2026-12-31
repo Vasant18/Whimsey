@@ -60,6 +60,12 @@ Today:
 | `whimsey.login` | 1 | the configuration of the login helper | new |
 | `whimsey.login.journal` | 1 | the journal of the login helper | new |
 
+0.3 adds the secret kind `aws-access-key` to `whimsey.entry` and
+`whimsey.export`, and the keys `region` and `role_arn` and the bounds
+`s3_read`, `s3_write` and `log_groups` to `whimsey.connection`, without raising
+a number. An earlier release refuses them, and does not unseal a vault that
+holds an AWS access key.
+
 The HTTP API is under the path `/v1`.
 
 **Proposed, owner to confirm:** from 1.0 the rule of

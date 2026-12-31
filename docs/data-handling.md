@@ -217,8 +217,10 @@ import, `internal/vault/keys.go` a key file that could not be finished,
    (`internal/broker/admin.go#Revoke`, `TestRevokeTellsTheProviderAndErases`).
    Where it has none, or cannot be reached, it says that the token may still
    work, and you end it in the provider's settings
-   (`TestARefreshTokenWithNoRevokeEndpointIsErasedAndSaidToLive`). Other
-   connections that use the same credential stop working too.
+   (`TestARefreshTokenWithNoRevokeEndpointIsErasedAndSaidToLive`). For an AWS
+   access key it says that AWS still holds it
+   (`TestAnAccessKeyIsErasedAndSaidToStay`). Other connections that use the
+   same credential stop working too.
 2. `whimsey connector disable NAME`. It removes the connection file. The CA and
    API document files it named are yours to delete.
 

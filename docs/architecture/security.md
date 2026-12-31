@@ -31,6 +31,11 @@ listed test does not exist in the repository once the part that owns it is in.
 | A sign-in whose ID token names another tenant, or whose account is not the one asked, is refused | `TestASignInOfAnotherTenantIsRefused` | `mint` |
 | The old refresh token is not used after the new one is stored, though the provider still accepts it | `TestTheOldRefreshTokenIsNeverUsedAgain` | `mint` |
 | A connection that names a tenant is given a token only from that tenant's token address | `TestATokenOfAnotherTenantIsNeverAskedFor` | `mint` |
+| Signatures match the examples AWS publishes, and a changed part of a request changes the signature | `TestSignatureVersion4Examples` | `sigv4` |
+| A signed request is never sent to an origin the key was not added with | `TestSigningKeepsTheSeal` | `egress` |
+| A signing credential cannot be printed or serialised | `TestASigningTokenCannotBePrinted` | `egress` |
+| An AWS answer with a directive, a repeated element that is used or too much depth is refused | `TestHostileXMLIsRefused` | `awsxml` |
+| An AWS access key that is erased is never reported as ended at AWS | `TestAnAccessKeyIsErasedAndSaidToStay` | `broker` |
 | A replaced refresh token keeps the form its provider is asked in | `TestTheFormOfARequestSurvivesAReplacedToken` | `vault` |
 | A refresh token the provider cannot revoke is erased, and the provider is said to be not reached | `TestARefreshTokenWithNoRevokeEndpointIsErasedAndSaidToLive` | `broker` |
 

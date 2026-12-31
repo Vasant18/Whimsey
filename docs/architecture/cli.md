@@ -94,6 +94,7 @@ terminal does not show what is typed.
 | `api-key` | the key itself |
 | `app-key` | the GitHub App's private key in PEM |
 | `oauth-client` | a JSON object with `client_id`, `client_secret`, `token_url` and `scopes` |
+| `aws-access-key` | a JSON object with `access_key_id` and `secret_access_key` |
 | `oauth-refresh` | the OAuth client file of a desktop app, as the Google Cloud console downloads it |
 
 The newline at the end is not part of the secret. A passphrase or a share is one

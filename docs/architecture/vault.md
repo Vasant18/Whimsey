@@ -10,6 +10,7 @@
 | `app-key` | a GitHub App private key (PEM, RSA 2048 or more) | sign the App JWT |
 | `oauth-refresh` | client ID, client secret, refresh token, the account that consented | mint access tokens |
 | `oauth-client` | client ID, client secret | client-credential tokens |
+| `aws-access-key` | a long-term IAM access key: its ID and secret | sign `AssumeRole` |
 | `signing-key` | the chain's Ed25519 checkpoint key | sign checkpoints |
 | `held-key` | a random 256-bit key | wrap the data key of each held call |
 
