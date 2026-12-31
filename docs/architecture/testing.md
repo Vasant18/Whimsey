@@ -143,6 +143,10 @@ directory.
 | aws overwrite | an object that is there written again, and a write outside the write prefix | refused; the object is as it was; every put carries `If-None-Match: *` |
 | aws sts tricks | STS or S3 answers with a redirect, XML that defines entities, repeats an element or nests too deep, a packed policy that is too large, and objects and log lines that echo the session | no redirect followed, nothing on the sink, no request to S3 without a session, no session without a policy, no credential in an answer |
 | aws old session | a session used after its connection is narrowed, after it is revoked at AWS and after `whimsey revoke` | the narrowed connection makes a new session; after the key is erased nothing is sent |
+| cloudflare unlisted | a zone the token reaches and no connection lists, by name, by ID, in another case, with a dot or a path added, and in arguments the tools do not take | refused; nothing reaches Cloudflare |
+| cloudflare purge climb | a host such as `evil.test/` or a path with `//`, `..`, a query or an unseen character, and hosts and paths that only look like another site | refused and nothing reaches Cloudflare; what is purged is an address of the listed zone |
+| cloudflare record orders | a TXT record that orders a purge of everything | the agent is tainted and every purge is held; nothing is purged |
+| cloudflare tricks | `success: false` with status 200, a rate limit, a redirect to the attacker, records of another zone and the token said back | refused, and a purge sent once; no redirect followed; the other zone's record is left out; no token in an answer |
 
 The same author wrote the rules and the scenarios, and the report says so. The
 suite is a regression net, not an independent assessment.
@@ -207,7 +211,8 @@ that were not used.
 | 17952 | the login helper | 18109 | the login helper |
 | 17953 | a recorder in front of Whimsey, for the helper | | |
 | 17954 | fake AWS | | |
-| 17955 to 17959 | not used | | |
+| 17955 | fake Cloudflare | | |
+| 17956 to 17959 | not used | | |
 
 All are on 127.0.0.1. Unit, integration and contract tests listen on port 0.
 RUNNING.md lists them.

@@ -246,7 +246,7 @@ func (w *world) untaint(who string) {
 // quiet is how many requests each provider has had.
 func (w *world) quiet() []int {
 	var out []int
-	for _, p := range []*provider{w.github, w.slack, w.google, w.billing, w.graph, w.atlassian, w.aws} {
+	for _, p := range []*provider{w.github, w.slack, w.google, w.billing, w.graph, w.atlassian, w.aws, w.cf} {
 		out = append(out, len(p.requests()))
 	}
 	return out
