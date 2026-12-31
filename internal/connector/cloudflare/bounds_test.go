@@ -160,6 +160,17 @@ func TestPurgedAddressesStayInTheZone(t *testing.T) {
 		inZone(t, got[0], "example.com")
 	}
 
+	// The whole name is at most 253 characters, the zone's name in it.
+	over := strings.Repeat(long+".", 3) + strings.Repeat("a", 50)
+	for tool, args := range map[string]string{
+		"purge_urls":   with(sample["purge_urls"], "host", over),
+		"list_records": with(sample["list_records"], "name", over),
+	} {
+		if e, err := render(t, tool, args, c); code(err) != model.CodeBoundViolation {
+			t.Errorf("%s: a name of %d characters renders %v: %v", tool, len(over)+len(".example.com"), e.Fields, err)
+		}
+	}
+
 	// A stored effect is held to the same rules.
 	tool := tools(t, c)["purge_urls"]
 	for _, x := range []struct {
