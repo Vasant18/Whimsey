@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -642,5 +643,56 @@ func TestAnEndThatWasNotRecordedIsRecordedLater(t *testing.T) {
 	got := w.records(chain.KindLeaseExpired)
 	if len(got) != 1 || !strings.Contains(got[0], id) {
 		t.Fatal(got)
+	}
+}
+
+// A revoke of the one lease that GitHub refuses leaves the lease there, and it
+// is not lent.
+func TestARefusedRevokeDuringAnIssueLendsNothing(t *testing.T) {
+	for name, answered := range map[string]bool{"answered": true, "still under way": false} {
+		t.Run(name, func(t *testing.T) {
+			w := lending(t)
+			held := w.approved(agent, "push-fix", 5)
+			asked, done := make(chan struct{}), make(chan struct{})
+			var once sync.Once
+			w.github.Override(func(rw http.ResponseWriter, r *http.Request) bool {
+				if r.Method != http.MethodDelete {
+					return false
+				}
+				once.Do(func() {
+					close(asked)
+					if !answered {
+						time.Sleep(500 * time.Millisecond)
+					}
+				})
+				rw.WriteHeader(500)
+				return true
+			})
+			w.b.crash = func(point string) {
+				if point != "issued" {
+					return
+				}
+				go func() {
+					defer close(done)
+					if _, err := w.b.LeaseRevoke(context.Background(), held.CallID, false); err != nil {
+						t.Error(err)
+					}
+				}()
+				if answered {
+					<-done
+				} else {
+					<-asked
+				}
+			}
+			out, err := w.resume(held.CallID)
+			<-done
+			wantCode(t, err, model.CodeCallStale)
+			if tokenOf(out) != "" {
+				t.Fatal("lent")
+			}
+			if l := w.b.Leases(); len(l) != 1 || l[0].State != "revoke_failed" {
+				t.Fatalf("%+v", l)
+			}
+		})
 	}
 }

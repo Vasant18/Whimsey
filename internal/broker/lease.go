@@ -492,16 +492,19 @@ func (b *Broker) keepLease(l lease.Lease, secret lease.Secret, epoch uint64, app
 // stillLent is the last look before the answer: what changed while the lease was
 // sealed and recorded withholds it.
 func (b *Broker) stillLent(l lease.Lease, secret lease.Secret, epoch uint64, approved string) error {
+	// A revoke of this lease that is under way may yet be refused.
+	unlock := b.keys.lock("lease\x00" + l.ID)
+	defer unlock()
 	b.leasing.Lock()
 	defer b.leasing.Unlock()
-	_, live := b.leases.Get(l.ID)
+	kept, live := b.leases.Get(l.ID)
 	link := b.link(l.Connection)
 	switch {
 	case !b.usable():
 		return errSealed
 	case b.taint.has(l.Agent):
 		return taintedNoLease()
-	case !live || b.revoking > 0 || b.leaseEpoch.Load() != epoch:
+	case !live || kept.RevokeFailed || b.revoking > 0 || b.leaseEpoch.Load() != epoch:
 		return revokedMeanwhile()
 	case link == nil || link.conn.Version != approved || !covered(link, l, secret):
 		return refuse(model.CodeCallStale, "the connection changed while the lease was being made; ask again")

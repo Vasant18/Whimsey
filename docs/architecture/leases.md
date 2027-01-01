@@ -180,10 +180,10 @@ lent. A token that Whimsey already knows, a stored secret or one of its own, is
 not lent and is not sent back.
 
 The same holds when, between the approval and the answer, the connection
-changes, `whimsey revoke` or `lease revoke --all` runs, the vault is sealed, the
+changes, `whimsey revoke` or `lease revoke` runs, the vault is sealed, the
 session is tainted or the daily limit is reached: nothing is sent. Taint, the
 seal, the revocations and the connection are looked at once more after the lease
-is recorded. A lease withheld then is revoked and recorded as `lease.revoked` by
+is recorded, once a revoke of it that is under way has been answered. A lease withheld then is revoked and recorded as `lease.revoked` by
 `withheld`; while the vault is sealed it is recorded at the next unseal, and if
 Whimsey stops before that the lease is listed until its end.
 
