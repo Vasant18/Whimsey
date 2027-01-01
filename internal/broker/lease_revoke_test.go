@@ -804,3 +804,21 @@ func TestARevocationEndsTheRequestsOfAConnectionThatChangedConnector(t *testing.
 		t.Fatal("lent")
 	}
 }
+
+// A credential that cannot be erased does not leave the leases of a later one
+// live.
+func TestAnEraseThatFailsLeavesNoLeaseLive(t *testing.T) {
+	w := lending(t)
+	// Its name sorts before the App key's, so it is erased first.
+	_, err := w.b.CredentialAdd("aaa", vault.KindAPIKey, []string{w.things.URL}, []string{"127.0.0.1/32"},
+		document(t, map[string]any{"value": "key-" + strings.Repeat("Z7q_", 8)}))
+	must(t, err)
+	_, value := w.borrow(agent, "push-fix", 30)
+	// With no record to be written, the erase reports a failure.
+	must(t, w.b.chain.Close())
+	_, err = w.b.Revoke(context.Background(), "")
+	wantCode(t, err, model.CodeChainUnavailable)
+	if w.github.Works(value) || len(w.b.Leases()) != 0 {
+		t.Fatalf("%+v", w.b.Leases())
+	}
+}

@@ -463,13 +463,16 @@ func (b *Broker) Revoke(ctx context.Context, connection string) ([]Revoked, erro
 			out = append(out, r)
 		}
 	}
+	// Every lease first: an erase that fails stops the loop below.
+	lent := map[string][]LeaseEnded{}
+	for _, name := range names {
+		lent[name] = b.endLeases(leases, byCredential, func(l lease.Lease) bool { return l.Credential == name })
+	}
 	for _, name := range names {
 		info, err := b.info(name)
 		if err != nil {
 			return out, err
 		}
-		// The leases first.
-		lent := b.endLeases(leases, byCredential, func(l lease.Lease) bool { return l.Credential == name })
 		r := Revoked{Name: name, Reached: true, Answer: "the provider has no call for this: revoke it in the provider's settings"}
 		switch asked, err := b.minter.Revoke(ctx, name, cas[name]); {
 		case err != nil:
@@ -483,7 +486,7 @@ func (b *Broker) Revoke(ctx context.Context, connection string) ([]Revoked, erro
 			// A refresh token lives on at a provider that has no call to end it.
 			r.Reached, r.Answer = false, "the provider has no call for this: the token may still work there until the app is removed in the provider's settings"
 		}
-		r.lent(lent)
+		r.lent(lent[name])
 		if err := b.erase(info, r.Answer); err != nil {
 			return out, err
 		}
