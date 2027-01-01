@@ -165,9 +165,15 @@ After the approval is spent and the intent is on disk, in this order:
 4. The answer carries the credential.
 
 If 2 or 3 fails, Whimsey revokes what it minted where it can, answers an error
-and sends nothing; a revoke that fails is kept in `leases/` and tried again. If
-Whimsey stops between 1 and 2, the call is `outcome_unknown`; the credential is
-lost and ends at the provider's own expiry (Cloudflare's token is named
+and sends nothing; a revoke that fails is kept in `leases/` and tried again.
+Where it cannot be written there, because the vault is sealed or the disk
+refuses it, the token is held in memory only: it is not logged or written
+unsealed, and `lease list` does not show it. While the vault is unsealed, every
+30 seconds it is sealed to `leases/` or else revoked, until GitHub has ended it.
+If Whimsey stops first, it lasts until then.
+
+If Whimsey stops between 1 and 2, the call is `outcome_unknown`; the credential
+is lost and ends at the provider's own expiry (Cloudflare's token is named
 `whimsey-lease-<call ID>` so that it can be found). A lease file with no
 `lease.issued` record was never sent, and is revoked when the vault opens. The
 lease ID is the call ID.

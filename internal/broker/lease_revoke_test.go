@@ -696,3 +696,94 @@ func TestARefusedRevokeDuringAnIssueLendsNothing(t *testing.T) {
 		})
 	}
 }
+
+// A token that was not lent, and could be neither revoked nor sealed to a file,
+// is tried again.
+func TestAnUnsentTokenThatCannotBeSealedIsTriedAgain(t *testing.T) {
+	// notLent makes a token while GitHub does not revoke and fail has run.
+	notLent := func(t *testing.T, fail func(w *world)) (w *world, value string, down *bool) {
+		w = lending(t)
+		held := w.approved(agent, "push-fix", 5)
+		given := w.given()
+		down = new(true)
+		w.github.Override(func(rw http.ResponseWriter, r *http.Request) bool {
+			if r.Method == http.MethodDelete && *down {
+				rw.WriteHeader(500)
+				return true
+			}
+			return false
+		})
+		w.b.crash = func(point string) {
+			if point == "minted" {
+				fail(w)
+			}
+		}
+		out, err := w.resume(held.CallID)
+		if err == nil || tokenOf(out) != "" {
+			t.Fatalf("sent: %+v %v", out, err)
+		}
+		w.b.crash = nil
+		value = given()[0]
+		if len(w.b.Leases()) != 0 || !w.github.Works(value) {
+			t.Fatalf("%+v", w.b.Leases())
+		}
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		if slices.ContainsFunc(w.logs, func(s string) bool { return strings.Contains(s, "at its end at the latest") }) {
+			t.Error("the log says a restart revokes what no file holds: ", w.logs)
+		}
+		return w, value, down
+	}
+	readOnly := func(t *testing.T) func(w *world) {
+		return func(w *world) {
+			dir := filepath.Join(w.data, "leases")
+			must(t, os.Chmod(dir, 0o500))
+			t.Cleanup(func() { os.Chmod(dir, 0o700) })
+		}
+	}
+	later := func(w *world) {
+		w.clock.Advance(retryEvery)
+		w.sweep()
+	}
+
+	t.Run("the vault is sealed", func(t *testing.T) {
+		w, value, down := notLent(t, func(w *world) { w.b.Seal() })
+		must(t, w.b.UnsealKeyFile(w.keyFile))
+		_, err := w.call("github", "comment_issue", comment("acme/support", "here "+value[4:]))
+		wantCode(t, err, model.CodeSecretInRequest)
+		later(w)
+		if l := w.b.Leases(); len(l) != 1 || l[0].State != "revoke_failed" {
+			t.Fatalf("not sealed once it could be: %+v", l)
+		}
+		absent(t, w, value)
+		*down = false
+		later(w)
+		if w.github.Works(value) || len(w.b.Leases()) != 0 {
+			t.Fatal("not tried again")
+		}
+	})
+	t.Run("the disk refuses the file", func(t *testing.T) {
+		w, value, down := notLent(t, readOnly(t))
+		absent(t, w, value)
+		*down = false
+		later(w)
+		if w.github.Works(value) {
+			t.Fatal("not tried again")
+		}
+	})
+	t.Run("until GitHub has ended it", func(t *testing.T) {
+		w, _, _ := notLent(t, readOnly(t))
+		before := w.revoked()
+		later(w)
+		if w.revoked() != before+1 {
+			t.Fatal("not tried again")
+		}
+		w.clock.Advance(2 * time.Hour)
+		w.sweep()
+		before = w.revoked()
+		later(w)
+		if w.revoked() != before {
+			t.Fatal("tried after GitHub ended it")
+		}
+	})
+}

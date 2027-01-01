@@ -549,13 +549,53 @@ func (b *Broker) unsent(ctx context.Context, l lease.Lease, secret lease.Secret,
 	b.mu.Unlock()
 	l.RevokeFailed, l.Ended = true, true
 	if kept {
-		err = b.leases.Mark(l.ID, true, true, b.vault)
-	} else {
-		err = b.leases.Add(l, secret, b.vault)
+		if err := b.leases.Mark(l.ID, true, true, b.vault); err != nil {
+			b.logf("that it is not revoked was not written; after a restart it is revoked at its end at the latest: %v", err)
+		}
+		return
 	}
-	if err != nil {
-		b.logf("that it is not revoked was not written; after a restart it is revoked at its end at the latest: %v", err)
+	if err := b.leases.Add(l, secret, b.vault); err != nil {
+		secret.Token = slices.Clone(secret.Token) // the caller wipes its own
+		b.mu.Lock()
+		b.unfiled[l.ID] = unfiled{l, secret}
+		b.mu.Unlock()
+		b.logf("it was not sealed to leases/ either; it is held in memory to be tried again, and a stop of Whimsey loses it: %v", err)
 	}
+}
+
+// unfiled is a token that no file holds, so it is in memory alone.
+type unfiled struct {
+	lease  lease.Lease
+	secret lease.Secret
+}
+
+// retryUnfiled seals such a token, and failing that revokes it.
+func (b *Broker) retryUnfiled(u unfiled) {
+	id := u.lease.ID
+	sealed := b.leases.Add(u.lease, u.secret, b.vault) == nil
+	if !sealed {
+		err := b.minter.RevokeLease(context.Background(), endOf(u.lease, u.secret), u.secret.Token)
+		if err != nil && !b.dead(u.lease) {
+			b.logf("a credential that was not lent could not be revoked: %v", err)
+			b.mu.Lock()
+			b.tried[id] = b.clock.Now()
+			b.mu.Unlock()
+			return
+		}
+	}
+	b.mu.Lock()
+	delete(b.unfiled, id)
+	b.mu.Unlock()
+	u.secret.Wipe()
+	if sealed {
+		if _, err := b.endLease(context.Background(), id, ""); err != nil {
+			b.logf("the end of the lease %s: %v", id, err)
+		}
+		return
+	}
+	b.mu.Lock()
+	delete(b.tried, id)
+	b.mu.Unlock()
 }
 
 // ended is the body of a record of a lease's end.
@@ -757,24 +797,38 @@ func (b *Broker) expireLeases() {
 			due = b.over(l) && !l.Ended && b.tried[l.ID].UnixMilli() < l.EndsMs ||
 				b.clock.Now().Sub(b.tried[l.ID]) >= retryEvery
 		}
-		due = due || b.dead(l)
-		if !due || b.ending[l.ID] || b.closed.Load() {
-			b.mu.Unlock()
-			continue
+		if due || b.dead(l) {
+			b.aside(l.ID, func() {
+				if _, err := b.endLease(context.Background(), l.ID, ""); err != nil {
+					b.logf("the end of the lease %s: %v", l.ID, err)
+				}
+			})
 		}
-		b.ending[l.ID] = true
-		b.sweeps.Add(1)
 		b.mu.Unlock()
-		go func() {
-			defer b.sweeps.Done()
-			if _, err := b.endLease(context.Background(), l.ID, ""); err != nil {
-				b.logf("the end of the lease %s: %v", l.ID, err)
-			}
-			b.mu.Lock()
-			delete(b.ending, l.ID)
-			b.mu.Unlock()
-		}()
 	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for id, u := range b.unfiled {
+		if b.clock.Now().Sub(b.tried[id]) >= retryEvery || b.dead(u.lease) {
+			b.aside(id, func() { b.retryUnfiled(u) })
+		}
+	}
+}
+
+// aside runs the end of one lease off the caller, once at a time. b.mu is held.
+func (b *Broker) aside(id string, end func()) {
+	if b.ending[id] || b.closed.Load() {
+		return
+	}
+	b.ending[id] = true
+	b.sweeps.Add(1)
+	go func() {
+		defer b.sweeps.Done()
+		end()
+		b.mu.Lock()
+		delete(b.ending, id)
+		b.mu.Unlock()
+	}()
 }
 
 // endUncovered revokes the leases that the configuration no longer allows.
@@ -840,6 +894,14 @@ func (b *Broker) knowLeases() error {
 			return errors.New("broker: what the lease " + l.ID + " lent cannot be watched for")
 		}
 		known.Keep(marks)
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, u := range b.unfiled {
+		known := b.vault.Known()
+		if marks, err := known.Mark(u.lease.Credential, u.secret.Token); err == nil {
+			known.Keep(marks)
+		}
 	}
 	return nil
 }
