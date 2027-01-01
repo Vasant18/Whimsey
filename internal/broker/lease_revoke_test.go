@@ -822,3 +822,26 @@ func TestAnEraseThatFailsLeavesNoLeaseLive(t *testing.T) {
 		t.Fatalf("%+v", w.b.Leases())
 	}
 }
+
+// A caller that hangs up while the leases are revoked does not keep a stored
+// token from being revoked at its provider.
+func TestAHangUpDuringTheLeaseRevokesStillReachesTheProvider(t *testing.T) {
+	w := lending(t)
+	mailbox(w, true)
+	_, value := w.borrow(agent, "push-fix", 30)
+	ctx, hangUp := context.WithCancel(context.Background())
+	defer hangUp()
+	w.gh.answer(func(_ http.ResponseWriter, r *http.Request) bool {
+		if r.Method == http.MethodDelete {
+			hangUp()
+		}
+		return false
+	})
+	revoked, err := w.b.Revoke(ctx, "")
+	must(t, err)
+	asked := slices.ContainsFunc(w.things.requests(), func(r string) bool { return strings.HasPrefix(r, "POST /revoke") })
+	i := slices.IndexFunc(revoked, func(r Revoked) bool { return r.Name == "mail" })
+	if !asked || i < 0 || !revoked[i].Reached || w.github.Works(value) {
+		t.Fatalf("%v %+v", asked, revoked)
+	}
+}

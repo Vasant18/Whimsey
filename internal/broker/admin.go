@@ -447,7 +447,7 @@ func (b *Broker) Revoke(ctx context.Context, connection string) ([]Revoked, erro
 		return connection == "" || l == nil || slices.Contains(names, l.conn.Credential)
 	})
 	// A caller that hangs up must not leave a revoke half done.
-	leases := context.WithoutCancel(ctx)
+	whole := context.WithoutCancel(ctx)
 	out := []Revoked{}
 	if connection == "" {
 		// Also the leases of a credential that is gone already.
@@ -459,14 +459,14 @@ func (b *Broker) Revoke(ctx context.Context, connection string) ([]Revoked, erro
 		}
 		for _, name := range slices.Sorted(maps.Keys(gone)) {
 			r := Revoked{Name: name, Reached: true, Answer: "the credential was gone already"}
-			r.lent(b.endLeases(leases, byCredential, func(l lease.Lease) bool { return l.Credential == name }))
+			r.lent(b.endLeases(whole, byCredential, func(l lease.Lease) bool { return l.Credential == name }))
 			out = append(out, r)
 		}
 	}
 	// Every lease first: an erase that fails stops the loop below.
 	lent := map[string][]LeaseEnded{}
 	for _, name := range names {
-		lent[name] = b.endLeases(leases, byCredential, func(l lease.Lease) bool { return l.Credential == name })
+		lent[name] = b.endLeases(whole, byCredential, func(l lease.Lease) bool { return l.Credential == name })
 	}
 	for _, name := range names {
 		info, err := b.info(name)
@@ -474,7 +474,7 @@ func (b *Broker) Revoke(ctx context.Context, connection string) ([]Revoked, erro
 			return out, err
 		}
 		r := Revoked{Name: name, Reached: true, Answer: "the provider has no call for this: revoke it in the provider's settings"}
-		switch asked, err := b.minter.Revoke(ctx, name, cas[name]); {
+		switch asked, err := b.minter.Revoke(whole, name, cas[name]); {
 		case err != nil:
 			r.Reached, r.Answer = false, "the provider was not reached: the token may still work there"
 			b.logf("revoking %s: %v", name, err)
