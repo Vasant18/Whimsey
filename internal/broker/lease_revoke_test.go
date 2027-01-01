@@ -787,3 +787,20 @@ func TestAnUnsentTokenThatCannotBeSealedIsTriedAgain(t *testing.T) {
 		}
 	})
 }
+
+// A connection that loads as another connector for a while does not keep its
+// waiting request from the revoke.
+func TestARevocationEndsTheRequestsOfAConnectionThatChangedConnector(t *testing.T) {
+	w := lending(t)
+	held := w.approved(agent, "push-fix", 5)
+	other := w.links[1]
+	other.Connection.Name = "github"
+	must(t, w.b.SetConnections([]Link{other, w.links[1]}))
+	w.revokeAll()
+	must(t, w.b.SetConnections(w.links))
+	out, err := w.resume(held.CallID)
+	wantCode(t, err, model.CodeCallStale)
+	if tokenOf(out) != "" || w.minted() != 0 {
+		t.Fatal("lent")
+	}
+}

@@ -294,7 +294,8 @@ func (b *Broker) endRequests(match func(held.Call) bool) error {
 	var failed error
 	for _, c := range b.held.List() {
 		link := b.link(c.Connection)
-		if c.Tool != leaseName || link != nil && link.conn.Connector != lease.GitHub || !match(c) {
+		// A connector may have a tool of its own by this name.
+		if c.Tool != leaseName || link != nil && link.tools[leaseName] != nil || !match(c) {
 			continue
 		}
 		ended, err := b.held.End(c.ID, reasonRevoked)
