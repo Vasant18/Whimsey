@@ -99,6 +99,9 @@ type Fake struct {
 }
 
 // New makes an empty account.
+// AWS's session tokens all start alike.
+const tokenStart = "\n\torigin_ec"
+
 func New(config Config, clk clock.Clock) *Fake {
 	return &Fake{config: config, clock: clk, buckets: map[string]map[string]Object{},
 		groups: map[string][]Event{}, sessions: map[string]*session{}, denied: map[string]bool{}}
@@ -454,7 +457,7 @@ func (f *Fake) sts(w http.ResponseWriter, r *http.Request, body []byte, who call
 	s := &session{
 		name: name, keyID: "ASIA" + strings.ToUpper(hex.EncodeToString(random(8))),
 		secret: base64.StdEncoding.EncodeToString(random(30)),
-		token:  base64.StdEncoding.EncodeToString(random(180)),
+		token:  base64.StdEncoding.EncodeToString(append([]byte(tokenStart), random(180)...)),
 		userID: "AROAFAKE:" + name,
 		policy: rules, expires: f.clock.Now().Add(time.Duration(duration) * time.Second),
 	}

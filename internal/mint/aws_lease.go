@@ -73,7 +73,9 @@ func (m *Minter) checkSession(cred vault.Credential, s made, name string, minute
 	}
 	parts := []string{s.keyID, s.secret, s.token}
 	// One that Whimsey already knows is a stored key or a session of its own.
-	if slices.ContainsFunc(parts, func(p string) bool {
+	// AWS's tokens all start alike, so only the end of one tells them apart.
+	fresh := []string{s.keyID, s.secret, s.token[max(0, len(s.token)-64):]}
+	if slices.ContainsFunc(fresh, func(p string) bool {
 		hits, err := m.vault.Known().Find(p)
 		return err != nil || len(hits) > 0
 	}) {
