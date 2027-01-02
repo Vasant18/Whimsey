@@ -17,7 +17,7 @@ var prefixes = []string{
 	"ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_",
 	"xoxa-", "xoxb-", "xoxe-", "xoxo-", "xoxp-", "xoxr-", "xoxs-", "xapp-",
 	"ya29.", "1//0", "GOCSPX-", "AKIA", "ASIA",
-	"sk_live_", "sk_test_", "rk_live_", "rk_test_", "whsec_", "cfut_", "cfat_",
+	"sk_live_", "sk_test_", "rk_live_", "rk_test_", "whsec_", "cfut_", "cfat_", "cfk_", "cfoat_",
 }
 
 // shapes are the tokens known by their form. with lists text of which one must be
@@ -40,7 +40,9 @@ var shapes = []struct {
 	{regexp.MustCompile(`(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{10,}`), []string{"_live_", "_test_"}, nearEnd},
 	{regexp.MustCompile(`whsec_[A-Za-z0-9]{16,}`), []string{"whsec_"}, nearEnd},
 	// Shorter than Cloudflare issues them, so that a shortened one is still found.
-	{regexp.MustCompile(`cf[au]t_[A-Za-z0-9]{16,}`), []string{"cfut_", "cfat_"}, nearEnd},
+	{regexp.MustCompile(`cf(?:[au]t|k)_[A-Za-z0-9]{16,}`), []string{"cfut_", "cfat_", "cfk_"}, nearEnd},
+	// Cloudflare gives only the prefix of Wrangler's, so its characters are a guess.
+	{regexp.MustCompile(`cfoat_[A-Za-z0-9._-]{16,}`), []string{"cfoat_"}, nearEnd},
 	// A start inside the first part ends where this one did.
 	{regexp.MustCompile(`eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*`), []string{"eyJ"},
 		func(match []byte) int { return bytes.IndexByte(match, '.') }},

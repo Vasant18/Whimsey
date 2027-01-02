@@ -39,6 +39,8 @@ func shaped() map[string]string {
 		"key without end":    "-----BEGIN " + "PRIVATE " + "KEY-----\n" + filler("open", 64),
 		"cloudflare user":    cloudflareToken("cfut_", "u"),
 		"cloudflare account": cloudflareToken("cfat_", "a"),
+		"cloudflare global":  cloudflareToken("cfk_", "g"),
+		"wrangler oauth":     "cfoat_" + filler("w", 20) + "_" + filler("x", 10) + "-" + filler("y", 10) + "." + filler("z", 40),
 	}
 }
 
@@ -74,7 +76,8 @@ func TestOrdinaryTextIsLeftAlone(t *testing.T) {
 		"ASIA and AKIA are places; sk_live_ is a prefix", "eyJ is how base64 JSON starts, e.g. eyJhbGci.",
 		"-----BEGIN CERTIFICATE-----\n" + filler("cert", 64), "-----BEGIN PUBLIC KEY-----\n" + filler("pub", 64),
 		"- ghp_\n- xoxb-\n- sk_live_\nprefixes of GitHub,\nSlack and Stripe",
-		"cfut_ and cfat_ start Cloudflare's tokens", "cfat_zone_settings_and_cfut_rules are names", "https://github.com/acme/support/pull/12", base64.StdEncoding.EncodeToString([]byte(strings.Repeat("plain ", 20))),
+		"cfut_ and cfat_ start Cloudflare's tokens", "cfat_zone_settings_and_cfut_rules are names",
+		"cfk_ is a global key and cfoat_ is Wrangler's", "cfk_zone_settings_for_everyone is a name", "https://github.com/acme/support/pull/12", base64.StdEncoding.EncodeToString([]byte(strings.Repeat("plain ", 20))),
 	} {
 		got, n := Redact(text)
 		hidden, err := Hidden(text)
@@ -152,8 +155,8 @@ func TestNeighbouringTokensAreBothReplaced(t *testing.T) {
 
 // A token a provider has shortened is still one.
 func TestAShortenedCloudflareTokenIsReplaced(t *testing.T) {
-	for _, prefix := range []string{"cfut_", "cfat_"} {
-		if got, n := Redact("key " + secretOf(prefix, "short", 16) + "..."); n != 1 || got != "key [secret]..." {
+	for _, prefix := range []string{"cfut_", "cfat_", "cfk_", "cfoat_"} {
+		if got, n := Redact("key " + secretOf(prefix, "short", 16) + " now"); n != 1 || got != "key [secret] now" {
 			t.Errorf("%s: %d %q", prefix, n, got)
 		}
 		if got, n := Redact("key " + secretOf(prefix, "short", 15)); n != 0 {
@@ -164,7 +167,7 @@ func TestAShortenedCloudflareTokenIsReplaced(t *testing.T) {
 
 // What every Cloudflare token starts with tells none of them apart.
 func TestACloudflarePrefixIsNoEvidence(t *testing.T) {
-	for _, prefix := range []string{"cfut_", "cfat_"} {
+	for _, prefix := range []string{"cfut_", "cfat_", "cfk_", "cfoat_"} {
 		body := filler("held", 40)
 		s := setWith(prefix + body)
 		if hits, err := s.Find("see " + prefix + body[:6] + filler("another", 40)); err != nil || len(hits) != 0 {

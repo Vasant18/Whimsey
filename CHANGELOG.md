@@ -90,7 +90,8 @@
 
 ### Fixed
 
-- Cloudflare's `cfut_` and `cfat_` tokens are recognised by their shape.
+- Cloudflare's `cfut_` and `cfat_` tokens, `cfk_` global API keys and `cfoat_`
+  Wrangler OAuth tokens are recognised by their shape.
 - A DNS record's content and a log message were cut before they were searched
   for secrets, so a token across the cut could be shown in part. They are now
   cut after the search.

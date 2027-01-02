@@ -145,7 +145,14 @@ R2, Access or account settings.
   [data loss prevention profiles](https://developers.cloudflare.com/cloudflare-one/data-loss-prevention/dlp-profiles/predefined-profiles/)
   say 40 letters or digits and 8 hex digits. Whimsey takes the prefix and 16 or
   more letters or digits, so that a shortened token is found too, and does not
-  check the checksum. No token of a real account was seen.
+  check the checksum. The same is taken of `cfk_`, a global API key. No token
+  of a real account was seen.
+- The shape of a Wrangler OAuth access token. The
+  [token formats](https://developers.cloudflare.com/fundamentals/api/get-started/token-formats/)
+  page says only that it starts `cfoat_`. Whimsey assumes 16 or more letters,
+  digits, dots, underscores and hyphens after the prefix. A token with another
+  character is found up to that character, and not at all if fewer than 16 come
+  before it.
 - The account-owned token works for the DNS and purge endpoints used here.
   Cloudflare's table of what such a token supports lists both; the live run
   confirms it.
