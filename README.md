@@ -220,6 +220,7 @@ destinations, so it cannot be moved. Every call is a signed, hash-chained record
 | Amazon S3 and CloudWatch Logs: list, read, create and log search on listed resources | early |
 | Cloudflare: list DNS records and purge the cache of listed zones | early |
 | Short leases on GitHub: a person approves lending a token for a tool such as `git`; off by default | early |
+| Short leases on AWS: a person approves lending a role session for a tool such as `aws`; off by default; it cannot be revoked | early |
 
 `ready` means tested here, including against a real AgentShield control plane.
 `early` means it has only met fakes, or has had little use.

@@ -190,7 +190,8 @@ access key can be used without Whimsey.
 
 `cmd/fakesaas --only aws --aws-key-out FILE` serves STS, S3 and Logs. It checks
 every signature and the session token, refuses an expired session, and **enforces
-the session policy it was given**, for the actions and resources these connectors write. It holds a
+the session policy it was given**, for the actions and resources these connectors write.
+It takes a role policy that denies one session by its `aws:userid`. It holds a
 bucket, a prefix and a log group that the role allows and no connection lists,
 so that a policy that is too wide shows. It can answer with XML that has a
 document type, repeats an element or is too deep, with a redirect, with a
@@ -242,6 +243,13 @@ again.
 
 One region and one role per connection. 100 keys or events a call, 256 KiB an
 object, 64 KiB written.
+
+## Lending a session
+
+A connection of either connector may also have a `[lease]` table, with grants
+that lend an agent a session for a tool such as the `aws` command. It is off
+until the operator turns it on, and Whimsey cannot revoke what it lends; see
+[leases](leases.md). The role needs nothing more for it.
 
 ## What this does not do
 

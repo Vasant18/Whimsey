@@ -198,6 +198,26 @@ whimsey cred add aws-support --kind aws-access-key \
 `key.json` holds `access_key_id` and `secret_access_key`; delete it afterwards.
 Every `put_object` is external, so it waits for a person.
 
+#### Lending an AWS session
+
+An `awss3` or `awslogs` connection may lend an agent a role session for a short
+time, for a tool such as the `aws` command. It is turned on as a
+[GitHub lease](#leases) is: narrow the `no-leases` rule for the connection, give
+the role `<connection>:lease`, and write a grant. Every lease asks a person.
+
+```toml
+[[lease.grant]]
+name        = "read-reports"
+agents      = ["support-bot"]
+max_minutes = 30                        # 15 to 60
+s3_read     = ["acme-reports/daily/"]   # within [bounds]; also s3_write
+```
+
+A grant of an `awslogs` connection names `log_groups` in place of `s3_read` and
+`s3_write`. **Whimsey cannot revoke a lent session**: no AWS call ends one.
+`whimsey lease revoke` says so, prints a role policy that denies that one session
+and exits 1; see [leases](architecture/leases.md#revoking-an-aws-lease).
+
 ### cloudflare
 
 It is `early`: it has only met a fake Cloudflare. A connection is

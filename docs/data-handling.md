@@ -51,7 +51,7 @@ folders 0700; a link, or a file that others can read, is refused
 | `vault/` | every credential, the key that signs checkpoints and the key of held calls | secrets and their keys are; see below |
 | `chain/` | the records, the signed checkpoints and the public keys | no, signed and hash-chained |
 | `held/` | one file per call that waits for approval: the whole call as it will be sent; for a lease call also the lease's ID and end | the call is; agent, connection, tool, approval ID and times are not |
-| `leases/` | one file per live lease: the lent token, where and how to revoke it, and what it may do (`internal/lease/lease.go#Secret`) | those are; ID, agent, connection, grant, credential name and times are not (`TestLeaseFilesAreSealed`) |
+| `leases/` | one file per live lease: the lent token or the three parts of the lent AWS session, where and how to revoke it or what a role policy can deny, and what it may do (`internal/lease/lease.go#Secret`) | those are; ID, agent, connection, grant, credential name and times are not (`TestLeaseFilesAreSealed`) |
 | `state/taint.json` | names of tainted agents and until when | no |
 | `state/limits.json` | the day, and each agent's count of external writes | no |
 | `state/entries.json` | when each credential name was last used | no |
@@ -113,8 +113,9 @@ you make, holds tokens in memory only, and holds no provider credential
   and is dropped when it expires and when the vault is sealed
   (`internal/broker/admin.go#Seal`). The same holds for the three parts of an
   AWS role session (`internal/mint/aws.go#session`, `TestNoAWSCredentialLeaves`).
-  A token lent with a lease is the exception: it is kept sealed in `leases/`
-  until it is revoked, so that it can be revoked and recognised.
+  What is lent with a lease is the exception: it is kept sealed in `leases/`
+  until it is revoked or, where it cannot be, until the provider has ended it, so
+  that it can be revoked and recognised.
 - An agent's token. Records keep its ID, and a held call has no field for it
   (`internal/held/held.go#file`).
 - A provider's answer. It is cut down to the fields of the tool, returned to the
@@ -128,18 +129,20 @@ you make, holds tokens in memory only, and holds no provider credential
 ## What a lease returns
 
 A [lease](architecture/leases.md) is the one answer that holds a credential: a
-new GitHub installation token for the repositories and permissions of a grant.
-With it come the lease's ID, the grant, the repositories, the permissions and
-the end time. The token is in that one answer and nowhere else: not in the
-records, the held call, a report, a backup, a second resume, a log line or an
-error (`TestALeaseValueIsSentOnce`). Over MCP the answer is a tool result, so
-the token enters the model's context.
+new GitHub installation token for the repositories and permissions of a grant,
+or a new AWS role session (access key ID, secret access key and session token)
+for the resources of a grant. With it come the lease's ID, the grant, what the
+grant names and the end time. The value is in that one answer and nowhere else:
+not in the records, the held call, a report, a backup, a second resume, a log
+line or an error (`TestALeaseValueIsSentOnce`, `TestAnAWSLeaseValueIsSentOnce`).
+Over MCP the answer is a tool result, so the value enters the model's context.
 
 The records hold the lease's ID, agent, connection, grant, end time, the time
-GitHub ends the token and the token's fingerprint, the last four hexadecimal digits of its SHA-256
+the provider ends what was lent and its fingerprint, the last four hexadecimal
+digits of the SHA-256 of the token or session token
 (`internal/broker/lease.go#keepLease`). The agent's reason for asking is shown
 to the approver and recorded as a hash and a length. Whimsey cannot say what was
-done with the token; GitHub's own log can.
+done with it; the provider's own log can.
 
 The log is what the server writes to standard error: start and stop, warnings,
 and failures, a fault of Whimsey's under an ID
@@ -154,7 +157,8 @@ as long as it is set to.
 | AgentShield, at the address in `whimsey.toml` | the agent's token and the whole call: connection, tool and every value, message bodies included | `internal/shield/client.go#Authorize` |
 | The provider of a connection | the request and the credential for it | `internal/egress/send.go` |
 | GitHub, for a lease | the request for the lent token, and later its revocation, made with that token | `internal/mint/lease.go#Lease`, `internal/mint/lease.go#RevokeLease` |
-| The agent that was approved for a lease | the lent token | `internal/broker/lease.go#issue` |
+| AWS STS, for a lease | the role to assume, a session name `lease-<call ID>`, the minutes and a policy that names the grant's resources | `internal/mint/aws_lease.go#leaseSession` |
+| The agent that was approved for a lease | the lent token or session | `internal/broker/lease.go#issue` |
 | A provider's sign-in and token addresses | what the sign-in or refresh needs, and a revocation | `internal/mint` |
 | AWS STS, for `awss3` and `awslogs` | the role to assume, a session name `w-<connection>` that AWS logs, and a policy that names the listed buckets, prefixes and log groups | `internal/mint/aws.go#assume` |
 | The agent that called | the provider's answer, cut down to the fields of the tool | `internal/respond` |
@@ -222,7 +226,7 @@ your recipient key, and needs a spent approval (`TestExportNeedsSpentApproval`).
 | Credentials | until removed or revoked | `internal/vault/disk.go` |
 | Versions before a rotation | until `cred rotate NAME --confirm` | `internal/vault/disk.go` |
 | Held calls | until more than 24 hours after they expire, removed only while unsealed (`TestSweepExpiresAndForgets`) | `internal/held/held.go`, `internal/broker/resume.go#sweep` |
-| Leases | until revoked; one that cannot be revoked, until GitHub has ended the token, at most about an hour after it was made (`TestALeaseGitHubHasEndedIsForgotten`) | `internal/broker/lease.go#endLease`, `internal/lease/lease.go#Remove` |
+| Leases | until revoked; one that cannot be revoked, until the provider has ended it, at most about an hour and a quarter after it was made (`TestALeaseGitHubHasEndedIsForgotten`, `TestAnAWSLeaseEndsWithItsTime`) | `internal/broker/lease.go#endLease`, `internal/lease/lease.go#Remove` |
 | Taint | until `taint clear`, or the next change to the taint state after it expires | `internal/broker/state.go` |
 | Daily counts of writes | until the first external write of a later day | `internal/broker/state.go` |
 | Last use of a credential | until a use is next noted after no connection names the credential | `internal/broker/uses.go#mark` |
@@ -257,7 +261,8 @@ import, `internal/vault/keys.go` a key file that could not be finished,
 `whimsey revoke` and `whimsey connector disable` revoke the connection's live
 leases first (`TestACredentialRevokeEndsItsLeasesFirst`,
 `TestARemovedConnectionEndsItsLeases`). A lease that cannot be revoked is
-reported, and ends at GitHub's own expiry.
+reported, and ends at the provider's own expiry. No AWS session can be revoked:
+see [revoking an AWS lease](architecture/leases.md#revoking-an-aws-lease).
 
 To erase the credential without asking the provider, disable every connection
 that uses it and run `whimsey cred remove NAME`, which refuses one in use

@@ -5,10 +5,11 @@ time, for a tool that cannot go through a broker, such as `git` or the `aws`
 command. It settles the sketch in
 [DESIGN.md](../../DESIGN.md#leases-the-escape-hatch).
 
-GitHub leases are built and `early`: they have run against the fake GitHub and
-a real AgentShield, not against GitHub. AWS and Cloudflare leases are not built:
-a connection of any connector but `github` that has a `[lease]` table is refused
-when it is loaded.
+GitHub and AWS leases are built and `early`: they have run against the fake
+GitHub, the fake AWS and a real AgentShield, never against GitHub or AWS.
+Cloudflare leases are not built, and whether to offer them is not decided: what
+this page says of them is a sketch. A connection of any connector but `github`,
+`awss3` and `awslogs` that has a `[lease]` table is refused when it is loaded.
 
 A lease is the one crossing of the rule that no credential reaches an agent.
 What is lent is minted for the lease, narrow and short. A stored credential is
@@ -20,7 +21,7 @@ never lent.
 |---|---|---|---|---|
 | GitHub | a new installation token | repositories and permissions | 1 hour, fixed by GitHub | yes: `DELETE /installation/token`, with the lent token |
 | AWS | a new role session: key ID, secret, session token | a session policy | 15 to 60 minutes | **no**: no call ends a session; the operator can deny it in IAM |
-| Cloudflare | a new account token | permission groups on listed zones | the lease's end, as `expires_on` | yes: `DELETE /accounts/{account_id}/tokens/{id}` |
+| Cloudflare (not built) | a new account token | permission groups on listed zones | the lease's end, as `expires_on` | yes: `DELETE /accounts/{account_id}/tokens/{id}` |
 | Slack, Google, Microsoft, Atlassian, OpenAPI | nothing | | | |
 
 A provider that cannot mint something narrow and short lends nothing.
@@ -67,7 +68,7 @@ permissions  = { contents = "write" }
 ```
 
 ```toml
-# in a cloudflare connection
+# in a cloudflare connection; not built
 [lease]
 credential = "cloudflare-lease-minter"
 account_id = "0123456789abcdef0123456789abcdef"
@@ -83,7 +84,12 @@ permission_groups = ["0123456789abcdef0123456789abcdef"]
 A grant is never wider than the connection: its resources are within the
 bounds, its GitHub permissions within `permissions_max`, and the agents it lists
 are ones the connection admits. An AWS grant takes the same three resource kinds
-as the AWS connectors and becomes a session policy by the same code.
+as the AWS connectors and becomes a session policy by the same code: a grant of
+an `awss3` connection names `s3_read`, `s3_write` or both, and one of an
+`awslogs` connection names `log_groups`. Each `s3_read` or `s3_write` entry
+begins with an entry of the same bound, each log group is one of the listed ones,
+and the policy of one grant is at most 2048 characters. A grant of one provider
+that names another's keys is refused.
 `max_minutes` is 60 at most, at least 1, and 15 at least for AWS. A connection
 has at most 32 grants. A grant that breaks any of this is refused when the file
 loads.
@@ -115,6 +121,9 @@ agent's own words.
 The effect, which is what a person approves: `grant`, `minutes`, the provider,
 the grant's repositories and permissions written out, the agent's reason as
 `agent_says`, and `warning`, Whimsey's own words that no tool stands between.
+For AWS it is the role, the region, the actions and the grant's resources in
+place of repositories and permissions, and the warning says that Whimsey cannot
+revoke what is lent. Fewer than 15 minutes of an AWS grant is `bad_request`.
 Its risk is `irreversible` and it is external, so no list of unattended tools
 reaches it. The reason is recorded as a hash and a length. No key of the effect
 matches AgentShield's secret-name pattern.
@@ -156,10 +165,12 @@ After the approval is spent and the intent is on disk, in this order:
 
 1. `mint` mints a new credential for this lease. It is never one that Whimsey
    uses itself and never one from a cache. An AWS session is named
-   `lease-<call ID>`, so that AWS's own log ties its use to the lease.
+   `lease-<call ID>`, so that AWS's own log ties its use to the lease, and is
+   asked for the minutes that were approved, with a policy written from the
+   grant.
 2. The lease is sealed to disk in `leases/`, under a key derived as the held
    calls' is: ID, agent, connection, grant, end time, and what is needed to
-   revoke it and to recognise it.
+   revoke it, or to deny it at the provider, and to recognise it.
 3. `lease.issued` is recorded with the lease ID, grant, end time and the
    credential's fingerprint.
 4. The answer carries the credential.
@@ -185,13 +196,25 @@ ten minutes for a clock that differs. A token that fails this is revoked and not
 lent. A token that Whimsey already knows, a stored secret or one of its own, is
 not lent and is not sent back.
 
+AWS's answer is held to what was asked: a temporary access key, three parts that
+Whimsey does not already know, an `AssumedRoleId` that ends in this lease's
+session name, and an expiry that is not past and is no later than the minutes
+asked, with ten minutes for a clock that differs. A session that fails this is
+not lent. Nothing can end it: nobody was given it, it ends when AWS ends it, and
+the log says so.
+
 The same holds when, between the approval and the answer, the connection
 changes, `whimsey revoke` or `lease revoke` runs, the vault is sealed, the
 session is tainted or the daily limit is reached: nothing is sent. Taint, the
 seal, the revocations and the connection are looked at once more after the lease
 is recorded, once a revoke of it that is under way has been answered. A lease withheld then is revoked and recorded as `lease.revoked` by
 `withheld`; while the vault is sealed it is recorded at the next unseal, and if
-Whimsey stops before that the lease is listed until its end.
+Whimsey stops before that the lease is listed until its end. An AWS lease that
+is withheld is recorded with the outcome `not_possible` and its file is removed,
+as nobody holds its value.
+
+For AWS the answer holds `access_key_id`, `secret_access_key` and
+`session_token`, with the region, the actions and the resources.
 
 The credential is **in that one answer and nowhere else**. The held call's stored
 result holds the lease ID and end time only (`lease_id`, `lease_ends_ms`), so `whimsey.wait`, `GET
@@ -203,14 +226,14 @@ context. That cannot be helped, and is one more reason a lease always asks.
 
 ## While it lives, and after
 
-The lent values are known to the scanner until the lease ends, after a restart
+The lent values, all three parts of an AWS session, are known to the scanner until the lease ends, after a restart
 too: they are loaded from `leases/` when the vault opens. They are removed from
 every answer but the one that lends them. An argument that holds one is refused.
 
 | Ends because | Then |
 |---|---|
 | its time is up | revoked where the provider can; `lease.expired` |
-| `whimsey lease revoke <id>` or `--all` | revoked; `lease.revoked` |
+| `whimsey lease revoke <id>` or `--all` | revoked where the provider can; `lease.revoked` |
 | `whimsey revoke` of the credential it came from | its leases are revoked first |
 | the grant or connection is removed and the configuration reloaded | the same |
 
@@ -224,11 +247,34 @@ long. A GitHub revoke answered with 401 is `revoked`: the token no longer works.
 
 A grant that is changed so that it no longer covers what was lent, one that no
 longer lists the agent, a connection with another credential and a connection
-that is removed all end their leases at the reload, or when the vault opens.
+that is removed all end their leases at the reload, or when the vault opens. For
+an AWS lease another role or region does too, and "end" means that Whimsey
+records `not_possible`, warns in `whimsey status` and lists the lease as
+`not_revocable`: the session itself is untouched.
+
+### Revoking an AWS lease
 
 No AWS call ends one session, so revoking an AWS lease is `not_possible`.
 `whimsey lease revoke` says so, prints a policy and exits 1, because Whimsey did
-not end the session. The operator can add the policy to the role:
+not end the session.
+
+What the revoke **does**:
+
+- records `lease.revoked` with the outcome `not_possible`;
+- with `--all`, and with `whimsey revoke`, ends the lease requests that wait and
+  the leases that are being made, so that nothing new is lent on an old approval;
+- keeps the lease, listed as `not_revocable`, its parts recognised and counted
+  against the limits, until five minutes past AWS's end of it;
+- prints the policy below for the operator.
+
+What it **does not do**:
+
+- it ends no session: the credential works until its expiry;
+- it writes nothing to IAM, as Whimsey has no permission to and asks for none;
+- `whimsey revoke` erases the stored access key, which stops new sessions and
+  leaves the lent one working. So does deactivating the key in IAM.
+
+The operator can add the policy to the role:
 
 ```json
 {"Version": "2012-10-17", "Statement": [{"Effect": "Deny", "Action": "*",
@@ -243,6 +289,10 @@ Whimsey has no permission to write IAM policy and asks for none. The console's
 "Revoke active sessions" on the role is the other way: it cuts every session of
 the role issued until then. `--all` and `whimsey revoke` print the policy for
 each live AWS lease.
+
+The expiry that AWS answers is the session's end. Where this host's clock is
+ahead of AWS's, Whimsey does not take the session to have ended before the
+minutes asked have passed here too.
 
 `leases/` is not in a backup, as `held/` is not. A restored Whimsey neither
 knows nor revokes the leases that were live: they end at the provider's expiry.
@@ -288,7 +338,13 @@ revokes, `egress` sends. `record.schema.json` and the chain gain `lease.issued`,
 | No approval given for a request serves after `lease revoke --all` or `revoke` | `TestARevocationEndsApprovedLeaseRequests` | `broker` |
 | The approval of a request refused for taint does not serve once the taint is cleared | `TestATaintRefusedApprovalIsSpent` | `broker` |
 | A lease file is sealed and a changed one is refused | `TestLeaseFilesAreSealed` | `lease` |
-| A Cloudflare lease token is for listed zones only and expires | `TestACloudflareLeaseIsZonesAndTime` | `mint` |
+| An AWS grant is within the bounds, and its session policy names only the grant | `TestAnAWSGrantStaysWithinItsBounds`, `TestALeasePolicyHoldsOnlyTheGrant` | `connector` |
+| An AWS session that is not as asked is not lent | `TestASessionThatIsNotAsAskedIsNotLent` | `mint` |
+| What is revoked, removed or changed while an AWS lease is being made stops it | `TestARevokeDuringAnAWSIssueLendsNothing` | `broker` |
+| An AWS approval lends once, and only what was shown | `TestAnAWSApprovalIsForWhatWasShown`, `TestOneAWSLeaseIsSentOnceByTwoResumes` | `broker` |
+| The three parts of a session are in one answer and recognised, across a restart | `TestAnAWSLeaseValueIsSentOnce` | `broker` |
+| An AWS lease file is sealed | `TestAnAWSSessionIsSealed` | `lease` |
+| A Cloudflare lease token is for listed zones only and expires (not built) | `TestACloudflareLeaseIsZonesAndTime` | `mint` |
 
 `TestNoSecretLeaves` keeps its promise: no **stored** credential is in any
 answer, a lease's included.
@@ -303,6 +359,8 @@ answer, a lease's included.
 | An agent writes its own lent token into an issue | the scanner refuses the argument |
 | Two agents' requests, one approved: the other resumes it | a held call is bound to its agent |
 | A lease is asked in a loop to flood approvers | one live lease per agent and connection, and the limits on held calls |
+| An agent asks for more of AWS than a grant names | the grant's list, its minutes and a session policy written from the grant alone |
+| A revoke of an AWS lease is taken to have ended it | the answer is `not_possible`, never `revoked`, and the lease stays listed |
 
 ## What this does not do
 
@@ -312,6 +370,10 @@ writing credentials to files or environment for the agent.
 
 ## Unconfirmed
 
+- That the `AssumedRoleId` STS answers is what `aws:userid` holds for the
+  session, as AWS documents, so that the printed policy matches it; how long IAM
+  takes to spread that policy; and that a session is refused from the expiry STS
+  answered. None was tried against AWS.
 - That a Cloudflare permission group for an account or user cannot take effect
   through a token whose resources are zones. It is checked on a real account
   before Cloudflare leases are called `verified`.

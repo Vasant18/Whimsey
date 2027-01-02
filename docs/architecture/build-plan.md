@@ -130,7 +130,7 @@ tests are the ones named on its page.
 | Amazon S3 and CloudWatch Logs | `awss3`, `awslogs`, `AssumeRole` in `mint`, `fakeaws` | every tool has golden effects and requests; the fake enforces the session policy; the AWS tests pass | signing groundwork | 2 | built |
 | Cloudflare | `cloudflare`, `fakecloudflare`, the `zones` bound | every tool has golden effects and requests; the Cloudflare tests pass | 0.3 architecture | 1 | built |
 | GitHub leases | `internal/lease`, the lease flow, the API and MCP tool, `lease list` and `lease revoke`, the three record kinds | the lease tests pass with GitHub; the data-handling page names the new files and says what a lease returns | 0.3 architecture | 2 | built |
-| AWS and Cloudflare leases | their grants, minting and Cloudflare's deletion | the lease tests pass with both fakes | GitHub leases, both connectors | 1 to 2 | not started |
+| AWS and Cloudflare leases | their grants, minting and Cloudflare's deletion | the lease tests pass with both fakes | GitHub leases, both connectors | 1 to 2 | AWS built; Cloudflare waits for a decision |
 | Attack suite additions | the scenarios on the three pages | every new scenario passes; written by someone who did not write the part it attacks | connectors, leases | 1 | not started |
 | Packaging and docs | demo, README, configure, operate and data-handling pages, diagrams | the demo runs from a clean clone with the fakes | all above | 1 | not started |
 | Real accounts for 0.3 | one run of each tool and lease against throwaway AWS, Cloudflare and GitHub accounts, by the owner | every tool ran once for real, or stays `early` with the reason | all code parts | 1 | not started |

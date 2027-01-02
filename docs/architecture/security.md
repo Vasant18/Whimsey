@@ -232,7 +232,7 @@ The helper runs on the client's host and is described in [login-helper.md](login
 ## Leases
 
 The contract is [leases.md](leases.md); these rows hold the part that is built,
-GitHub.
+GitHub and AWS.
 
 | Invariant | Test | Where |
 |---|---|---|
@@ -252,6 +252,17 @@ GitHub.
 | The approval of a request refused for taint does not serve once the taint is cleared | `TestATaintRefusedApprovalIsSpent` | `broker` |
 | Taint or a seal after the lease is recorded withholds the token | `TestWhatChangesBeforeTheAnswerWithholdsIt` | `broker` |
 | A revoke that fails is retried though its record cannot be written | `TestAFailedRevokeIsRetriedWithoutARecord` | `broker` |
+| An AWS grant is within its connection's bounds, and its session policy names only the grant | `TestAnAWSGrantStaysWithinItsBounds`, `TestALeasePolicyHoldsOnlyTheGrant` | `connector` |
+| A session is asked for the minutes approved and no wider than the connection | `TestALeaseAsksNothingWiderThanTheConnection`, `TestASessionIsMadeForALease` | `mint` |
+| A session that is not as asked is not lent | `TestASessionThatIsNotAsAskedIsNotLent` | `mint` |
+| Revoking an AWS lease prints a deny for that session alone and does not say it ended | `TestAnAWSLeaseRevokeNamesOneSession` | `broker` |
+| The command exits 1 and prints that policy | `TestAWSLeaseRevokeAtTheCommandLine` | `whimsey` |
+| No approval given before a revocation lends an AWS session, and one being made is not sent | `TestARevocationEndsApprovedAWSLeaseRequests`, `TestARevokeDuringAnAWSIssueLendsNothing` | `broker` |
+| The approval of an AWS request refused for taint does not serve later | `TestATaintRefusedAWSApprovalIsSpent` | `broker` |
+| Taint or a seal after an AWS lease is recorded sends nothing | `TestWhatChangesBeforeTheAWSAnswerWithholdsIt` | `broker` |
+| An AWS approval lends once, and only what was shown | `TestAnAWSApprovalIsForWhatWasShown`, `TestOneAWSLeaseIsSentOnceByTwoResumes` | `broker` |
+| The three parts of a lent session are in one answer, and recognised across a restart | `TestAnAWSLeaseValueIsSentOnce` | `broker` |
+| An AWS lease file is sealed | `TestAnAWSSessionIsSealed` | `lease` |
 
 ## Release 0.2
 

@@ -76,6 +76,12 @@ record kinds `lease.issued`, `lease.expired` and `lease.revoked` to
 connection that lends. An earlier release refuses each of them. Before going
 back to one, revoke the live leases, which it neither knows nor revokes.
 
+AWS leases, also 0.3, add `[lease]` to `awss3` and `awslogs` connections, the
+grant keys `s3_read`, `s3_write` and `log_groups`, and the provider `aws` to
+`whimsey.lease`. A release without them refuses the connection, and does not
+start where `leases/` holds an AWS lease. AWS leases cannot be revoked: wait
+until `whimsey lease list` shows none before going back.
+
 The HTTP API is under the path `/v1`.
 
 **Proposed, owner to confirm:** from 1.0 the rule of

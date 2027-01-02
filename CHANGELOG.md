@@ -14,6 +14,14 @@
   `lease.revoked`, the `[lease]` table of a connection and six attack
   scenarios. An earlier release refuses these. It is `early`: no GitHub account
   was used.
+- Short leases on Amazon S3 and CloudWatch Logs connections: an agent that a
+  grant lists can borrow a new role session for listed prefixes or log groups,
+  for 15 to 60 minutes, for a tool such as the `aws` command. Off and asked for
+  as GitHub leases are. **Whimsey cannot revoke a lent session**: `lease revoke`
+  answers `not_possible`, prints a role policy that denies that one session and
+  exits 1. Grant keys `s3_read`, `s3_write` and `log_groups`, the lease state
+  `not_revocable` and two attack scenarios. An earlier release refuses these. It
+  is `early`: no AWS account was used.
 - Connectors for Amazon S3 (`awss3`: list, read and create objects under listed
   prefixes) and CloudWatch Logs (`awslogs`: read listed log groups). Each call
   uses a 15-minute role session whose policy names only that tool's actions on

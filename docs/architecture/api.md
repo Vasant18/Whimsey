@@ -68,7 +68,19 @@ POST /v1/calls/call_4be1…/resume
            "permissions":{"contents":"write"},"ends_ms":1798384800000}}
 ```
 
-This answer is the only place the token appears. A second resume is
+An AWS grant is asked for the same way, for 15 minutes at least (`bad_request`
+below that). Its result holds a session in place of a token:
+
+```json
+{"lease_id":"call_8ac2…","provider":"aws","grant":"read-reports",
+ "access_key_id":"…","secret_access_key":"…","session_token":"…",
+ "region":"eu-west-1","actions":["s3:ListBucket","s3:GetObject"],
+ "s3_read":["acme-reports/daily/"],"ends_ms":1798384800000}
+```
+
+Whimsey cannot revoke it: see [leases](leases.md#revoking-an-aws-lease).
+
+This answer is the only place the lent value appears. A second resume is
 `already_run`, and the status of the call holds `lease_id` and `lease_ends_ms`.
 A lease is refused without asking with `denied` for a tainted session, and with
 `rate_limited` when the agent already holds one on the connection, ten are live,
