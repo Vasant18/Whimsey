@@ -885,11 +885,12 @@ func (b *Broker) endSession(l lease.Lease, by string) (LeaseEnded, error) {
 		b.warn("the lease %s is no longer allowed by the configuration, and AWS cannot end its session: "+
 			"it works until AWS ends it; lease revoke prints the policy that denies it", l.ID)
 	}
-	over, dead := b.over(l) || b.dead(l), b.dead(l)
+	// A clock set back ends nothing at AWS, so the session has not expired.
+	expired, dead := b.clock.Now().UnixMilli() >= l.EndsMs, b.dead(l)
 	kind, body := chain.KindLeaseRevoked, ended(l, endImpossible, by)
 	if by == "" {
 		kind = ""
-		if over && !l.Ended {
+		if expired && !l.Ended {
 			kind = chain.KindLeaseExpired
 		}
 	}
@@ -914,7 +915,7 @@ func (b *Broker) endSession(l lease.Lease, by string) (LeaseEnded, error) {
 		err = b.leases.Remove(l.ID)
 	} else {
 		asked := l.RevokeFailed || by != "" && !unsent
-		noted := l.Ended || by == "" && over && recorded == nil
+		noted := l.Ended || by == "" && expired && recorded == nil
 		if asked != l.RevokeFailed || noted != l.Ended {
 			err = b.leases.Mark(l.ID, asked, noted, b.vault)
 		}

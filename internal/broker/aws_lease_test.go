@@ -1176,3 +1176,20 @@ func TestARevokeOfAGoneAWSKeyStillSaysWhatStands(t *testing.T) {
 	_, err = w.b.Revoke(context.Background(), "reports")
 	wantCode(t, err, model.CodeNotFound)
 }
+
+// The clock going back ends nothing at AWS, so nothing has expired.
+func TestAClockSetBackRecordsNoAWSExpiry(t *testing.T) {
+	w := lendingAWS(t)
+	_, k := w.borrowAWS(agent, "reports", "read-daily", 15)
+	w.clock.Advance(-2 * time.Minute)
+	w.sweep()
+	w.sweep()
+	if got := w.records(chain.KindLeaseExpired); len(got) != 0 || !w.works(k) {
+		t.Fatal(got)
+	}
+	w.clock.Advance(17 * time.Minute)
+	w.sweep()
+	if got := w.records(chain.KindLeaseExpired); len(got) != 1 {
+		t.Fatal(got)
+	}
+}
