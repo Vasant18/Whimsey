@@ -1141,7 +1141,7 @@ func TestAWSLeasesOfEveryKindEndWithTheirGrant(t *testing.T) {
 }
 
 // Every part of what is sealed is watched for, whatever made it.
-func TestWhatIsSealedOfASessionIsWatchedFor(t *testing.T) {
+func TestWhatIsSealedOfAnAWSSessionIsWatchedFor(t *testing.T) {
 	w := lendingAWS(t)
 	now := w.clock.Now().UnixMilli()
 	l := lease.Lease{ID: model.NewCallID(), Agent: agent, Connection: "reports", Grant: "read-daily", Credential: "aws",
