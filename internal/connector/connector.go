@@ -15,6 +15,9 @@ import (
 // DefaultMaxResult caps a result; a tool may only lower it.
 const DefaultMaxResult = 256 << 10
 
+// CutField is the result field that counts the fields cut to their Longest.
+const CutField = "cut"
+
 // Info describes a tool. Its zero values are the careful ones.
 type Info struct {
 	Name        string
@@ -31,6 +34,8 @@ type Info struct {
 	// "title" or "customer.name". A list on the way applies to each element.
 	// None means nothing.
 	ResultFields []string
+	// Longest is the bytes a text field is cut to once searched, by its path.
+	Longest map[string]int
 
 	ContentTypes []string // response types that are read
 	MaxResult    int      // bytes; 0 means DefaultMaxResult
@@ -113,6 +118,11 @@ func CheckInfo(i Info) error {
 	}
 	if err := checkFields(i.ResultFields); err != nil {
 		return fmt.Errorf("tool %s: %w", i.Name, err)
+	}
+	for field, most := range i.Longest {
+		if most < 1 || field == CutField || !slices.Contains(i.ResultFields, field) || !slices.Contains(i.ResultFields, CutField) {
+			return fmt.Errorf("tool %s: field %q cannot be given a length", i.Name, field)
+		}
 	}
 	return nil
 }

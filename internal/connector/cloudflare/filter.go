@@ -4,7 +4,6 @@ import (
 	"errors"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/Vasant18/whimsey/internal/connector"
 	"github.com/Vasant18/whimsey/internal/model"
@@ -163,7 +162,7 @@ func records(answer map[string]any, listed zones) (connector.Result, error) {
 		return connector.Result{}, errAnswer
 	}
 	shown := []any{}
-	cut, wrong, outside := int64(0), 0, 0
+	wrong, outside := 0, 0
 	for _, x := range list {
 		in, ok := x.(map[string]any)
 		if !ok {
@@ -189,13 +188,6 @@ func records(answer map[string]any, listed zones) (connector.Result, error) {
 				wrong++
 				continue
 			}
-			if key == "content" && len(s) > mostContent {
-				end := mostContent
-				for end > 0 && !utf8.RuneStart(s[end]) {
-					end--
-				}
-				s, cut = s[:end], cut+1
-			}
 			one[key] = s
 		}
 		if v, there := in["ttl"]; there {
@@ -214,7 +206,7 @@ func records(answer map[string]any, listed zones) (connector.Result, error) {
 		}
 		shown = append(shown, one)
 	}
-	out := connector.Result{Data: map[string]any{"records": shown, "more": more(answer, len(list)), "cut": cut}}
+	out := connector.Result{Data: map[string]any{"records": shown, "more": more(answer, len(list))}}
 	if outside > 0 {
 		out.Notes = append(out.Notes, strconv.Itoa(outside)+" records that do not name the zone were left out")
 	}

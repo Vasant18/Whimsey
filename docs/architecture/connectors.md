@@ -50,6 +50,9 @@ the policy. Whimsey never hands one out, so the narrowing that matters is here.
 - Besides stored and minted secrets, `respond` replaces text shaped like a
   known token (GitHub, Slack, Google, AWS, Stripe and Cloudflare prefixes, JWTs,
   private key blocks) and counts it in `redactions`.
+- Text is cut only after that search, since a part of a token has no shape. A
+  connector never shortens text itself: it names the length of a field, and
+  `respond` cuts there and counts it in `cut`.
 - No tool follows a `next` link. A page is chosen by number or by a cursor value
   taken from the response.
 

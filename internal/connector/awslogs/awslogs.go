@@ -98,6 +98,7 @@ func (t tool) Info() connector.Info {
 		Rights:       []string{"logs:FilterLogEvents"},
 		EffectKeys:   []string{"log_group", "minutes", "filter", "limit"},
 		ResultFields: []string{"events.time", "events.stream", "events.message", "more", "cut"},
+		Longest:      map[string]int{"events.message": mostMessage},
 		ContentTypes: []string{jsonType, "application/json"},
 	}
 }
@@ -242,7 +243,7 @@ func filter(r model.Response, limit int64) (connector.Result, error) {
 		more = s != ""
 	}
 	events := []any{}
-	cut, wrong := int64(0), 0
+	wrong := 0
 	for _, x := range list {
 		in, ok := x.(map[string]any)
 		if !ok {
@@ -266,13 +267,6 @@ func filter(r model.Response, limit int64) (connector.Result, error) {
 		}
 		if v, there := in["message"]; there {
 			if s, ok := v.(string); ok {
-				if len(s) > mostMessage {
-					end := mostMessage
-					for end > 0 && !utf8.RuneStart(s[end]) {
-						end--
-					}
-					s, cut = s[:end], cut+1
-				}
 				one["message"] = s
 			} else {
 				wrong++
@@ -280,7 +274,7 @@ func filter(r model.Response, limit int64) (connector.Result, error) {
 		}
 		events = append(events, one)
 	}
-	out := connector.Result{Data: map[string]any{"events": events, "more": more, "cut": cut}}
+	out := connector.Result{Data: map[string]any{"events": events, "more": more}}
 	if wrong > 0 {
 		out.Notes = []string{strconv.Itoa(wrong) + " values of the wrong kind were left out"}
 	}

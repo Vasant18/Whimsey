@@ -139,6 +139,7 @@ type kind struct {
 	risk                     model.Risk
 	args                     map[string]*schema.Schema
 	required, effect, result []string
+	longest                  map[string]int
 }
 
 func zoneArg() *schema.Schema {
@@ -158,6 +159,7 @@ var kinds = []*kind{
 		required: []string{"zone"},
 		effect:   []string{"zone", "name", "type"},
 		result:   []string{"records.name", "records.type", "records.content", "records.ttl", "records.proxied", "more", "cut"},
+		longest:  map[string]int{"records.content": mostContent},
 	},
 	{
 		name: purgeURLs, risk: model.RiskWrite, right: "Cache Purge",
@@ -210,6 +212,7 @@ func (t tool) Info() connector.Info {
 	return connector.Info{
 		Name: t.kind.name, Version: version, Risk: t.kind.risk, Args: t.args, Description: t.kind.description,
 		Rights: []string{t.kind.right}, EffectKeys: slices.Clone(t.kind.effect), ResultFields: slices.Clone(t.kind.result),
+		Longest:      maps.Clone(t.kind.longest),
 		ContentTypes: []string{jsonType},
 	}
 }

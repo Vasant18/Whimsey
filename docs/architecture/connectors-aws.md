@@ -171,7 +171,7 @@ ending when the request is sent, not when the call was shown to an approver.
 AWS returns the oldest events of the window first. `filter` is at most 200 characters and is AWS's filter pattern: it
 chooses among the events of the group named and reaches nothing else.
 `unmask` is never sent, and the session has no `logs:Unmask`. A message is cut at
-4 KiB and counted in `cut`. A page can be empty while there is more: `more` says
+4 KiB, once it has been searched for secrets, and counted in `cut`. A page can be empty while there is more: `more` says
 so. Log lines are written by whatever logs, so they taint the session.
 
 ## What the operator creates at AWS

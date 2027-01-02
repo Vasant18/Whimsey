@@ -247,3 +247,25 @@ func TestResultFieldsReadOneWay(t *testing.T) {
 		}
 	}
 }
+
+// A field that is cut has to be shown, and so does the count of what was cut.
+func TestALengthForAFieldNeedsTheFieldAndTheCount(t *testing.T) {
+	check := func(fields []string, longest map[string]int) error {
+		i := info(t, "read_one", model.RiskRead)
+		i.ResultFields, i.Longest = fields, longest
+		return CheckInfo(i)
+	}
+	if err := check([]string{"a.b", "cut"}, map[string]int{"a.b": 1}); err != nil {
+		t.Fatal(err)
+	}
+	for name, err := range map[string]error{
+		"a field not listed": check([]string{"a.b", "cut"}, map[string]int{"a.c": 1}),
+		"no length":          check([]string{"a", "cut"}, map[string]int{"a": 0}),
+		"no count":           check([]string{"a"}, map[string]int{"a": 1}),
+		"the count itself":   check([]string{"cut"}, map[string]int{"cut": 1}),
+	} {
+		if err == nil {
+			t.Errorf("%s: allowed", name)
+		}
+	}
+}

@@ -174,6 +174,7 @@ listed test does not exist in the repository once the part that owns it is in.
 | Each token request has the form Atlassian documents for its kind: JSON for a code and a refresh, a form for client credentials | `TestAnAtlassianTokenRequestHasOnlyItsOwnFields` | `mint` |
 | Every minted access token is searched for | `TestTheScannerKnowsEveryAccessToken` | `mint` |
 | A result over its cap is cut and says what was left out | `TestAResultOverItsCapIsCutAndSaysSo` | `respond` |
+| A field is cut to its length only after it has been searched, so no part of a secret or token is left by the cut | `TestAFieldIsSearchedBeforeItIsCut` | `respond` |
 | A provider's error body never reaches the agent | `TestErrorBodiesAreNotPassedThrough` | `respond` |
 | Text someone else wrote cannot close the markers around it | `TestMarkersCannotBeForged` | `respond` |
 | Terminal and log output is sanitised | `TestTerminalOutputSanitised` | `safeout` |

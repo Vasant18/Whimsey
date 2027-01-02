@@ -91,6 +91,9 @@
 ### Fixed
 
 - Cloudflare's `cfut_` and `cfat_` tokens are recognised by their shape.
+- A DNS record's content and a log message were cut before they were searched
+  for secrets, so a token across the cut could be shown in part. They are now
+  cut after the search.
 
 ## v0.1.0 - 2026-12-29
 

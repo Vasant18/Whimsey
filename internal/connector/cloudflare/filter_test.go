@@ -92,6 +92,27 @@ func TestRecordContentIsCut(t *testing.T) {
 	}
 }
 
+// A token across the place content is cut is replaced whole.
+func TestNoPartOfATokenOutlivesTheCut(t *testing.T) {
+	body := strings.Repeat("a1B2c3D4e5", 4)
+	token := "cfat_" + body + "0a1b2c3d"
+	shownAt, refused := []int{}, 0
+	for at := mostContent - len(token); at <= mostContent; at++ {
+		content := strings.Repeat(".", at) + token + " " + strings.Repeat(".", 200)
+		out, err := processed(t, rendered(t, "list_records", listAll), reply(200, listing(record("a.example.com", "TXT", content))))
+		got, _ := json.Marshal(out.Data)
+		switch {
+		case err != nil:
+			refused++
+		case strings.Contains(string(got), "cfat_") || strings.Contains(string(got), body[:8]):
+			shownAt = append(shownAt, at)
+		}
+	}
+	if len(shownAt) > 0 || refused > 0 {
+		t.Errorf("a part is shown at %v; %d answers are refused", shownAt, refused)
+	}
+}
+
 func TestMoreRecordsAreSaid(t *testing.T) {
 	one := record("a.example.com", "A", "192.0.2.1")
 	for info, want := range map[string]bool{

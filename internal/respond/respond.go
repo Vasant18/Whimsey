@@ -240,6 +240,8 @@ func (r *run) read(tool connector.Tool, a Answer) (Result, error) {
 	if !r.info.TrustedResult {
 		data = breakMarkers(data)
 	}
+	// After the search, which a part of a token would pass.
+	clip(data, r.info.Longest)
 
 	c := &cut{}
 	if data, out.FullBytes, err = c.apply(data, r.info.ResultLimit()); err != nil {

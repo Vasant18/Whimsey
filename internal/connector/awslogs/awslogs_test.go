@@ -277,7 +277,7 @@ func TestEventsAreShownWithTimeStreamAndMessage(t *testing.T) {
 
 func TestALongMessageIsCutAndCounted(t *testing.T) {
 	long, exact := strings.Repeat("é", 3000), strings.Repeat("a", 4096)
-	out, err := filterTool(t).Filter(answer(200, `{"events":[`+event(long)+`,`+event(exact)+`]}`))
+	_, out, err := shown(t, sample, answer(200, `{"events":[`+event(long)+`,`+event(exact)+`]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -413,5 +413,24 @@ func TestRequestHasNothingUnseen(t *testing.T) {
 		} else if wire(r) == wire(first) {
 			t.Errorf("%q is shown and changes nothing that is sent", key)
 		}
+	}
+}
+
+// A token across the place a message is cut is replaced whole.
+func TestNoPartOfATokenOutlivesTheCut(t *testing.T) {
+	body := strings.Repeat("a1B2c3D4e5", 4)
+	token := "ghp_" + body
+	shownAt, refused := []int{}, 0
+	for at := mostMessage - len(token); at <= mostMessage; at++ {
+		got, out, err := shown(t, sample, answer(200, `{"events":[`+event(strings.Repeat(".", at)+token+" "+strings.Repeat(".", 200))+`]}`))
+		switch {
+		case err != nil:
+			refused++
+		case strings.Contains(got, "ghp_a") || strings.Contains(got, body[:8]) || out.Redactions != 1:
+			shownAt = append(shownAt, at)
+		}
+	}
+	if len(shownAt) > 0 || refused > 0 {
+		t.Errorf("a part is shown at %v; %d answers are refused", shownAt, refused)
 	}
 }

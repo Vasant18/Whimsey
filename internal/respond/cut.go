@@ -3,8 +3,10 @@ package respond
 import (
 	"maps"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
+	"github.com/Vasant18/whimsey/internal/connector"
 	"github.com/Vasant18/whimsey/internal/strictjson"
 )
 
@@ -14,6 +16,52 @@ const (
 	// items are left out instead.
 	short = 200
 )
+
+// prefix is the most of s that fits in n bytes without splitting a character.
+func prefix(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	end := max(n, 0)
+	for end > 0 && !utf8.RuneStart(s[end]) {
+		end--
+	}
+	return s[:end]
+}
+
+// clip cuts the fields that have a length of their own and counts them.
+func clip(data any, longest map[string]int) {
+	object, ok := data.(map[string]any)
+	if !ok || len(longest) == 0 {
+		return
+	}
+	n := int64(0)
+	var at func(v any, path []string, most int) any
+	at = func(v any, path []string, most int) any {
+		switch t := v.(type) {
+		case string:
+			if len(path) == 0 && len(t) > most {
+				n++
+				return prefix(t, most)
+			}
+		case []any:
+			for i, x := range t {
+				t[i] = at(x, path, most)
+			}
+		case map[string]any:
+			if len(path) > 0 {
+				if x, ok := t[path[0]]; ok {
+					t[path[0]] = at(x, path[1:], most)
+				}
+			}
+		}
+		return v
+	}
+	for field, most := range longest {
+		at(object, strings.Split(field, "."), most)
+	}
+	object[connector.CutField] = n
+}
 
 // cut brings a result under its cap and counts what that took.
 type cut struct{ shortened, items, fields int }
@@ -70,12 +118,8 @@ func (c *cut) shorten(v any, most int) any {
 		if len(t) <= most {
 			return t
 		}
-		end := max(most-len(cutMark), 0)
-		for end > 0 && !utf8.RuneStart(t[end]) {
-			end--
-		}
 		c.shortened++
-		return t[:end] + cutMark
+		return prefix(t, most-len(cutMark)) + cutMark
 	case []any:
 		out := make([]any, len(t))
 		for i, x := range t {

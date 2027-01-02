@@ -75,7 +75,8 @@ space, `" < > ^ ` { }` and everything outside ASCII.
 
 - `list_records` is `GET /client/v4/zones/{zone_id}/dns_records` with
   `per_page=100`, and `name.exact` and `type` where they are given. A record's
-  content is cut at 1 KiB and counted in `cut`. Comments and tags are left out. A
+  content is cut at 1 KiB, once it has been searched for secrets, and counted in
+  `cut`. Comments and tags are left out. A
   record whose name is not the zone's or under it is left out and counted in a
   note; an answer whose record says it is of another zone is not used. `more` is
   true where Cloudflare counts more than the page holds, or says it in a form
