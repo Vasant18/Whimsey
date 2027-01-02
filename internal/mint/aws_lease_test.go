@@ -224,6 +224,10 @@ func TestNoSessionIsLentWithoutAPolicy(t *testing.T) {
 		if code(err) != model.CodeUpstreamError || lent.Token != nil {
 			t.Errorf("%s: %v", fault, err)
 		}
+		// STS answered with a session, which nothing ends.
+		if unread := fault == fakeaws.FaultDirective || fault == fakeaws.FaultRepeated || fault == fakeaws.FaultDeep; unread != errors.Is(err, ErrNotEnded) {
+			t.Errorf("%s: said to stand %v: %v", fault, !unread, err)
+		}
 		if ledger := w.fake.Ledger(); len(ledger) != 1 {
 			t.Errorf("%s: %+v", fault, ledger)
 		}
