@@ -14,8 +14,6 @@ const (
 	// document of MaxDepth levels anywhere in it: two for each node, the levels
 	// above the document, and the marks and attributes of the last node.
 	AnswerDepth = 2*MaxDepth + 32
-	// MaxText is the most text a reading keeps.
-	MaxText = 512 << 10
 )
 
 // LimitError is a document over a limit. Count is how many there were, or one

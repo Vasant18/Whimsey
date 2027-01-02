@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"unicode/utf8"
 )
 
 func asLimit(err error, target **LimitError) bool { return errors.As(err, target) }
@@ -165,8 +164,8 @@ func TestADocumentIsReadToItsLimits(t *testing.T) {
 	}
 }
 
-// Text past the cap is left out, and the notes say how much.
-func TestTooMuchTextIsCutWithACount(t *testing.T) {
+// A reading is never shortened: the cut comes after the search for secrets.
+func TestALongTextIsReadWhole(t *testing.T) {
 	word := strings.Repeat("w", 1<<10)
 	var b strings.Builder
 	b.WriteString(`{"type":"doc","content":[`)
@@ -178,13 +177,10 @@ func TestTooMuchTextIsCutWithACount(t *testing.T) {
 	}
 	b.WriteString(`]}`)
 	r := read(t, b.String())
-	if len(r.Text) > MaxText || r.Cut == 0 {
-		t.Fatalf("%d bytes, %d cut", len(r.Text), r.Cut)
+	if got, want := len(r.Text), 2000*(len(word)+1)-1; got != want {
+		t.Errorf("%d bytes, want %d", got, want)
 	}
-	if got, want := len(r.Text)+r.Cut, 2000*(len(word)+1)-1; got < want-2000 || got > want+2000 {
-		t.Errorf("kept and cut add to %d, the text is about %d", got, want)
-	}
-	if notes := strings.Join(r.Notes(), " "); !strings.Contains(notes, fmt.Sprintf("%d bytes of text were left out", r.Cut)) {
+	if notes := r.Notes(); len(notes) != 0 {
 		t.Errorf("notes: %q", notes)
 	}
 }
@@ -255,15 +251,6 @@ func TestANodeWithNoTypeAndAMediaNodeWithText(t *testing.T) {
 	}
 	if r.Media != 2 {
 		t.Errorf("%d media", r.Media)
-	}
-}
-
-// Text is cut between characters, and what was cut is counted in bytes.
-func TestTextIsCutBetweenCharacters(t *testing.T) {
-	text := strings.Repeat("\u20ac", MaxText/3+1000)
-	r := read(t, `{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"`+text+`"}]}]}`)
-	if !utf8.ValidString(r.Text) || len(r.Text) > MaxText || len(r.Text)+r.Cut != len(strings.Repeat("\u20ac", MaxText/3+1000)) {
-		t.Errorf("%d bytes, valid %v, %d cut", len(r.Text), utf8.ValidString(r.Text), r.Cut)
 	}
 }
 

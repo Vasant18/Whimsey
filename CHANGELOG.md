@@ -94,6 +94,8 @@
 - A DNS record's content and a log message were cut before they were searched
   for secrets, so a token across the cut could be shown in part. They are now
   cut after the search.
+- A Jira or Confluence document of over 512 KiB was cut before the search in the
+  same way. It is now read whole, and only the result's own limit shortens it.
 
 ## v0.1.0 - 2026-12-29
 

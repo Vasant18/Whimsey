@@ -8,6 +8,8 @@ import (
 
 	"github.com/Vasant18/whimsey/internal/connector"
 	"github.com/Vasant18/whimsey/internal/model"
+	"github.com/Vasant18/whimsey/internal/respond"
+	"github.com/Vasant18/whimsey/internal/scan"
 )
 
 func filtered(t *testing.T, tool string, r model.Response) (connector.Result, error) {
@@ -204,5 +206,27 @@ func TestAWriteReturnsOnlyItsIdentifier(t *testing.T) {
 	}
 	if _, err := filtered(t, "get_page", reply(200, `<html>`)); err == nil || code(err) == model.CodeOutcomeUnknown {
 		t.Errorf("%v", err)
+	}
+}
+
+// Removing what stands before it brings a late token into a long page's result.
+func TestNoPartOfATokenInALongPageIsShown(t *testing.T) {
+	part := strings.Repeat("a1B2c3D4e5", 4)
+	token := "cfat_" + part
+	// Near the most a reading once kept.
+	const most = 512 << 10
+	for _, left := range []int{8, 12, 19, 30} {
+		text := strings.Repeat("\u200b", (most-left)/3) + strings.Repeat(".", (most-left)%3) + token + " end"
+		known := scan.New()
+		known.Open()
+		out, err := respond.Process(tools(t, conn())["get_page"], respond.Answer{
+			Response: reply(200, withBody("1000002", "current", doc(text))),
+		}, known)
+		must(t, err)
+		got, err := out.Text()
+		must(t, err)
+		if strings.Contains(got, "cfat_") || strings.Contains(got, part[:3]) || out.Redactions != 1 {
+			t.Fatalf("%d before the old limit: %d, %q", left, out.Redactions, got)
+		}
 	}
 }

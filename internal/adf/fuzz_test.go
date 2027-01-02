@@ -15,7 +15,7 @@ func FuzzRead(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if !utf8.ValidString(r.Text) || len(r.Text) > MaxText || r.Nodes > MaxNodes || r.Nodes < 1 {
+		if !utf8.ValidString(r.Text) || r.Nodes > MaxNodes || r.Nodes < 1 {
 			t.Fatalf("read %q as %+v", data, r)
 		}
 		for _, n := range r.Notes() {

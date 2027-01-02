@@ -23,7 +23,6 @@ type Reading struct {
 	Media                      int // nodes that hold media, which is not shown
 	Links                      int // link marks, whose targets are not shown
 	WrongKind                  int // values that were not of the kind they should be
-	Cut                        int // bytes of text over MaxText that were left out
 
 	names map[string]int
 }
@@ -51,7 +50,6 @@ func ReadJSON(data []byte) (Reading, error) {
 	w.render(root)
 	out.UnknownTypes = len(out.names)
 	out.Text = strings.TrimRight(w.text.String(), "\n")
-	out.Cut = w.cut
 	return out, nil
 }
 
@@ -355,27 +353,13 @@ var (
 )
 
 // writer turns nodes into text and counts what it leaves.
+// It keeps all the text: a cut here would come before the search for secrets.
 type writer struct {
 	out  *Reading
 	text strings.Builder
-	cut  int
 }
 
-func (w *writer) write(s string) {
-	room := MaxText - w.text.Len()
-	if len(s) > room {
-		// Whole characters only.
-		s2 := s[:max(room, 0)]
-		for len(s2) > 0 && !validEnd(s2) {
-			s2 = s2[:len(s2)-1]
-		}
-		w.cut += len(s) - len(s2)
-		s = s2
-	}
-	w.text.WriteString(s)
-}
-
-func validEnd(s string) bool { return strings.ToValidUTF8(s, "") == s }
+func (w *writer) write(s string) { w.text.WriteString(s) }
 
 func (w *writer) newline() {
 	if w.text.Len() > 0 && !strings.HasSuffix(w.text.String(), "\n") {
@@ -434,7 +418,6 @@ func (r *Reading) Add(o Reading) {
 	r.Media += o.Media
 	r.Links += o.Links
 	r.WrongKind += o.WrongKind
-	r.Cut += o.Cut
 	if r.names == nil {
 		r.names = map[string]int{}
 	}
@@ -463,9 +446,6 @@ func (r Reading) Notes() []string {
 	}
 	if r.WrongKind > 0 {
 		out = append(out, fmt.Sprintf("%d %s of the wrong kind %s read as text or left out", r.WrongKind, plural(r.WrongKind, "value", "values"), plural(r.WrongKind, "was", "were")))
-	}
-	if r.Cut > 0 {
-		out = append(out, fmt.Sprintf("%d bytes of text were left out", r.Cut))
 	}
 	return out
 }
