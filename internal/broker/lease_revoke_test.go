@@ -845,3 +845,21 @@ func TestAHangUpDuringTheLeaseRevokesStillReachesTheProvider(t *testing.T) {
 		t.Fatalf("%v %+v", asked, revoked)
 	}
 }
+
+// A vault that cannot be listed says nothing of whether a credential is gone.
+func TestAnUnreadableVaultIsNotACredentialThatIsGone(t *testing.T) {
+	w := lending(t)
+	w.borrow(agent, "push-fix", 5)
+	dir := filepath.Join(w.data, "vault")
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	w.gh.answer(func(rw http.ResponseWriter, r *http.Request) bool {
+		if r.Method == http.MethodDelete {
+			must(t, os.Chmod(dir, 0))
+		}
+		return false
+	})
+	out, err := w.b.Revoke(context.Background(), "github")
+	if err == nil {
+		t.Fatalf("%+v", out)
+	}
+}

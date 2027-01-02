@@ -473,7 +473,8 @@ func (b *Broker) Revoke(ctx context.Context, connection string) ([]Revoked, erro
 	for _, name := range names {
 		info, err := b.info(name)
 		if err != nil {
-			if len(lent[name]) == 0 {
+			var e *model.Error
+			if len(lent[name]) == 0 || !errors.As(err, &e) || e.Code != model.CodeNotFound {
 				return out, err
 			}
 			// Its leases are still told of: a session outlives its key.
