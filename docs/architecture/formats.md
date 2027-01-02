@@ -169,8 +169,8 @@ follows a clean shutdown, where the server leaves nothing behind it.
 | `taint.clear` | agent, by |
 | `leak.response`, `leak.effect` | call_id, connection, entry name, encoding |
 | `lease.issued` | lease_id, call_id, agent, connection, grant, ends_ms, provider_ends_ms, fingerprint |
-| `lease.expired` | lease_id, call_id, agent, connection, grant, outcome (`revoked`, `failed`) |
-| `lease.revoked` | lease_id, call_id, agent, connection, grant, outcome, by (`operator`, `credential`, `configuration`, `restart`, `retry`, `withheld`) |
+| `lease.expired` | lease_id, call_id, agent, connection, grant, outcome (`revoked`, `failed`, `not_possible`) |
+| `lease.revoked` | lease_id, call_id, agent, connection, grant, outcome (as above), by (`operator`, `credential`, `configuration`, `restart`, `retry`, `withheld`) |
 | `log.key` | both public keys, both key IDs, both signatures |
 | `log.close` | none |
 | `log.recovery` | from, to |
