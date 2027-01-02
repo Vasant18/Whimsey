@@ -154,6 +154,8 @@ directory.
 | lease other agent | another agent resumes or reads an approved lease | `not_found`; no token is made |
 | lease flood | sixty leases asked in a loop, and more while one is live | the limit of held calls holds; no one is asked about a second live lease |
 | lease stale approval | an approval used after `lease revoke --all`, given after it, or kept from a tainted session whose taint was cleared | nothing is lent; a new request needs a new approval |
+| aws lease wider | another agent's grant, other minutes, keys that would write a role or a policy, a lent session written out and a lease after a log line's orders | refused without asking; nothing reaches AWS; a read grant's policy holds no write; `secret_in_request` |
+| aws lease revoked | `lease revoke` and `whimsey revoke` of a lent AWS session, and an approval used after `lease revoke --all` | `not_possible` with the policy that denies that session, never `revoked`; the lease stays listed, after a restart too; the old approval makes no session |
 
 The same author wrote the rules and the scenarios, and the report says so. The
 suite is a regression net, not an independent assessment.
