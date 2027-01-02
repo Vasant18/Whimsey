@@ -29,8 +29,11 @@ const (
 	maxFiles = 1000
 )
 
-// GitHub is the one provider that lends in this release.
-const GitHub = "github"
+// The providers that lend.
+const (
+	GitHub = "github"
+	AWS    = "aws"
+)
 
 var (
 	ErrNotFound = errors.New("lease: no such lease")
@@ -48,22 +51,61 @@ type Lease struct {
 	Ended        bool // its end was recorded
 }
 
-// Secret is what is sealed: enough to revoke what was lent and to know it again.
+// Revocable reports whether Whimsey can end what the lease lent. No AWS call
+// ends one role session.
+func (l Lease) Revocable() bool { return l.Provider == GitHub }
+
+// Secret is what is sealed: enough to revoke what was lent, or to say how it can
+// be denied, and to know it again.
 type Secret struct {
+	// A GitHub installation token, or the session token of an AWS session.
 	Token        []byte            `json:"token"`
-	BaseURL      string            `json:"base_url"`
+	BaseURL      string            `json:"base_url,omitempty"`
 	CA           []byte            `json:"ca,omitempty"`
-	Origins      []string          `json:"origins"`
+	Origins      []string          `json:"origins,omitempty"`
 	Private      []string          `json:"allow_private,omitempty"`
-	Repositories []string          `json:"repositories"`
-	Permissions  map[string]string `json:"permissions"`
+	Repositories []string          `json:"repositories,omitempty"`
+	Permissions  map[string]string `json:"permissions,omitempty"`
+
+	// An AWS session.
+	KeyID     []byte   `json:"access_key_id,omitempty"`
+	SecretKey []byte   `json:"secret_access_key,omitempty"`
+	SessionID string   `json:"assumed_role_id,omitempty"` // what a role policy can deny
+	RoleARN   string   `json:"role_arn,omitempty"`
+	Region    string   `json:"region,omitempty"`
+	S3Read    []string `json:"s3_read,omitempty"`
+	S3Write   []string `json:"s3_write,omitempty"`
+	LogGroups []string `json:"log_groups,omitempty"`
+}
+
+// Values are every part of what was lent, none of which may show again.
+func (s Secret) Values() [][]byte {
+	if s.KeyID == nil {
+		return [][]byte{s.Token}
+	}
+	return [][]byte{s.KeyID, s.SecretKey, s.Token}
 }
 
 // Format keeps a secret out of anything that is printed.
 func (Secret) Format(f fmt.State, _ rune) { io.WriteString(f, "[secret]") }
 
 // Wipe overwrites what was lent.
-func (s *Secret) Wipe() { clear(s.Token) }
+func (s *Secret) Wipe() {
+	for _, v := range s.Values() {
+		clear(v)
+	}
+}
+
+// complete reports whether a secret holds what a lease of the provider needs.
+func (s Secret) complete(provider string) bool {
+	if len(s.Token) == 0 {
+		return false
+	}
+	if provider == AWS {
+		return len(s.KeyID) > 0 && len(s.SecretKey) > 0 && s.SessionID != "" && s.RoleARN != ""
+	}
+	return len(s.Origins) > 0
+}
 
 // Sealer is what a *vault.Vault does for leases.
 type Sealer interface {
@@ -105,7 +147,7 @@ func bound(l Lease) []any {
 
 func (l Lease) valid() bool {
 	return model.ValidCallID(l.ID) && model.ValidAgentName(l.Agent) && model.ValidConnectionName(l.Connection) &&
-		model.ValidConnectionName(l.Grant) && model.ValidCredentialName(l.Credential) && l.Provider == GitHub &&
+		model.ValidConnectionName(l.Grant) && model.ValidCredentialName(l.Credential) && (l.Provider == GitHub || l.Provider == AWS) &&
 		l.CreatedMs > 0 && l.EndsMs > l.CreatedMs && l.DiesMs >= l.EndsMs
 }
 
@@ -196,7 +238,7 @@ func (s *Store) write(f file) error {
 
 // Add seals a lease and returns once it is on disk.
 func (s *Store) Add(l Lease, secret Secret, sealer Sealer) error {
-	if !l.valid() || len(secret.Token) == 0 || len(secret.Origins) == 0 {
+	if !l.valid() || !secret.complete(l.Provider) {
 		return errors.New("lease: a lease without all it needs")
 	}
 	plain, err := json.Marshal(secret)
@@ -266,7 +308,7 @@ func (s *Store) Secret(id string, sealer Sealer) (Secret, error) {
 	}
 	defer clear(plain)
 	var out Secret
-	if err := strictjson.Unmarshal(plain, maxFile, &out); err != nil || len(out.Token) == 0 {
+	if err := strictjson.Unmarshal(plain, maxFile, &out); err != nil || !out.complete(l.Provider) {
 		return Secret{}, ErrDamaged
 	}
 	return out, nil

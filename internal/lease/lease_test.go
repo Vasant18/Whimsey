@@ -63,6 +63,19 @@ func made() Lease {
 		Provider: GitHub, CreatedMs: 1000, EndsMs: 2000, DiesMs: 3000}
 }
 
+// The parts of a session, built at run time.
+var (
+	sessionKey    = []byte("ASIA" + strings.Repeat("Q4VX", 4))
+	sessionSecret = []byte(strings.Repeat("s3cr+Et/", 5))
+	sessionToken  = []byte(strings.Repeat("Tok3n+Of/", 12))
+)
+
+func awsSession() Secret {
+	return Secret{Token: bytes.Clone(sessionToken), KeyID: bytes.Clone(sessionKey), SecretKey: bytes.Clone(sessionSecret),
+		SessionID: "AROAEXAMPLE000000000:lease-call_x", RoleARN: "arn:aws:iam::123456789012:role/whimsey-support",
+		Region: "eu-west-1", S3Read: []string{"acme-reports/daily/"}}
+}
+
 func open(t testing.TB, data string, lock *statefs.Lock) *Store {
 	t.Helper()
 	s, err := Open(data, lock)
@@ -203,6 +216,90 @@ func TestAFileThatIsNotALeaseStopsTheStart(t *testing.T) {
 	}
 }
 
+func TestAnAWSSessionIsSealed(t *testing.T) {
+	data, lock, v := setup(t)
+	s := open(t, data, lock)
+	l := made()
+	l.Connection, l.Credential, l.Provider = "reports", "aws", AWS
+	must(t, s.Add(l, awsSession(), v))
+	path := filepath.Join(data, "leases", l.ID+".json")
+	written, err := os.ReadFile(path)
+	must(t, err)
+	plain := []string{"AROAEXAMPLE", "role/whimsey-support", "acme-reports"}
+	for _, part := range [][]byte{sessionKey, sessionSecret, sessionToken} {
+		encoded, _ := json.Marshal(part)
+		plain = append(plain, string(part), strings.Trim(string(encoded), `"`))
+	}
+	for _, p := range plain {
+		if bytes.Contains(written, []byte(p)) {
+			t.Error("in clear: ", p)
+		}
+	}
+	got, err := open(t, data, lock).Secret(l.ID, v)
+	must(t, err)
+	if len(got.Values()) != 3 || !bytes.Equal(got.KeyID, sessionKey) || !bytes.Equal(got.SecretKey, sessionSecret) ||
+		!bytes.Equal(got.Token, sessionToken) || got.SessionID != awsSession().SessionID || got.Region != "eu-west-1" {
+		t.Fatalf("%d values", len(got.Values()))
+	}
+	if text := fmt.Sprintf("%v %+v %#v %s", got, got, &got, []Secret{got}); strings.Contains(text, string(sessionSecret[:8])) ||
+		strings.Contains(text, string(sessionKey[4:])) {
+		t.Error("printed: ", text)
+	}
+	got.Wipe()
+	for _, part := range got.Values() {
+		if bytes.ContainsFunc(part, func(r rune) bool { return r != 0 }) {
+			t.Error("a part was not wiped")
+		}
+	}
+	// A session is not read as a token of GitHub, which Whimsey would try to revoke.
+	var doc map[string]any
+	must(t, json.Unmarshal(written, &doc))
+	doc["provider"] = GitHub
+	changed, err := json.Marshal(doc)
+	must(t, err)
+	must(t, os.WriteFile(path, changed, 0o600))
+	if _, err := open(t, data, lock).Secret(l.ID, v); !errors.Is(err, ErrDamaged) {
+		t.Error("the provider changed: ", err)
+	}
+	if l.Revocable() || !made().Revocable() {
+		t.Error("which provider's lease can be revoked")
+	}
+}
+
+func TestALeaseWithoutAllItNeedsIsNotKept(t *testing.T) {
+	data, lock, v := setup(t)
+	s := open(t, data, lock)
+	for name, change := range map[string]func(*Secret){
+		"no token":      func(x *Secret) { x.Token = nil },
+		"no key ID":     func(x *Secret) { x.KeyID = nil },
+		"no secret key": func(x *Secret) { x.SecretKey = nil },
+		"no session ID": func(x *Secret) { x.SessionID = "" },
+		"no role":       func(x *Secret) { x.RoleARN = "" },
+	} {
+		l, x := made(), awsSession()
+		l.Provider = AWS
+		change(&x)
+		if err := s.Add(l, x, v); err == nil {
+			t.Error(name)
+		}
+	}
+	for name, change := range map[string]func(*Secret){
+		"no token":   func(x *Secret) { x.Token = nil },
+		"no origins": func(x *Secret) { x.Origins = nil },
+	} {
+		x := secret()
+		change(&x)
+		if err := s.Add(made(), x, v); err == nil {
+			t.Error("github, ", name)
+		}
+	}
+	l := made()
+	l.Provider = "cloudflare"
+	if err := s.Add(l, secret(), v); err == nil {
+		t.Error("a provider that does not lend")
+	}
+}
+
 // A whole lease under another's name would be one lease held twice, and ended
 // once.
 func TestALeaseUnderAnotherNameStopsTheStart(t *testing.T) {
@@ -227,6 +324,7 @@ func FuzzLeaseFile(f *testing.F) {
 	f.Add(whole)
 	f.Add([]byte(`{}`))
 	f.Add(bytes.Replace(whole, []byte(`"provider":"github"`), []byte(`"provider":"aws"`), 1))
+	f.Add(bytes.Replace(whole, []byte(`"provider":"github"`), []byte(`"provider":"cloudflare"`), 1))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		got, err := parse(data, id)
 		if err != nil {
