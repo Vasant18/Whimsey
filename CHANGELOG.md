@@ -96,6 +96,8 @@
   cut after the search.
 - A Jira or Confluence document of over 512 KiB was cut before the search in the
   same way. It is now read whole, and only the result's own limit shortens it.
+- A token in an imported tool's description is replaced before the description
+  is cut.
 
 ## v0.1.0 - 2026-12-29
 

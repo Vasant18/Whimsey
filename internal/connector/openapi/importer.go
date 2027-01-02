@@ -12,6 +12,7 @@ import (
 
 	"github.com/Vasant18/whimsey/internal/model"
 	"github.com/Vasant18/whimsey/internal/safeout"
+	"github.com/Vasant18/whimsey/internal/scan"
 	"github.com/Vasant18/whimsey/internal/schema"
 )
 
@@ -301,6 +302,8 @@ func describe(node map[string]any, key string) (string, error) {
 	if strings.ContainsFunc(text, safeout.Invisible) {
 		return "", fmt.Errorf("the %s holds a character that cannot be seen", key)
 	}
+	// A token is replaced whole: the cut would leave a part nobody knows.
+	text, _ = scan.Redact(text)
 	if runes := []rune(text); len(runes) > maxDescription {
 		text = string(runes[:maxDescription]) + " [cut]"
 	}

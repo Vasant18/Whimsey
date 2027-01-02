@@ -249,4 +249,13 @@ func TestContentAndResultFields(t *testing.T) {
 	if !strings.HasSuffix(long, " [cut]") || len([]rune(long)) != len("GET /a: ")+300+len(" [cut]") {
 		t.Errorf("%d %q", len([]rune(long)), long)
 	}
+	// A token is replaced before the cut, which would leave a part of it.
+	token := "ghp_" + strings.Repeat("a1B2c3D4e5", 4)
+	for at := 300 - len(token); at <= 300; at++ {
+		summary := strings.Repeat(".", at) + token + strings.Repeat(".", 40)
+		got := tools(t, single("/a", "get", `{"operationId":"op","summary":"`+summary+`"}`, ""))["op"].Info().Description
+		if strings.Contains(got, "ghp_a") {
+			t.Fatalf("at %d: %q", at, got)
+		}
+	}
 }
