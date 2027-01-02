@@ -176,7 +176,8 @@ func (b *Broker) toolFor(l *link, name, agent string, lend bool) (connector.Tool
 	if !lend {
 		return l.tools[name], nil
 	}
-	if !l.conn.Lends(agent) {
+	// An AWS grant loads before anything here can lend it.
+	if !l.conn.Lends(agent) || l.conn.IsAWS() {
 		return nil, nil
 	}
 	args, err := leaseArgs()

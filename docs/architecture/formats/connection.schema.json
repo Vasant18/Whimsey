@@ -64,7 +64,7 @@
     },
     "lease": {
       "type": "object",
-      "description": "what an agent may be lent for a short time; github only in this release. Each grant is within the connection: its repositories in repos and its permissions within permissions_max, which the loader checks",
+      "description": "what an agent may be lent for a short time; github, awss3 and awslogs only in this release. Each grant is within the connection: its repositories in repos, its permissions within permissions_max, its s3_read and s3_write entries within those bounds and its log_groups among them, which the loader checks",
       "additionalProperties": false,
       "required": ["grant"],
       "properties": { "grant": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "$ref": "#/$defs/grant" } } }
@@ -84,6 +84,19 @@
       "then": { "required": ["region", "role_arn"] }
     },
     {
+      "if": { "properties": { "connector": { "const": "github" } }, "required": ["connector"] },
+      "then": { "properties": { "lease": { "properties": { "grant": { "items": {
+        "required": ["repositories", "permissions"],
+        "properties": { "s3_read": false, "s3_write": false, "log_groups": false }
+      } } } } } }
+    },
+    {
+      "if": { "properties": { "connector": { "enum": ["awss3", "awslogs"] } }, "required": ["connector"] },
+      "then": { "properties": { "lease": { "properties": { "grant": { "items": {
+        "properties": { "repositories": false, "permissions": false, "max_minutes": { "minimum": 15 } }
+      } } } } } }
+    },
+    {
       "if": { "properties": { "connector": { "const": "cloudflare" } }, "required": ["connector"] },
       "then": { "required": ["bounds"], "properties": { "bounds": { "required": ["zones"] } } }
     }
@@ -92,7 +105,13 @@
     "grant": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "agents", "max_minutes", "repositories", "permissions"],
+      "required": ["name", "agents", "max_minutes"],
+      "anyOf": [
+        { "required": ["repositories", "permissions"] },
+        { "required": ["s3_read"] },
+        { "required": ["s3_write"] },
+        { "required": ["log_groups"] }
+      ],
       "properties": {
         "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
         "agents": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
@@ -107,7 +126,10 @@
             "issues": { "enum": ["read", "write"] },
             "pull_requests": { "enum": ["read", "write"] }
           }
-        }
+        },
+        "s3_read": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+        "s3_write": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+        "log_groups": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } }
       }
     },
     "strings": { "type": "array", "items": { "type": "string" } },

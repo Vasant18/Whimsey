@@ -27,7 +27,12 @@ const (
 	maxS3Prefix = 1023
 	// The most characters AWS takes as a session policy.
 	maxPolicy = 2048
+	// LeastAWSMinutes is the shortest session AWS makes.
+	LeastAWSMinutes = 15
 )
+
+// IsAWS reports a connection of one of the AWS connectors.
+func (c Connection) IsAWS() bool { return c.Connector == "awss3" || c.Connector == "awslogs" }
 
 // awsTools are the tools a session is made for, with what each may do.
 var awsTools = map[string]struct{ connector, action string }{
@@ -37,10 +42,15 @@ var awsTools = map[string]struct{ connector, action string }{
 	"filter_events": {"awslogs", "logs:FilterLogEvents"},
 }
 
+func validS3Entry(e string) bool {
+	_, prefix, _ := strings.Cut(e, "/")
+	return s3Entry.MatchString(e) && len(prefix) <= maxS3Prefix
+}
+
 // checkAWS holds the keys and bounds of the AWS connectors to a form with no
 // wildcard or variable, because a session policy is written from them.
 func (c Connection) checkAWS() error {
-	aws := c.Connector == "awss3" || c.Connector == "awslogs"
+	aws := c.IsAWS()
 	switch {
 	case !aws && (c.Region != "" || c.RoleARN != ""):
 		return fmt.Errorf("region and role_arn are only for awss3 and awslogs")
@@ -54,8 +64,7 @@ func (c Connection) checkAWS() error {
 		entries []string
 	}{{"s3_read", c.Bounds.S3Read}, {"s3_write", c.Bounds.S3Write}} {
 		for i, e := range list.entries {
-			_, prefix, _ := strings.Cut(e, "/")
-			if !s3Entry.MatchString(e) || len(prefix) > maxS3Prefix {
+			if !validS3Entry(e) {
 				return fmt.Errorf("%s entry %d: it is \"bucket/\" or \"bucket/prefix/\", with no wildcard and no dot in the bucket", list.name, i+1)
 			}
 		}
@@ -98,9 +107,95 @@ type statement struct {
 	Condition      map[string]map[string][]string `json:",omitempty"`
 }
 
+// checkAWSGrant holds what every AWS grant must say.
+func (c Connection) checkAWSGrant(g Grant) error {
+	switch {
+	case g.Repositories != nil || g.Permissions != nil:
+		return errors.New("repositories and permissions are for a github grant")
+	case g.MaxMinutes < LeastAWSMinutes:
+		return fmt.Errorf("max_minutes is from %d to %d: AWS makes no shorter session", LeastAWSMinutes, MostMinutes)
+	}
+	return c.checkResources(g)
+}
+
+// checkResources holds what a grant lends within the bounds of the connection.
+func (c Connection) checkResources(g Grant) error {
+	switch {
+	case c.Connector == "awss3" && g.LogGroups != nil:
+		return errors.New("log_groups are for an awslogs grant")
+	case c.Connector == "awss3" && len(g.S3Read)+len(g.S3Write) == 0:
+		return errors.New("s3_read or s3_write lists what is lent")
+	case c.Connector == "awslogs" && (g.S3Read != nil || g.S3Write != nil):
+		return errors.New("s3_read and s3_write are for an awss3 grant")
+	case c.Connector == "awslogs" && len(g.LogGroups) == 0:
+		return errors.New("log_groups lists what is lent")
+	case !c.IsAWS():
+		return errors.New("only an AWS connection lends a session")
+	}
+	for _, list := range []struct {
+		name            string
+		entries, bounds []string
+	}{{"s3_read", g.S3Read, c.Bounds.S3Read}, {"s3_write", g.S3Write, c.Bounds.S3Write}} {
+		for i, e := range list.entries {
+			// An entry and a bound end in "/", so a longer one is within.
+			within := slices.ContainsFunc(list.bounds, func(b string) bool { return strings.HasPrefix(e, b) })
+			if !validS3Entry(e) || !within || slices.Contains(list.entries[:i], e) {
+				return fmt.Errorf("%s entry %d: it is listed once, within the connection's %s", list.name, i+1, list.name)
+			}
+		}
+	}
+	for i, e := range g.LogGroups {
+		if !slices.Contains(c.Bounds.LogGroups, e) || slices.Contains(g.LogGroups[:i], e) {
+			return fmt.Errorf("log_groups entry %d: it is listed once, and one of the connection's log_groups", i+1)
+		}
+	}
+	if n := len(document(c.leaseStatements(g))); n > maxPolicy {
+		return fmt.Errorf("the session policy would be %d characters, over the %d AWS takes; lend less in one grant", n, maxPolicy)
+	}
+	return nil
+}
+
+// leaseStatements are the statements of every tool of the connector, over what
+// the grant lists alone.
+func (c Connection) leaseStatements(g Grant) []statement {
+	c.Bounds = Bounds{S3Read: g.S3Read, S3Write: g.S3Write, LogGroups: g.LogGroups}
+	var out []statement
+	for _, tool := range []string{"list_objects", "get_object", "put_object", "filter_events"} {
+		if awsTools[tool].connector == c.Connector {
+			out = append(out, c.statements(tool)...)
+		}
+	}
+	return out
+}
+
+// LeasePolicy is the session policy a session lent for a grant is asked for
+// with. A grant that reaches past the bounds gets none.
+func (c Connection) LeasePolicy(g Grant) (string, error) {
+	if err := c.checkAWS(); err != nil {
+		return "", err
+	}
+	if err := c.checkResources(g); err != nil {
+		return "", err
+	}
+	return document(c.leaseStatements(g)), nil
+}
+
+// LeaseActions are the actions that policy allows.
+func (c Connection) LeaseActions(g Grant) []string {
+	var out []string
+	for _, s := range c.leaseStatements(g) {
+		if !slices.Contains(out, s.Action) {
+			out = append(out, s.Action)
+		}
+	}
+	return out
+}
+
 // policy writes the policy of a tool from bounds that are already checked, or
 // nothing if there is no bound of its kind.
-func (c Connection) policy(tool string) string {
+func (c Connection) policy(tool string) string { return document(c.statements(tool)) }
+
+func (c Connection) statements(tool string) []statement {
 	action := awsTools[tool].action
 	allow := func(resources []string) statement {
 		return statement{Effect: "Allow", Action: action, Resource: resources}
@@ -152,6 +247,10 @@ func (c Connection) policy(tool string) string {
 			statements = []statement{allow(resources)}
 		}
 	}
+	return statements
+}
+
+func document(statements []statement) string {
 	if statements == nil {
 		return ""
 	}

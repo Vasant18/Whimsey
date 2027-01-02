@@ -69,6 +69,9 @@ type Grant struct {
 	MaxMinutes   int               `toml:"max_minutes"`
 	Repositories []string          `toml:"repositories"`
 	Permissions  map[string]string `toml:"permissions"`
+	S3Read       []string          `toml:"s3_read"`
+	S3Write      []string          `toml:"s3_write"`
+	LogGroups    []string          `toml:"log_groups"`
 }
 
 const (
@@ -98,14 +101,14 @@ func (c Connection) Lends(agent string) bool {
 	})
 }
 
-// checkLease holds what every grant must say. What a provider's resources may be
-// is for its connector.
+// checkLease holds what every grant must say. What a GitHub grant may name is for
+// its connector.
 func (c Connection) checkLease() error {
 	switch {
 	case c.Lease == nil:
 		return nil
-	case c.Connector != "github":
-		return errors.New("only a github connection lends in this release; remove [lease]")
+	case c.Connector != "github" && !c.IsAWS():
+		return errors.New("only a github, awss3 or awslogs connection lends in this release; remove [lease]")
 	case len(c.Lease.Grants) == 0:
 		return errors.New("[lease] lists no grant")
 	case len(c.Lease.Grants) > MostGrants:
@@ -132,6 +135,13 @@ func (c Connection) checkLease() error {
 			case !c.Allows(a):
 				return fail("it lists an agent that the connection does not")
 			}
+		}
+		if c.IsAWS() {
+			if err := c.checkAWSGrant(g); err != nil {
+				return fail(err.Error())
+			}
+		} else if g.S3Read != nil || g.S3Write != nil || g.LogGroups != nil {
+			return fail("s3_read, s3_write and log_groups are for an AWS grant")
 		}
 	}
 	return nil

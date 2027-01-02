@@ -3,6 +3,8 @@ package connector
 import (
 	"encoding/json"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -139,5 +141,142 @@ func TestTheSchemaHoldsTheAWSPatterns(t *testing.T) {
 		if err := json.Unmarshal(schema.Defs.Bounds.Properties[name], &got); err != nil || got.Items == nil || got.Items.Pattern != want {
 			t.Errorf("%s: the schema does not say %s: %v", name, want, err)
 		}
+	}
+}
+
+// lendingAWS is a checked connection of the connector with one grant.
+func lendingAWS(connector string, g Grant) Connection {
+	c := awsConn()
+	c.Connector = connector
+	if connector == "awss3" {
+		c.Bounds.LogGroups = nil
+	} else {
+		c.Bounds.S3Read, c.Bounds.S3Write = nil, nil
+	}
+	g.Name, g.Agents = "g", []string{"fix-bot"}
+	if g.MaxMinutes == 0 {
+		g.MaxMinutes = 15
+	}
+	c.Agents = []string{"fix-bot"}
+	c.Lease = &Lease{Grants: []Grant{g}}
+	return c
+}
+
+func TestAnAWSGrantStaysWithinItsBounds(t *testing.T) {
+	for name, c := range map[string]Connection{
+		"the whole bounds":           lendingAWS("awss3", Grant{S3Read: []string{"acme-reports/daily/", "acme-logs/"}, S3Write: []string{"acme-agent-drop/inbox/a=1/"}}),
+		"under a prefix":             lendingAWS("awss3", Grant{S3Read: []string{"acme-reports/daily/2026/"}, MaxMinutes: 60}),
+		"under a whole bucket":       lendingAWS("awss3", Grant{S3Read: []string{"acme-logs/web/"}}),
+		"write alone":                lendingAWS("awss3", Grant{S3Write: []string{"acme-agent-drop/inbox/a=1/b/"}}),
+		"one of the groups of logs":  lendingAWS("awslogs", Grant{LogGroups: []string{"/ecs/support"}}),
+		"both of the groups of logs": lendingAWS("awslogs", Grant{LogGroups: []string{"a.b_c-d#e", "/ecs/support"}}),
+	} {
+		if err := c.Check(); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		if p, err := c.LeasePolicy(c.Lease.Grants[0]); err != nil || p == "" {
+			t.Errorf("%s: no policy: %v", name, err)
+		}
+	}
+	read := func(entries ...string) Connection { return lendingAWS("awss3", Grant{S3Read: entries}) }
+	write := func(entries ...string) Connection { return lendingAWS("awss3", Grant{S3Write: entries}) }
+	logs := func(groups ...string) Connection { return lendingAWS("awslogs", Grant{LogGroups: groups}) }
+	both := Grant{S3Read: []string{"acme-logs/"}}
+	with := func(connector string, change func(*Grant)) Connection {
+		g := both
+		if connector == "awslogs" {
+			g = Grant{LogGroups: []string{"/ecs/support"}}
+		}
+		change(&g)
+		return lendingAWS(connector, g)
+	}
+	for name, c := range map[string]Connection{
+		"another bucket":                read("acme-payroll/"),
+		"a bucket that begins the same": read("acme-logs-private/"),
+		"above the prefix":              read("acme-reports/"),
+		"beside the prefix":             read("acme-reports/daily-private/"),
+		"one of two outside":            read("acme-logs/", "acme-payroll/"),
+		"a wildcard":                    read("acme-reports/daily/*/"),
+		"a variable":                    read("acme-reports/daily/${aws:username}/"),
+		"a climb":                       read("acme-reports/daily/../secret/"),
+		"no slash":                      read("acme-reports/daily"),
+		"an entry twice":                read("acme-logs/", "acme-logs/"),
+		"nothing":                       read(),
+		"read lent as write":            write("acme-reports/daily/"),
+		"write lent as read":            read("acme-agent-drop/inbox/a=1/"),
+		"another group":                 logs("/ecs/payroll"),
+		"a group that begins the same":  logs("/ecs/support-private"),
+		"a wildcard group":              logs("/ecs/*"),
+		"a group twice":                 logs("/ecs/support", "/ecs/support"),
+		"no group":                      logs(),
+		"log groups on s3":              with("awss3", func(g *Grant) { g.LogGroups = []string{"/ecs/support"} }),
+		"an empty list of another kind": with("awss3", func(g *Grant) { g.LogGroups = []string{} }),
+		"s3 on logs":                    with("awslogs", func(g *Grant) { g.S3Read = []string{"acme-logs/"} }),
+		"s3 written on logs":            with("awslogs", func(g *Grant) { g.S3Write = []string{"acme-logs/"} }),
+		"repositories":                  with("awss3", func(g *Grant) { g.Repositories = []string{"acme/support"} }),
+		"permissions":                   with("awslogs", func(g *Grant) { g.Permissions = map[string]string{"contents": "read"} }),
+		"14 minutes":                    with("awss3", func(g *Grant) { g.MaxMinutes = 14 }),
+		"61 minutes":                    with("awslogs", func(g *Grant) { g.MaxMinutes = 61 }),
+	} {
+		if err := c.Check(); err == nil {
+			t.Errorf("%s: taken", name)
+		}
+		// The policy is not written for it either, whatever was loaded.
+		if g := c.Lease.Grants[0]; g.MaxMinutes == 15 && g.Repositories == nil && g.Permissions == nil && !strings.HasSuffix(name, "twice") {
+			if p, err := c.LeasePolicy(g); err == nil {
+				t.Errorf("%s: a policy %s", name, p)
+			}
+		}
+	}
+	// Keys of an AWS grant are not for a GitHub connection.
+	for name, g := range map[string]Grant{
+		"s3_read": {S3Read: []string{"acme-logs/"}}, "s3_write": {S3Write: []string{}}, "log_groups": {LogGroups: []string{"x"}},
+	} {
+		c := conn()
+		g.Name, g.Agents, g.MaxMinutes = "g", []string{"fix-bot"}, 15
+		c.Agents, c.Lease = []string{"fix-bot"}, &Lease{Grants: []Grant{g}}
+		if err := c.Check(); err == nil {
+			t.Errorf("%s on github: taken", name)
+		}
+	}
+}
+
+func TestALeasePolicyHoldsOnlyTheGrant(t *testing.T) {
+	c := lendingAWS("awss3", Grant{S3Read: []string{"acme-reports/daily/new/"}, S3Write: []string{"acme-agent-drop/inbox/a=1/x/"}})
+	got, err := c.LeasePolicy(c.Lease.Grants[0])
+	want := `{"Version":"2012-10-17","Statement":[` +
+		`{"Effect":"Allow","Action":"s3:ListBucket","Resource":["arn:aws:s3:::acme-reports"],"Condition":{"StringLike":{"s3:prefix":["daily/new/*"]}}},` +
+		`{"Effect":"Allow","Action":"s3:GetObject","Resource":["arn:aws:s3:::acme-reports/daily/new/*"]},` +
+		`{"Effect":"Allow","Action":"s3:PutObject","Resource":["arn:aws:s3:::acme-agent-drop/inbox/a=1/x/*"]}]}`
+	if err != nil || got != want {
+		t.Errorf("%v\n%s", err, got)
+	}
+	if a := c.LeaseActions(c.Lease.Grants[0]); !slices.Equal(a, []string{"s3:ListBucket", "s3:GetObject", "s3:PutObject"}) {
+		t.Error(a)
+	}
+	c = lendingAWS("awslogs", Grant{LogGroups: []string{"/ecs/support"}})
+	got, err = c.LeasePolicy(c.Lease.Grants[0])
+	want = `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"logs:FilterLogEvents",` +
+		`"Resource":["arn:aws:logs:eu-west-1:123456789012:log-group:/ecs/support:*"]}]}`
+	if err != nil || got != want {
+		t.Errorf("%v\n%s", err, got)
+	}
+	if a := c.LeaseActions(c.Lease.Grants[0]); !slices.Equal(a, []string{"logs:FilterLogEvents"}) {
+		t.Error(a)
+	}
+	c = conn()
+	if p, err := c.LeasePolicy(Grant{S3Read: []string{"acme-logs/"}}); err == nil {
+		t.Error("a policy for a connection that is not AWS's: ", p)
+	}
+}
+
+func TestAGrantThatMakesTooLongAPolicyIsRefused(t *testing.T) {
+	var many []string
+	for i := range 40 {
+		many = append(many, "acme-logs/prefix-number-"+strconv.Itoa(i)+strings.Repeat("x", 20)+"/")
+	}
+	c := lendingAWS("awss3", Grant{S3Read: many})
+	if err := c.Check(); err == nil || !strings.Contains(err.Error(), "session policy") {
+		t.Fatal(err)
 	}
 }

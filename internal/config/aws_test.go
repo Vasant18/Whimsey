@@ -2,9 +2,11 @@ package config
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/Vasant18/whimsey/internal/broker"
 	"github.com/Vasant18/whimsey/internal/clock"
 	"github.com/Vasant18/whimsey/internal/connector"
 	"github.com/Vasant18/whimsey/internal/connector/awslogs"
@@ -110,6 +112,86 @@ func TestAWildcardBoundIsRefused(t *testing.T) {
 	for name, content := range cases {
 		if err := parse(content); err == nil {
 			t.Errorf("%s: loaded", name)
+		}
+	}
+}
+
+const s3Lent = `schema = "whimsey.connection/1"
+connector = "awss3"
+credential = "aws-support"
+mode = "shared"
+agents = ["support-bot"]
+region = "eu-west-1"
+role_arn = "arn:aws:iam::123456789012:role/whimsey-support"
+
+[bounds]
+s3_read = ["acme-reports/daily/"]
+s3_write = ["acme-agent-drop/inbox/"]
+
+[[lease.grant]]
+name = "read-reports"
+agents = ["support-bot"]
+max_minutes = 30
+s3_read = ["acme-reports/daily/2026/"]
+s3_write = ["acme-agent-drop/inbox/"]
+`
+
+const logsLent = `schema = "whimsey.connection/1"
+connector = "awslogs"
+credential = "aws-support"
+mode = "shared"
+region = "eu-west-1"
+role_arn = "arn:aws:iam::123456789012:role/whimsey-support"
+
+[bounds]
+log_groups = ["/ecs/support", "/ecs/billing"]
+
+[[lease.grant]]
+name = "support-logs"
+agents = ["support-bot"]
+max_minutes = 15
+log_groups = ["/ecs/support"]
+`
+
+func TestAnAWSGrantIsReadFromItsFile(t *testing.T) {
+	r, err := connector.NewRegistry(awss3.New(), awslogs.New(clock.System{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parse := func(content string) (broker.Link, error) {
+		return ParseConnection("aws", []byte(content), t.TempDir(), r)
+	}
+	s3, err := parse(s3Lent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, ok := s3.Connection.GrantFor("read-reports", "support-bot")
+	if !ok || !slices.Equal(g.S3Read, []string{"acme-reports/daily/2026/"}) || !slices.Equal(g.S3Write, []string{"acme-agent-drop/inbox/"}) {
+		t.Fatalf("%+v", g)
+	}
+	logs, err := parse(logsLent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g, ok := logs.Connection.GrantFor("support-logs", "support-bot"); !ok || !slices.Equal(g.LogGroups, []string{"/ecs/support"}) {
+		t.Fatalf("%+v", g)
+	}
+	for name, change := range map[string][3]string{
+		"read outside":   {s3Lent, `s3_read = ["acme-reports/daily/2026/"]`, `s3_read = ["acme-reports/"]`},
+		"write outside":  {s3Lent, `s3_write = ["acme-agent-drop/inbox/"]` + "\n", `s3_write = ["acme-reports/daily/"]` + "\n"},
+		"14 minutes":     {logsLent, "max_minutes = 15", "max_minutes = 14"},
+		"a group more":   {logsLent, `log_groups = ["/ecs/support"]` + "\n", `log_groups = ["/ecs/payroll"]` + "\n"},
+		"github's keys":  {logsLent, `log_groups = ["/ecs/support"]` + "\n", `repositories = ["acme/support"]` + "\n"},
+		"an unknown key": {logsLent, "max_minutes = 15", "max_minutes = 15\nduration = 3600"},
+	} {
+		// The grant's own lines are the last of each in the file.
+		at := strings.LastIndex(change[0], change[1])
+		if at < 0 {
+			t.Fatal(name)
+		}
+		content := change[0][:at] + change[2] + change[0][at+len(change[1]):]
+		if _, err := parse(content); err == nil {
+			t.Errorf("%s: taken", name)
 		}
 	}
 }
