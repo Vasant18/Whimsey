@@ -21,6 +21,7 @@ import (
 	"github.com/Vasant18/whimsey/internal/chain"
 	"github.com/Vasant18/whimsey/internal/connector"
 	"github.com/Vasant18/whimsey/internal/fakeaws"
+	"github.com/Vasant18/whimsey/internal/lease"
 	"github.com/Vasant18/whimsey/internal/model"
 	"github.com/Vasant18/whimsey/internal/sigv4"
 	"github.com/Vasant18/whimsey/internal/vault"
@@ -1135,6 +1136,24 @@ func TestAWSLeasesOfEveryKindEndWithTheirGrant(t *testing.T) {
 		if list := w.b.Leases(); len(got) != 1 || !strings.Contains(got[0], `"by":"configuration"`) || len(list) != 1 ||
 			list[0].State != "not_revocable" {
 			t.Errorf("%s: %v %+v", name, got, list)
+		}
+	}
+}
+
+// Every part of what is sealed is watched for, whatever made it.
+func TestWhatIsSealedOfASessionIsWatchedFor(t *testing.T) {
+	w := lendingAWS(t)
+	now := w.clock.Now().UnixMilli()
+	l := lease.Lease{ID: model.NewCallID(), Agent: agent, Connection: "reports", Grant: "read-daily", Credential: "aws",
+		Provider: lease.AWS, CreatedMs: now, EndsMs: now + 900_000, DiesMs: now + 900_000}
+	c := w.link("reports")
+	secret := lease.Secret{KeyID: []byte("ASIA" + strings.Repeat("W3", 8)), SecretKey: []byte(strings.Repeat("sealed+K/", 5)),
+		Token: []byte(strings.Repeat("sealed+T/", 8)), SessionID: "AROAFAKE:lease-" + l.ID, RoleARN: c.RoleARN, Region: c.Region,
+		S3Read: []string{"acme-reports/daily/"}}
+	must(t, w.b.keepLease(l, secret, w.b.lendingEpoch(), c.Version))
+	for _, value := range secret.Values() {
+		if hits, err := w.b.vault.Known().Find("see " + string(value)); err != nil || len(hits) == 0 {
+			t.Errorf("a part of %d bytes is not watched for: %v", len(value), err)
 		}
 	}
 }

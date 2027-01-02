@@ -261,6 +261,20 @@ func TestAnAWSSessionIsSealed(t *testing.T) {
 	if _, err := open(t, data, lock).Secret(l.ID, v); !errors.Is(err, ErrDamaged) {
 		t.Error("the provider changed: ", err)
 	}
+	// Nor by the seal alone: a secret that either provider's lease could hold.
+	both, whole := made(), awsSession()
+	both.Provider, whole.Origins = AWS, []string{"https://github.acme.example"}
+	must(t, s.Add(both, whole, v))
+	path = filepath.Join(data, "leases", both.ID+".json")
+	written, err = os.ReadFile(path)
+	must(t, err)
+	must(t, os.WriteFile(path, bytes.Replace(written, []byte(`"provider":"aws"`), []byte(`"provider":"github"`), 1), 0o600))
+	if _, err := s.Secret(both.ID, v); err != nil {
+		t.Fatal("as the running process holds it: ", err)
+	}
+	if _, err := open(t, data, lock).Secret(both.ID, v); !errors.Is(err, ErrDamaged) {
+		t.Error("the provider changed: ", err)
+	}
 	if l.Revocable() || !made().Revocable() {
 		t.Error("which provider's lease can be revoked")
 	}
