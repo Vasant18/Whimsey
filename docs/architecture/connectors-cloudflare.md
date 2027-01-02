@@ -24,6 +24,12 @@ A token in the vault as kind `api-key`, sent as `Authorization: Bearer` to
 `base_url` has. An account-owned token is the better one: it does not stop
 working when a person leaves.
 
+A token made or rolled since Cloudflare changed its
+[token formats](https://developers.cloudflare.com/fundamentals/api/get-started/token-formats/)
+starts `cfut_` (a user's) or `cfat_` (an account's), and Whimsey knows it by that
+shape as well as by what the vault holds. An older token has no prefix, so only
+one the vault holds is found.
+
 ## Connection file
 
 ```toml
@@ -133,6 +139,12 @@ R2, Access or account settings.
 
 ## Unconfirmed
 
+- The shape of a prefixed token. Cloudflare publishes the prefix, then 40
+  characters and a checksum; its
+  [data loss prevention profiles](https://developers.cloudflare.com/cloudflare-one/data-loss-prevention/dlp-profiles/predefined-profiles/)
+  say 40 letters or digits and 8 hex digits. Whimsey takes the prefix and 16 or
+  more letters or digits, so that a shortened token is found too, and does not
+  check the checksum. No token of a real account was seen.
 - The account-owned token works for the DNS and purge endpoints used here.
   Cloudflare's table of what such a token supports lists both; the live run
   confirms it.

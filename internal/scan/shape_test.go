@@ -2,6 +2,7 @@ package scan
 
 import (
 	"encoding/base64"
+	"encoding/hex"
 	"strings"
 	"testing"
 )
@@ -13,30 +14,37 @@ func shaped() map[string]string {
 	return map[string]string{
 		"github classic": secretOf("ghp_", "g", 36), "github oauth": secretOf("gho_", "g", 36),
 		"github user": secretOf("ghu_", "g", 36), "github install": secretOf("ghs_", "g", 36),
-		"github refresh":  secretOf("ghr_", "g", 36),
-		"github long":     secretOf("ghs_", "g", 20) + "." + filler("g2", 20) + "." + filler("g3", 20),
-		"github grained":  secretOf("github_pat_", "g", 22) + "_" + filler("g4", 59),
-		"slack bot":       "xoxb-" + "123456789012-" + filler("s", 24),
-		"slack user":      "xoxp-" + "123456789012-" + filler("s", 24),
-		"slack app":       "xapp-" + "1-" + filler("s", 24),
-		"google access":   secretOf("ya29.", "y", 60),
-		"google refresh":  secretOf("1//0", "r", 60),
-		"google client":   secretOf("GOCSPX-", "c", 28),
-		"aws":             "AKIA" + strings.ToUpper(filler("aws", 16)),
-		"aws temporary":   "ASIA" + strings.ToUpper(filler("aws", 16)),
-		"stripe":          secretOf("sk_live_", "s", 24),
-		"stripe test":     secretOf("sk_test_", "s", 24),
-		"stripe narrow":   secretOf("rk_live_", "s", 24),
-		"stripe hook":     secretOf("whsec_", "s", 32),
-		"jwt":             "eyJ" + filler("h", 20) + "." + filler("c", 30) + "." + filler("s", 40),
-		"jwt unsigned":    "eyJ" + filler("h", 20) + "." + filler("c", 30) + ".",
-		"rsa key":         pem("RSA " + "PRIVATE KEY"),
-		"key":             pem("PRIVATE " + "KEY"),
-		"openssh key":     pem("OPENSSH " + "PRIVATE KEY"),
-		"pgp key":         pem("PGP " + "PRIVATE KEY BLOCK"),
-		"encrypted key":   pem("ENCRYPTED " + "PRIVATE KEY"),
-		"key without end": "-----BEGIN " + "PRIVATE " + "KEY-----\n" + filler("open", 64),
+		"github refresh":     secretOf("ghr_", "g", 36),
+		"github long":        secretOf("ghs_", "g", 20) + "." + filler("g2", 20) + "." + filler("g3", 20),
+		"github grained":     secretOf("github_pat_", "g", 22) + "_" + filler("g4", 59),
+		"slack bot":          "xoxb-" + "123456789012-" + filler("s", 24),
+		"slack user":         "xoxp-" + "123456789012-" + filler("s", 24),
+		"slack app":          "xapp-" + "1-" + filler("s", 24),
+		"google access":      secretOf("ya29.", "y", 60),
+		"google refresh":     secretOf("1//0", "r", 60),
+		"google client":      secretOf("GOCSPX-", "c", 28),
+		"aws":                "AKIA" + strings.ToUpper(filler("aws", 16)),
+		"aws temporary":      "ASIA" + strings.ToUpper(filler("aws", 16)),
+		"stripe":             secretOf("sk_live_", "s", 24),
+		"stripe test":        secretOf("sk_test_", "s", 24),
+		"stripe narrow":      secretOf("rk_live_", "s", 24),
+		"stripe hook":        secretOf("whsec_", "s", 32),
+		"jwt":                "eyJ" + filler("h", 20) + "." + filler("c", 30) + "." + filler("s", 40),
+		"jwt unsigned":       "eyJ" + filler("h", 20) + "." + filler("c", 30) + ".",
+		"rsa key":            pem("RSA " + "PRIVATE KEY"),
+		"key":                pem("PRIVATE " + "KEY"),
+		"openssh key":        pem("OPENSSH " + "PRIVATE KEY"),
+		"pgp key":            pem("PGP " + "PRIVATE KEY BLOCK"),
+		"encrypted key":      pem("ENCRYPTED " + "PRIVATE KEY"),
+		"key without end":    "-----BEGIN " + "PRIVATE " + "KEY-----\n" + filler("open", 64),
+		"cloudflare user":    cloudflareToken("cfut_", "u"),
+		"cloudflare account": cloudflareToken("cfat_", "a"),
 	}
+}
+
+// cloudflareToken is the published form: 40 letters and digits, then 8 hex digits.
+func cloudflareToken(prefix, seed string) string {
+	return prefix + filler(seed, 40) + hex.EncodeToString([]byte(filler(seed+"sum", 4)))
 }
 
 func TestTextShapedLikeATokenIsReplaced(t *testing.T) {
@@ -65,7 +73,8 @@ func TestOrdinaryTextIsLeftAlone(t *testing.T) {
 		"", "the ghp_ prefix, xoxb- tokens and ya29. are not tokens",
 		"ASIA and AKIA are places; sk_live_ is a prefix", "eyJ is how base64 JSON starts, e.g. eyJhbGci.",
 		"-----BEGIN CERTIFICATE-----\n" + filler("cert", 64), "-----BEGIN PUBLIC KEY-----\n" + filler("pub", 64),
-		"- ghp_\n- xoxb-\n- sk_live_\nprefixes of GitHub,\nSlack and Stripe", "https://github.com/acme/support/pull/12", base64.StdEncoding.EncodeToString([]byte(strings.Repeat("plain ", 20))),
+		"- ghp_\n- xoxb-\n- sk_live_\nprefixes of GitHub,\nSlack and Stripe",
+		"cfut_ and cfat_ start Cloudflare's tokens", "cfat_zone_settings_and_cfut_rules are names", "https://github.com/acme/support/pull/12", base64.StdEncoding.EncodeToString([]byte(strings.Repeat("plain ", 20))),
 	} {
 		got, n := Redact(text)
 		hidden, err := Hidden(text)
@@ -137,6 +146,32 @@ func TestNeighbouringTokensAreBothReplaced(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+// A token a provider has shortened is still one.
+func TestAShortenedCloudflareTokenIsReplaced(t *testing.T) {
+	for _, prefix := range []string{"cfut_", "cfat_"} {
+		if got, n := Redact("key " + secretOf(prefix, "short", 16) + "..."); n != 1 || got != "key [secret]..." {
+			t.Errorf("%s: %d %q", prefix, n, got)
+		}
+		if got, n := Redact("key " + secretOf(prefix, "short", 15)); n != 0 {
+			t.Errorf("%s: %d %q", prefix, n, got)
+		}
+	}
+}
+
+// What every Cloudflare token starts with tells none of them apart.
+func TestACloudflarePrefixIsNoEvidence(t *testing.T) {
+	for _, prefix := range []string{"cfut_", "cfat_"} {
+		body := filler("held", 40)
+		s := setWith(prefix + body)
+		if hits, err := s.Find("see " + prefix + body[:6] + filler("another", 40)); err != nil || len(hits) != 0 {
+			t.Errorf("%s: %v %v", prefix, hits, err)
+		}
+		if hits, err := s.Find(body); err != nil || len(hits) == 0 {
+			t.Errorf("%s: the body alone is not found: %v", prefix, err)
 		}
 	}
 }

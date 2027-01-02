@@ -88,6 +88,10 @@
   a description, the login helper takes only a token for its own plane alone, and
   an Atlassian sign-in must be granted `offline_access` and `read:me`.
 
+### Fixed
+
+- Cloudflare's `cfut_` and `cfat_` tokens are recognised by their shape.
+
 ## v0.1.0 - 2026-12-29
 
 The first release. It is early: no connector has been run against a real

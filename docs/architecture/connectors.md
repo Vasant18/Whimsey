@@ -48,8 +48,8 @@ the policy. Whimsey never hands one out, so the narrowing that matters is here.
   refused with that count: millions of small values would take the broker's
   memory. Answers over 256 KiB are read one at a time, for the same reason.
 - Besides stored and minted secrets, `respond` replaces text shaped like a
-  known token (GitHub, Slack, Google, AWS and Stripe prefixes, JWTs, private
-  key blocks) and counts it in `redactions`.
+  known token (GitHub, Slack, Google, AWS, Stripe and Cloudflare prefixes, JWTs,
+  private key blocks) and counts it in `redactions`.
 - No tool follows a `next` link. A page is chosen by number or by a cursor value
   taken from the response.
 
