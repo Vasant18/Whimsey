@@ -826,10 +826,10 @@ func (c *cli) leaseEnded(e broker.LeaseEnded) {
 	if e.Outcome != notPossible {
 		return
 	}
-	c.printf("  Whimsey cannot revoke an AWS session: no AWS call ends one. What was lent still works until AWS ends it, at %s.\n",
+	c.printf("  Whimsey cannot revoke an AWS session: no AWS call ends one. What was lent works until AWS ends it, at %s.\n",
 		when(e.ProviderEndsMs))
 	if e.DenyPolicy == "" {
-		c.printf("  Its lease file cannot be opened, so no policy can be written for it. \"Revoke active sessions\" on the role " +
+		c.printf("  No policy could be written for it; the server's log says why. \"Revoke active sessions\" on the role " +
 			"ends every session of the role issued until now.\n")
 		return
 	}

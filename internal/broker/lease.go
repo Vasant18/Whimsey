@@ -69,7 +69,7 @@ const (
 func LeaseSchema() schema.Schema {
 	return schema.Schema{Type: schema.Object, Required: []string{"grant", "minutes", "reason"}, Properties: map[string]*schema.Schema{
 		"grant":   {Type: schema.String, Description: "the name of a grant of the connection", MaxLength: new(64)},
-		"minutes": {Type: schema.Integer, Description: "how long to hold it", Minimum: new(int64(1)), Maximum: new(int64(connector.MostMinutes))},
+		"minutes": {Type: schema.Integer, Description: "how long to hold it; AWS lends for 15 at least", Minimum: new(int64(1)), Maximum: new(int64(connector.MostMinutes))},
 		"reason":  {Type: schema.String, Description: "why it is needed, shown to the person who approves", MinLength: new(1), MaxLength: new(maxReason)},
 	}}
 }
@@ -476,8 +476,15 @@ func (b *Broker) issue(ctx context.Context, j *job, d shield.Decision) (Outcome,
 	if err != nil {
 		dies = now.Add(mint.LongestLent)
 	}
-	// What cannot be revoked ends when AWS ends it, and at no other time.
-	if ends.After(dies) || provider == lease.AWS {
+	switch {
+	case provider == lease.AWS:
+		// It ends when AWS ends it. This clock may be ahead of AWS's, so that is
+		// not before the time asked for has passed here too.
+		if dies.After(ends) {
+			ends = dies
+		}
+		dies = ends
+	case ends.After(dies):
 		ends = dies
 	}
 	l := lease.Lease{ID: j.id, Agent: j.claims.Agent, Connection: j.conn.Name, Grant: g.Name, Credential: j.conn.Credential,

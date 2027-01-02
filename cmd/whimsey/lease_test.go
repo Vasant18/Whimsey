@@ -113,7 +113,7 @@ s3_read = ["acme-reports/daily/"]
 	for _, args := range [][]string{{"lease", "revoke", id}, {"lease", "revoke", "--all"}} {
 		out := both(args...)
 		for _, want := range []string{
-			id + "  ops-agent  reports:read-daily  not_possible", "no AWS call ends one", "still works until AWS ends it, at 20",
+			id + "  ops-agent  reports:read-daily  not_possible", "no AWS call ends one", "works until AWS ends it, at 20",
 			"add this policy to the role " + roleARN, policy, "cannot be revoked by whimsey",
 		} {
 			if !strings.Contains(out, want) {

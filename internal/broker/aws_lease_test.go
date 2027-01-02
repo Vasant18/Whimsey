@@ -1041,3 +1041,30 @@ func TestAMissingAWSLeaseFileIsReported(t *testing.T) {
 		t.Fatal(w.b.Report().Warnings)
 	}
 }
+
+// A clock ahead of AWS's must not forget a session that still works.
+func TestAnAWSLeaseIsKeptForAtLeastTheTimeAsked(t *testing.T) {
+	w := lendingAWS(t)
+	w.server.answer(func(rw http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/" {
+			return false
+		}
+		record := httptest.NewRecorder()
+		w.aws.ServeHTTP(record, r)
+		early := "<Expiration>" + w.clock.Now().Add(5*time.Minute).Format(time.RFC3339) + "</Expiration>"
+		rw.WriteHeader(record.Code)
+		rw.Write(regexp.MustCompile(`<Expiration>.*</Expiration>`).ReplaceAll(record.Body.Bytes(), []byte(early)))
+		return true
+	})
+	ends := w.clock.Now().Add(20 * time.Minute).UnixMilli()
+	_, k := w.borrowAWS(agent, "reports", "read-daily", 20)
+	w.clock.Advance(15 * time.Minute)
+	w.sweep()
+	list := w.b.Leases()
+	if len(list) != 1 || list[0].State != "live" || list[0].EndsMs != ends || list[0].ProviderEndsMs != ends {
+		t.Fatalf("%+v", list)
+	}
+	w.restart()
+	_, err := w.call("reports", "put_object", map[string]any{"bucket": "acme-drop", "key": "inbox/k", "text": k.secret})
+	wantCode(t, err, model.CodeSecretInRequest)
+}
