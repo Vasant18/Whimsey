@@ -23,21 +23,35 @@ import (
 // says it lasts longer is not lent.
 const LongestLent = time.Hour + 10*time.Minute
 
-// LeaseAsk is one credential to be made for a lease: from a GitHub App, for the
-// repositories and permissions of a grant.
+// ErrNotEnded is in the error of a lease for which AWS made a session that is not
+// lent: nobody was given it, and it ends when AWS ends it.
+var ErrNotEnded = errors.New("mint: a session was made and is not ended")
+
+// LeaseAsk is one credential to be made for a lease: from a GitHub App for the
+// repositories and permissions of a grant, or from an AWS role for its
+// resources.
 type LeaseAsk struct {
 	Connection   connector.Connection
 	CA           []byte
 	Repositories []string // owner/name
 	Permissions  map[string]string
+
+	// For AWS: the lease, which names the session, and how long it lasts.
+	ID                         string
+	Minutes                    int
+	S3Read, S3Write, LogGroups []string
 }
 
 // Lent is a credential made for one lease, with what revoking it needs. It is in
 // no cache, and Whimsey uses it for nothing.
 type Lent struct {
-	Token   []byte
+	Token   []byte // of AWS, the session token
 	Expires time.Time
-	End     LeaseEnd
+	End     LeaseEnd // of GitHub alone
+
+	// For AWS.
+	KeyID, SecretKey []byte
+	SessionID        string // what a role policy can deny
 }
 
 // LeaseEnd is where and how a lent credential is revoked.
@@ -53,15 +67,18 @@ type LeaseEnd struct {
 func (Lent) Format(f fmt.State, _ rune) { fmt.Fprint(f, "[lent]") }
 
 // Lease makes a new credential for one lease. With an error, a Token that is not
-// nil is one that was made and must be revoked, not lent.
+// nil is one that was made and must be revoked, not lent; none is returned of
+// AWS, which ends none.
 func (m *Minter) Lease(ctx context.Context, ask LeaseAsk) (Lent, error) {
 	conn := ask.Connection
 	no := func(code model.Code, message string) (Lent, error) { return Lent{}, refuse(code, message) }
 	switch {
 	case m.vault == nil || m.net == nil || m.clock == nil:
 		return no(model.CodeInternal, "the minter is not set up")
+	case conn.IsAWS():
+		return m.leaseSession(ctx, ask)
 	case conn.Connector != "github":
-		return no(model.CodeDenied, "only a github connection lends a credential")
+		return no(model.CodeDenied, "only a github or AWS connection lends a credential")
 	case conn.AppID <= 0 || conn.InstallationID <= 0:
 		return no(model.CodeDenied, "the connection needs app_id and installation_id")
 	case conn.CAFile != "" && ask.CA == nil:

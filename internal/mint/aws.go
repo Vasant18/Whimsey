@@ -94,7 +94,8 @@ func (m *Minter) session(ctx context.Context, c Call, sts, policy string) (token
 			return nil
 		}
 		generation := m.generation()
-		made, err := m.assume(ctx, conn, sts, c.CA, policy, cred)
+		name := "w-" + conn.Name
+		made, err := m.assume(ctx, conn, sts, c.CA, cred, policy, name[:min(len(name), 64)], sessionSeconds)
 		if err != nil {
 			return err
 		}
@@ -150,7 +151,8 @@ func (m *Minter) keepSession(generation uint64, key string, s session, expires t
 
 // assume sends AssumeRole, signed with the long-term key, which signs nothing
 // else.
-func (m *Minter) assume(ctx context.Context, conn connector.Connection, sts string, ca []byte, policy string, cred vault.Credential) (made, error) {
+func (m *Minter) assume(ctx context.Context, conn connector.Connection, sts string, ca []byte, cred vault.Credential,
+	policy, name, seconds string) (made, error) {
 	const what = "asking AWS for a session"
 	fail := func(more string) (made, error) { return made{}, refuse(model.CodeUpstreamError, what+" failed"+more) }
 	base, err := egress.Join(sts)
@@ -161,10 +163,9 @@ func (m *Minter) assume(ctx context.Context, conn connector.Connection, sts stri
 	if err != nil {
 		return made{}, refuse(model.CodeInternal, "the address of STS cannot be read")
 	}
-	name := "w-" + conn.Name
 	body := []byte(url.Values{
 		"Action": {"AssumeRole"}, "Version": {"2011-06-15"}, "RoleArn": {conn.RoleARN},
-		"RoleSessionName": {name[:min(len(name), 64)]}, "DurationSeconds": {sessionSeconds}, "Policy": {policy},
+		"RoleSessionName": {name}, "DurationSeconds": {seconds}, "Policy": {policy},
 	}.Encode())
 	signature, err := sigv4.Sign(
 		sigv4.Request{Method: "POST", Host: u.Host, Path: u.EscapedPath(), Header: map[string][]string{"Content-Type": {queryForm}}, Body: body},
@@ -189,7 +190,10 @@ func (m *Minter) assume(ctx context.Context, conn connector.Connection, sts stri
 	}
 	out, err := readSession(answer.Body)
 	if err != nil {
-		return fail(": the answer cannot be used")
+		// AWS said it made one, whatever it said of it.
+		e := refuse(model.CodeUpstreamError, what+" failed: the answer cannot be used")
+		e.cause = ErrNotEnded
+		return made{}, e
 	}
 	return out, nil
 }
@@ -198,6 +202,7 @@ func (m *Minter) assume(ctx context.Context, conn connector.Connection, sts stri
 type made struct {
 	keyID, secret, token string
 	expires              time.Time
+	sessionID            string // empty where the answer names none
 }
 
 var errSession = errors.New("mint: not an answer of AssumeRole")
@@ -221,6 +226,12 @@ func readSession(body []byte) (made, error) {
 		return made{}, err
 	}
 	var out made
+	// Only a lease needs it, and holds it to its form.
+	if user, err := result.Child("AssumedRoleUser"); err == nil {
+		if id, err := user.Text("AssumedRoleId"); err == nil {
+			out.sessionID = strings.TrimSpace(string(id))
+		}
+	}
 	var expiry string
 	for name, to := range map[string]*string{
 		"AccessKeyId": &out.keyID, "SecretAccessKey": &out.secret, "SessionToken": &out.token, "Expiration": &expiry,
