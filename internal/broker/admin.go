@@ -473,7 +473,14 @@ func (b *Broker) Revoke(ctx context.Context, connection string) ([]Revoked, erro
 	for _, name := range names {
 		info, err := b.info(name)
 		if err != nil {
-			return out, err
+			if len(lent[name]) == 0 {
+				return out, err
+			}
+			// Its leases are still told of: a session outlives its key.
+			r := Revoked{Name: name, Reached: true, Answer: "the credential was gone already"}
+			r.lent(lent[name])
+			out = append(out, r)
+			continue
 		}
 		r := Revoked{Name: name, Reached: true, Answer: "the provider has no call for this: revoke it in the provider's settings"}
 		switch asked, err := b.minter.Revoke(whole, name, cas[name]); {

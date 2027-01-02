@@ -1157,3 +1157,22 @@ func TestWhatIsSealedOfAnAWSSessionIsWatchedFor(t *testing.T) {
 		}
 	}
 }
+
+// A second revoke of a connection whose AWS key is gone still says what stands.
+func TestARevokeOfAGoneAWSKeyStillSaysWhatStands(t *testing.T) {
+	w := lendingAWS(t)
+	id, _ := w.borrowAWS(agent, "reports", "read-daily", 30)
+	_, err := w.b.Revoke(context.Background(), "reports")
+	must(t, err)
+	list, err := w.b.Revoke(context.Background(), "reports")
+	must(t, err)
+	if len(list) != 1 || list[0].Reached || len(list[0].Leases) != 1 || list[0].Leases[0].DenyPolicy != denial(id) ||
+		!strings.Contains(list[0].Answer, "gone already") {
+		t.Fatalf("%+v", list)
+	}
+	// With nothing left to say, there is no such credential.
+	w.clock.Advance(time.Hour)
+	w.sweep()
+	_, err = w.b.Revoke(context.Background(), "reports")
+	wantCode(t, err, model.CodeNotFound)
+}
