@@ -233,10 +233,22 @@ func TestAnAWSGrantStaysWithinItsBounds(t *testing.T) {
 		"s3_read": {S3Read: []string{"acme-logs/"}}, "s3_write": {S3Write: []string{}}, "log_groups": {LogGroups: []string{"x"}},
 	} {
 		c := conn()
+		c.Connector = "github"
 		g.Name, g.Agents, g.MaxMinutes = "g", []string{"fix-bot"}, 15
-		c.Agents, c.Lease = []string{"fix-bot"}, &Lease{Grants: []Grant{g}}
+		c.Agents, c.Lease = []string{"fix-bot"}, &Lease{Grants: []Grant{{Name: "g", Agents: []string{"fix-bot"}, MaxMinutes: 15}}}
+		if err := c.Check(); err != nil {
+			t.Fatal(err)
+		}
+		c.Lease = &Lease{Grants: []Grant{g}}
 		if err := c.Check(); err == nil {
 			t.Errorf("%s on github: taken", name)
+		}
+	}
+	// An empty list of the other service's is still a key of it.
+	for name, g := range map[string]Grant{"s3_read": {S3Read: []string{}}, "s3_write": {S3Write: []string{}}} {
+		g.LogGroups = []string{"/ecs/support"}
+		if err := lendingAWS("awslogs", g).Check(); err == nil {
+			t.Errorf("an empty %s on awslogs: taken", name)
 		}
 	}
 }
@@ -265,6 +277,7 @@ func TestALeasePolicyHoldsOnlyTheGrant(t *testing.T) {
 		t.Error(a)
 	}
 	c = conn()
+	c.Bounds.S3Read = []string{"acme-logs/"}
 	if p, err := c.LeasePolicy(Grant{S3Read: []string{"acme-logs/"}}); err == nil {
 		t.Error("a policy for a connection that is not AWS's: ", p)
 	}

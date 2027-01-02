@@ -129,6 +129,13 @@ func TestALeaseAsksNothingWiderThanTheConnection(t *testing.T) {
 		if errors.Is(err, ErrNotEnded) {
 			t.Errorf("%s: a session is said to stand", name)
 		}
+		// Refused for what it is, not by what fails later.
+		switch {
+		case name == "a CA file not read" && code(err) != model.CodeInternal:
+			t.Errorf("%s: %v", name, err)
+		case name == "another kind of key" && !strings.Contains(err.Error(), "aws-access-key"):
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 	logs := w.leaseOf("awslogs")
 	logs.LogGroups = []string{"/ecs/payroll"}

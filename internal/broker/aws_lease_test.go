@@ -252,7 +252,7 @@ func TestAnAWSLeaseIsLent(t *testing.T) {
 }
 
 // The approver sees the grant written out, and that it cannot be taken back.
-func TestTheApproverSeesWhatASessionMayDo(t *testing.T) {
+func TestTheApproverSeesWhatAnAWSSessionMayDo(t *testing.T) {
 	for grant, c := range map[string]struct {
 		conn        string
 		wants, nots []string
@@ -1067,4 +1067,74 @@ func TestAnAWSLeaseIsKeptForAtLeastTheTimeAsked(t *testing.T) {
 	w.restart()
 	_, err := w.call("reports", "put_object", map[string]any{"bucket": "acme-drop", "key": "inbox/k", "text": k.secret})
 	wantCode(t, err, model.CodeSecretInRequest)
+}
+
+// What is held for a person is looked at again before it is lent.
+func TestAnAWSEffectUnderTheShortestIsRefused(t *testing.T) {
+	w := lendingAWS(t)
+	c := *w.link("reports")
+	c.Agent = agent
+	args, err := leaseArgs()
+	must(t, err)
+	tool := &leaseTool{c, args}
+	for minutes, allowed := range map[int64]bool{14: false, 15: true, 30: true, 31: false} {
+		effect := leaseEffect(c.Lease.Grants[0], c, minutes, "fetch the report")
+		if err := tool.Check(effect, c); (err == nil) != allowed {
+			t.Errorf("%d minutes: %v", minutes, err)
+		}
+	}
+}
+
+// AWS's clock may be ahead: the session ends when AWS says.
+func TestAnAWSLeaseEndsAtTheExpiryAWSAnswers(t *testing.T) {
+	w := lendingAWS(t)
+	later := w.clock.Now().Add(25 * time.Minute)
+	w.server.answer(func(rw http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/" {
+			return false
+		}
+		record := httptest.NewRecorder()
+		w.aws.ServeHTTP(record, r)
+		rw.WriteHeader(record.Code)
+		rw.Write(regexp.MustCompile(`<Expiration>.*</Expiration>`).ReplaceAll(record.Body.Bytes(),
+			[]byte("<Expiration>"+later.Format(time.RFC3339)+"</Expiration>")))
+		return true
+	})
+	held := w.approvedAWS(agent, "reports", "read-daily", 20)
+	out, err := w.resume(held.CallID)
+	must(t, err)
+	list := w.b.Leases()
+	if out.Result.Data.(map[string]any)["ends_ms"] != later.UnixMilli() || len(list) != 1 || list[0].EndsMs != later.UnixMilli() ||
+		list[0].ProviderEndsMs != later.UnixMilli() {
+		t.Fatalf("%+v", list)
+	}
+}
+
+// A grant that no longer covers what was lent, whatever kind it lends.
+func TestAWSLeasesOfEveryKindEndWithTheirGrant(t *testing.T) {
+	for name, c := range map[string]struct {
+		connection, grant string
+		change            func(c *connector.Connection)
+	}{
+		"the write prefix": {"reports", "drop", func(c *connector.Connection) {
+			c.Lease.Grants[1].S3Write = []string{"acme-drop/inbox/new/"}
+		}},
+		"reading instead of writing": {"reports", "drop", func(c *connector.Connection) {
+			c.Lease.Grants[1].S3Write, c.Lease.Grants[1].S3Read = nil, []string{"acme-reports/daily/"}
+		}},
+		"the log group": {"logs", "support-logs", func(c *connector.Connection) {
+			c.Bounds.LogGroups = []string{"/ecs/support", "/ecs/billing"}
+			c.Lease.Grants[0].LogGroups = []string{"/ecs/billing"}
+		}},
+	} {
+		w := lendingAWS(t)
+		w.borrowAWS(agent, c.connection, c.grant, 15)
+		c.change(w.link(c.connection))
+		w.reload()
+		got := w.records(chain.KindLeaseRevoked)
+		if list := w.b.Leases(); len(got) != 1 || !strings.Contains(got[0], `"by":"configuration"`) || len(list) != 1 ||
+			list[0].State != "not_revocable" {
+			t.Errorf("%s: %v %+v", name, got, list)
+		}
+	}
 }

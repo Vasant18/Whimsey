@@ -719,7 +719,7 @@ func endOf(l lease.Lease, s lease.Secret) mint.LeaseEnd {
 
 // covered reports whether a connection still allows what was lent.
 func covered(link *link, l lease.Lease, s lease.Secret) bool {
-	if link == nil || link.conn.Credential != l.Credential || providerOf(link.conn) != l.Provider {
+	if link == nil || link.conn.Credential != l.Credential {
 		return false
 	}
 	g, ok := link.conn.GrantFor(l.Grant, l.Agent)
