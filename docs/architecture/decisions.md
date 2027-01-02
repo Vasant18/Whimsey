@@ -1198,6 +1198,32 @@ approving something they cannot judge.
 `iam:PutRolePolicy`, which would make Whimsey able to rewrite what the role may
 do, and that is more dangerous than the session it ends.
 
+## An AWS lease is not shorter than AWS makes it
+
+**Chosen:** a lease on AWS is refused under 15 minutes, and its end is the
+expiry that AWS answers. An expiry later than was asked, ten minutes allowed for
+a clock that differs, is not lent.
+
+**Alternatives:** take fewer minutes and record that end.
+
+**Why:** AWS makes no session under 15 minutes and Whimsey cannot end one. A
+person would approve five minutes for a credential that works for fifteen.
+
+## An AWS lease that was revoked stays listed
+
+**Chosen:** `lease revoke` answers `not_possible`, and the lease is kept as
+`not_revocable` until five minutes past AWS's expiry: recognised in answers and
+arguments, counted against the limits, and its policy printed again when asked.
+A session that was made and not sent is dropped, and the log says that it
+stands.
+
+**Alternatives:** forget the lease once the policy is printed.
+
+**Why:** the value still works. Whimsey does not know whether the operator added
+the policy, so it does not act as though the session were over. A session that
+was never sent is in nobody's hands, and keeping it would keep a value on disk
+to no end.
+
 ## Cloudflare leases use a separate minting token
 
 **Chosen:** a second credential that only the lease path uses, opt-in, with

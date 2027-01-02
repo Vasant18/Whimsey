@@ -408,6 +408,8 @@ type Revoked struct {
 	// Reached is false where the provider was to be told and was not.
 	Reached bool   `json:"reached"`
 	Answer  string `json:"answer"`
+	// Leases from it that cannot be revoked and still work.
+	Leases []LeaseEnded `json:"leases,omitempty"`
 }
 
 // Revoke tells the provider where it can be told, and erases. An empty
@@ -495,21 +497,31 @@ func (b *Broker) Revoke(ctx context.Context, connection string) ([]Revoked, erro
 	return out, unended
 }
 
-// lent adds how the revokes of a credential's leases went.
+// lent adds how the revokes of a credential's leases went. Those that cannot be
+// revoked are given back, with what an operator can do.
 func (r *Revoked) lent(leases []LeaseEnded) {
-	n, failed := len(leases), 0
-	if n == 0 {
-		return
-	}
+	n, failed := 0, 0
 	for _, e := range leases {
-		if e.Outcome != endRevoked {
+		switch e.Outcome {
+		case endImpossible:
+			r.Leases = append(r.Leases, e)
+			continue
+		case endRevoked:
+		default:
 			failed++
 		}
+		n++
 	}
-	r.Answer += fmt.Sprintf("; %d of %d leases from it revoked", n-failed, n)
+	if n > 0 {
+		r.Answer += fmt.Sprintf("; %d of %d leases from it revoked", n-failed, n)
+	}
 	if failed > 0 {
 		r.Reached = false
 		r.Answer += ": see lease list"
+	}
+	if len(r.Leases) > 0 {
+		r.Reached = false
+		r.Answer += fmt.Sprintf("; %d AWS leases from it cannot be revoked and work until AWS ends them", len(r.Leases))
 	}
 }
 

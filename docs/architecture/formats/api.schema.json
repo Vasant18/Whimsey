@@ -65,6 +65,9 @@
     },
     "lease_result": {
       "description": "the result of a done lease call: the one answer that holds a credential",
+      "oneOf": [{ "$ref": "#/$defs/github_lease" }, { "$ref": "#/$defs/aws_lease" }]
+    },
+    "github_lease": {
       "type": "object",
       "additionalProperties": false,
       "required": ["lease_id", "provider", "grant", "token", "repositories", "permissions", "ends_ms"],
@@ -75,6 +78,25 @@
         "token": { "type": "string" },
         "repositories": { "type": "array", "items": { "type": "string" } },
         "permissions": { "type": "object", "additionalProperties": { "enum": ["read", "write"] } },
+        "ends_ms": { "type": "integer" }
+      }
+    },
+    "aws_lease": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lease_id", "provider", "grant", "access_key_id", "secret_access_key", "session_token", "region", "actions", "ends_ms"],
+      "properties": {
+        "lease_id": { "$ref": "#/$defs/call_id" },
+        "provider": { "const": "aws" },
+        "grant": { "type": "string" },
+        "access_key_id": { "type": "string" },
+        "secret_access_key": { "type": "string" },
+        "session_token": { "type": "string" },
+        "region": { "type": "string" },
+        "actions": { "type": "array", "items": { "type": "string" } },
+        "s3_read": { "type": "array", "items": { "type": "string" } },
+        "s3_write": { "type": "array", "items": { "type": "string" } },
+        "log_groups": { "type": "array", "items": { "type": "string" } },
         "ends_ms": { "type": "integer" }
       }
     },

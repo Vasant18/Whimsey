@@ -426,15 +426,23 @@ func (c *cli) revoke(args []string) error {
 	if err := client.Post("/admin/revoke", query, nil, &done); err != nil {
 		return err
 	}
-	unreached := 0
+	unreached, standing := 0, 0
 	for _, r := range done {
 		c.printf("%s: erased; %s\n", r.Name, r.Answer)
 		if !r.Reached {
 			unreached++
 		}
+		for _, l := range r.Leases {
+			c.leaseEnded(l)
+			standing++
+		}
 	}
 	if unreached > 0 {
-		return fail(exitFailed, "revoke", fmt.Errorf("%d providers were not reached: their tokens may still work", unreached))
+		err := fmt.Errorf("%d providers were not reached: their tokens may still work", unreached)
+		if standing > 0 {
+			err = fmt.Errorf("%w; %d AWS leases still work until AWS ends them", err, standing)
+		}
+		return fail(exitFailed, "revoke", err)
 	}
 	return nil
 }
@@ -785,17 +793,48 @@ func (c *cli) leaseRevoke(args []string) error {
 	if err := client.Post("/admin/leases/revoke", query, nil, &ended); err != nil {
 		return err
 	}
-	failed := 0
+	failed, standing := 0, 0
 	for _, e := range ended {
-		c.printf("%s  %s  %s:%s  %s\n", e.ID, e.Agent, e.Connection, e.Grant, e.Outcome)
-		if e.Outcome != "revoked" {
+		c.leaseEnded(e)
+		switch e.Outcome {
+		case "revoked":
+		case notPossible:
+			standing++
+		default:
 			failed++
 		}
 	}
+	var said []string
 	if failed > 0 {
-		return fail(exitFailed, "lease revoke", fmt.Errorf("%d leases were not revoked and may still work; whimsey tries again", failed))
+		said = append(said, fmt.Sprintf("%d leases were not revoked and may still work; whimsey tries again", failed))
+	}
+	if standing > 0 {
+		said = append(said, fmt.Sprintf("%d leases cannot be revoked by whimsey and still work", standing))
+	}
+	if said != nil {
+		return fail(exitFailed, "lease revoke", errors.New(strings.Join(said, "; ")))
 	}
 	return nil
+}
+
+const notPossible = "not_possible"
+
+// leaseEnded says how one revoke of a lease went, and for an AWS session what is
+// left to the operator.
+func (c *cli) leaseEnded(e broker.LeaseEnded) {
+	c.printf("%s  %s  %s:%s  %s\n", e.ID, e.Agent, e.Connection, e.Grant, e.Outcome)
+	if e.Outcome != notPossible {
+		return
+	}
+	c.printf("  Whimsey cannot revoke an AWS session: no AWS call ends one. What was lent still works until AWS ends it, at %s.\n",
+		when(e.ProviderEndsMs))
+	if e.DenyPolicy == "" {
+		c.printf("  Its lease file cannot be opened, so no policy can be written for it. \"Revoke active sessions\" on the role " +
+			"ends every session of the role issued until now.\n")
+		return
+	}
+	c.printf("  To stop it before then, add this policy to the role %s. It denies this session and no other, once IAM has spread the change.\n", e.Role)
+	c.printf("  %s\n", e.DenyPolicy)
 }
 
 func (c *cli) vaultRekey(args []string) error {

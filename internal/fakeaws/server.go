@@ -9,7 +9,9 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -75,6 +77,7 @@ type Event struct {
 type session struct {
 	name                 string
 	keyID, secret, token string
+	userID               string  // aws:userid, which a role policy can deny
 	policy               *policy // nil means the role alone
 	expires              time.Time
 	revoked              bool
@@ -89,6 +92,7 @@ type Fake struct {
 	buckets  map[string]map[string]Object
 	groups   map[string][]Event
 	sessions map[string]*session
+	denied   map[string]bool // aws:userid
 	policies []string
 	ledger   []Entry
 	fault    string
@@ -97,7 +101,7 @@ type Fake struct {
 // New makes an empty account.
 func New(config Config, clk clock.Clock) *Fake {
 	return &Fake{config: config, clock: clk, buckets: map[string]map[string]Object{},
-		groups: map[string][]Event{}, sessions: map[string]*session{}}
+		groups: map[string][]Event{}, sessions: map[string]*session{}, denied: map[string]bool{}}
 }
 
 // AddBucket makes a bucket.
@@ -164,6 +168,33 @@ func (f *Fake) Revoke() {
 	for _, s := range f.sessions {
 		s.revoked = true
 	}
+}
+
+// Deny adds to the role a policy that denies one session by its aws:userid. It
+// reads that one form and no other.
+func (f *Fake) Deny(text string) error {
+	var p struct {
+		Version   string
+		Statement []struct {
+			Effect, Action, Resource string
+			Condition                map[string]map[string]string
+		}
+	}
+	d := json.NewDecoder(strings.NewReader(text))
+	d.DisallowUnknownFields()
+	bad := errors.New("fakeaws: not a policy that is read")
+	if d.Decode(&p) != nil || d.More() || p.Version != "2012-10-17" || len(p.Statement) != 1 {
+		return bad
+	}
+	s := p.Statement[0]
+	id := s.Condition["StringEquals"]["aws:userid"]
+	if s.Effect != "Deny" || s.Action != "*" || s.Resource != "*" || len(s.Condition) != 1 || len(s.Condition["StringEquals"]) != 1 || id == "" {
+		return bad
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.denied[id] = true
+	return nil
 }
 
 // Ledger is every request so far.
@@ -315,7 +346,7 @@ func (f *Fake) authenticate(r *http.Request, body []byte) (who caller, code stri
 		if !f.clock.Now().Before(s.expires) {
 			return who, "ExpiredToken"
 		}
-		if s.revoked {
+		if s.revoked || f.denied[s.userID] {
 			return who, "AccessDenied"
 		}
 	}
@@ -424,6 +455,7 @@ func (f *Fake) sts(w http.ResponseWriter, r *http.Request, body []byte, who call
 		name: name, keyID: "ASIA" + strings.ToUpper(hex.EncodeToString(random(8))),
 		secret: base64.StdEncoding.EncodeToString(random(30)),
 		token:  base64.StdEncoding.EncodeToString(random(180)),
+		userID: "AROAFAKE:" + name,
 		policy: rules, expires: f.clock.Now().Add(time.Duration(duration) * time.Second),
 	}
 	f.sessions[s.keyID] = s

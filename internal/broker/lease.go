@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ import (
 	"github.com/Vasant18/whimsey/internal/mint"
 	"github.com/Vasant18/whimsey/internal/model"
 	"github.com/Vasant18/whimsey/internal/respond"
+	"github.com/Vasant18/whimsey/internal/scan"
 	"github.com/Vasant18/whimsey/internal/schema"
 	"github.com/Vasant18/whimsey/internal/shield"
 	"github.com/Vasant18/whimsey/internal/strictjson"
@@ -41,6 +43,9 @@ const (
 
 	leaseWarning = "no tool stands between: until it ends, whoever holds this credential can do all that these " +
 		"permissions allow on these repositories, such as pushing to any branch the repository's rules leave open"
+	sessionWarning = "no tool stands between: until AWS ends it, whoever holds this credential can do all that the role " +
+		"allows of these actions on these resources; Whimsey cannot revoke it, as no AWS call ends one session"
+	replaceWarning = "; with s3_write that includes replacing an object that is there"
 )
 
 // Who ended a lease before anything else did; "" is time, or a retry.
@@ -55,8 +60,9 @@ const (
 
 // How a revoke went.
 const (
-	endRevoked = "revoked"
-	endFailed  = "failed"
+	endRevoked    = "revoked"
+	endFailed     = "failed"
+	endImpossible = "not_possible" // nothing at the provider ends it
 )
 
 // LeaseSchema is what an agent gives to ask for a lease.
@@ -82,24 +88,63 @@ func (t *leaseTool) Info() connector.Info {
 		Name: leaseName, Version: 1, Risk: model.RiskIrreversible, Args: t.args,
 		Description: "Borrow a short-lived credential named by a grant, for a tool that cannot go through Whimsey",
 		EffectKeys: []string{"grant", "minutes", "provider", "repositories", "permissions", "contents", "issues",
-			"pull_requests", "agent_says", "warning"},
+			"pull_requests", "role", "region", "actions", "s3_read", "s3_write", "log_groups", "agent_says", "warning"},
 		ContentKeys: []string{"agent_says"}, TrustedResult: true,
 	}
 }
 
-func leaseEffect(g connector.Grant, minutes int64, reason string) model.Effect {
-	repositories := []any{}
-	for _, r := range g.Repositories {
-		repositories = append(repositories, r)
+// providerOf names who lends for a connection that has grants.
+func providerOf(c connector.Connection) string {
+	if c.IsAWS() {
+		return lease.AWS
 	}
-	permissions := map[string]any{}
-	for name, level := range g.Permissions {
-		permissions[name] = level
+	return lease.GitHub
+}
+
+func leastMinutes(c connector.Connection) int64 {
+	if c.IsAWS() {
+		return connector.LeastAWSMinutes
 	}
-	return model.Effect{Tool: leaseName, ToolVersion: 1, Risk: model.RiskIrreversible, External: true, Fields: map[string]any{
-		"grant": g.Name, "minutes": minutes, "provider": lease.GitHub, "repositories": repositories, "permissions": permissions,
-		"agent_says": reason, "warning": leaseWarning,
-	}}
+	return 1
+}
+
+func list(values []string) []any {
+	out := []any{}
+	for _, v := range values {
+		out = append(out, v)
+	}
+	return out
+}
+
+// lentBounds writes out what a grant names, as an approver and the agent see it.
+func lentBounds(g connector.Grant, c connector.Connection) map[string]any {
+	if providerOf(c) == lease.GitHub {
+		permissions := map[string]any{}
+		for name, level := range g.Permissions {
+			permissions[name] = level
+		}
+		return map[string]any{"repositories": list(g.Repositories), "permissions": permissions}
+	}
+	out := map[string]any{"region": c.Region, "actions": list(c.LeaseActions(g))}
+	for name, values := range map[string][]string{"s3_read": g.S3Read, "s3_write": g.S3Write, "log_groups": g.LogGroups} {
+		if len(values) > 0 {
+			out[name] = list(values)
+		}
+	}
+	return out
+}
+
+func leaseEffect(g connector.Grant, c connector.Connection, minutes int64, reason string) model.Effect {
+	fields := lentBounds(g, c)
+	fields["grant"], fields["minutes"], fields["provider"], fields["agent_says"] = g.Name, minutes, providerOf(c), reason
+	fields["warning"] = leaseWarning
+	if c.IsAWS() {
+		fields["role"], fields["warning"] = c.RoleARN, sessionWarning
+		if len(g.S3Write) > 0 {
+			fields["warning"] = sessionWarning + replaceWarning
+		}
+	}
+	return model.Effect{Tool: leaseName, ToolVersion: 1, Risk: model.RiskIrreversible, External: true, Fields: fields}
 }
 
 func (t *leaseTool) Render(args schema.Value, c connector.Connection) (model.Effect, error) {
@@ -110,6 +155,10 @@ func (t *leaseTool) Render(args schema.Value, c connector.Connection) (model.Eff
 	if !ok {
 		return model.Effect{}, refuse(model.CodeNotFound, "there is no such grant for this agent")
 	}
+	if least := leastMinutes(c); minutes < least {
+		return model.Effect{}, &model.Error{Code: model.CodeBadRequest, Field: "minutes",
+			Message: "AWS makes no session shorter than " + strconv.FormatInt(least, 10) + " minutes"}
+	}
 	if minutes > int64(g.MaxMinutes) {
 		return model.Effect{}, &model.Error{Code: model.CodeBadRequest, Field: "minutes",
 			Message: "this grant lends for at most " + strconv.Itoa(g.MaxMinutes) + " minutes"}
@@ -118,7 +167,7 @@ func (t *leaseTool) Render(args schema.Value, c connector.Connection) (model.Eff
 		return model.Effect{}, &model.Error{Code: model.CodeBadRequest, Field: "reason",
 			Message: "the reason is one line of characters that can be seen"}
 	}
-	return leaseEffect(g, minutes, reason), nil
+	return leaseEffect(g, c, minutes, reason), nil
 }
 
 // Check holds the effect to the grant as it is now, field for field.
@@ -127,9 +176,9 @@ func (t *leaseTool) Check(e model.Effect, c connector.Connection) error {
 	minutes, _ := e.Fields["minutes"].(int64)
 	reason, _ := e.Fields["agent_says"].(string)
 	g, ok := c.GrantFor(name, c.Agent)
-	if ok && minutes >= 1 && minutes <= int64(g.MaxMinutes) {
+	if ok && minutes >= leastMinutes(c) && minutes <= int64(g.MaxMinutes) {
 		got, err := strictjson.Canonical(e.Fields)
-		want, failed := strictjson.Canonical(leaseEffect(g, minutes, reason).Fields)
+		want, failed := strictjson.Canonical(leaseEffect(g, c, minutes, reason).Fields)
 		if err == nil && failed == nil && bytes.Equal(got, want) {
 			return nil
 		}
@@ -143,6 +192,18 @@ func (t *leaseTool) Build(e model.Effect) (model.Request, error) {
 	g, ok := t.conn.GrantFor(textOf(e.Fields["grant"]), t.conn.Agent)
 	if !ok {
 		return model.Request{}, refuse(model.CodeBoundViolation, "the grant does not allow this lease")
+	}
+	if t.conn.IsAWS() {
+		// The session's name holds the lease's ID, which the call has not yet.
+		policy, err := t.conn.LeasePolicy(g)
+		if err != nil {
+			return model.Request{}, refuse(model.CodeBoundViolation, "the grant does not allow this lease")
+		}
+		minutes, _ := e.Fields["minutes"].(int64)
+		body := url.Values{"Action": {"AssumeRole"}, "Version": {"2011-06-15"}, "RoleArn": {t.conn.RoleARN},
+			"DurationSeconds": {strconv.FormatInt(minutes*60, 10)}, "Policy": {policy}}.Encode()
+		return model.Request{Method: "POST", Root: true, Body: []byte(body),
+			Header: map[string]string{"Content-Type": "application/x-www-form-urlencoded"}}, nil
 	}
 	var names []string
 	for _, r := range g.Repositories {
@@ -176,8 +237,7 @@ func (b *Broker) toolFor(l *link, name, agent string, lend bool) (connector.Tool
 	if !lend {
 		return l.tools[name], nil
 	}
-	// An AWS grant loads before anything here can lend it.
-	if !l.conn.Lends(agent) || l.conn.IsAWS() {
+	if !l.conn.Lends(agent) {
 		return nil, nil
 	}
 	args, err := leaseArgs()
@@ -235,7 +295,11 @@ func (b *Broker) leaseRefused(agent, connection string) error {
 	for _, l := range b.leases.List() {
 		live++
 		if l.Agent == agent && l.Connection == connection {
-			mine, until = true, max(until, l.EndsMs)
+			gone := l.EndsMs
+			if !l.Revocable() {
+				gone = l.DiesMs + deadAfter.Milliseconds()
+			}
+			mine, until = true, max(until, gone)
 		}
 	}
 	for key, id := range b.issuing {
@@ -392,10 +456,19 @@ func (b *Broker) issue(ctx context.Context, j *job, d shield.Decision) (Outcome,
 			"duration_ms": max(0, b.clock.Now().Sub(started).Milliseconds()),
 		})
 	}
+	provider := providerOf(j.conn)
 	lent, err := b.minter.Lease(ctx, mint.LeaseAsk{Connection: j.conn, CA: j.link.ca,
-		Repositories: slices.Clone(g.Repositories), Permissions: g.Permissions})
-	defer clear(lent.Token)
+		Repositories: slices.Clone(g.Repositories), Permissions: g.Permissions, ID: j.id, Minutes: int(minutes),
+		S3Read: slices.Clone(g.S3Read), S3Write: slices.Clone(g.S3Write), LogGroups: slices.Clone(g.LogGroups)})
+	defer func() {
+		clear(lent.Token)
+		clear(lent.KeyID)
+		clear(lent.SecretKey)
+	}()
 	b.stop("minted")
+	if errors.Is(err, mint.ErrNotEnded) {
+		b.saidToStand(j.id)
+	}
 
 	now := b.clock.Now()
 	ends := now.Add(time.Duration(minutes) * time.Minute)
@@ -403,13 +476,19 @@ func (b *Broker) issue(ctx context.Context, j *job, d shield.Decision) (Outcome,
 	if err != nil {
 		dies = now.Add(mint.LongestLent)
 	}
-	if ends.After(dies) {
+	// What cannot be revoked ends when AWS ends it, and at no other time.
+	if ends.After(dies) || provider == lease.AWS {
 		ends = dies
 	}
 	l := lease.Lease{ID: j.id, Agent: j.claims.Agent, Connection: j.conn.Name, Grant: g.Name, Credential: j.conn.Credential,
-		Provider: lease.GitHub, CreatedMs: now.UnixMilli(), EndsMs: ends.UnixMilli(), DiesMs: dies.UnixMilli()}
+		Provider: provider, CreatedMs: now.UnixMilli(), EndsMs: ends.UnixMilli(), DiesMs: dies.UnixMilli()}
 	secret := lease.Secret{Token: lent.Token, BaseURL: lent.End.BaseURL, CA: lent.End.CA, Origins: lent.End.Origins,
 		Private: lent.End.Private, Repositories: slices.Clone(g.Repositories), Permissions: g.Permissions}
+	if provider == lease.AWS {
+		secret = lease.Secret{Token: lent.Token, KeyID: lent.KeyID, SecretKey: lent.SecretKey, SessionID: lent.SessionID,
+			RoleARN: j.conn.RoleARN, Region: j.conn.Region,
+			S3Read: slices.Clone(g.S3Read), S3Write: slices.Clone(g.S3Write), LogGroups: slices.Clone(g.LogGroups)}
+	}
 	issued := false
 	if err == nil {
 		err = b.keepLease(l, secret, j.epoch, j.conn.Version)
@@ -433,25 +512,31 @@ func (b *Broker) issue(ctx context.Context, j *job, d shield.Decision) (Outcome,
 		result(held.Failed, failure.Code, 0)
 		return out, held.Failed, failure
 	}
-	result(held.Done, "", 201)
+	status := int64(201)
+	if provider == lease.AWS {
+		status = 200
+	}
+	result(held.Done, "", status)
 
-	repositories := []any{}
-	for _, r := range g.Repositories {
-		repositories = append(repositories, r)
-	}
-	permissions := map[string]any{}
-	for name, level := range g.Permissions {
-		permissions[name] = level
-	}
 	out.lentUntil = l.EndsMs
-	out.Result = respond.Result{Data: map[string]any{
-		"lease_id": l.ID, "provider": l.Provider, "grant": l.Grant, "token": string(lent.Token),
-		"repositories": repositories, "permissions": permissions, "ends_ms": l.EndsMs,
-	}, Notes: []string{
-		"this credential is in this answer only; no later answer or record holds it",
-		"Whimsey revokes it at ends_ms; if Whimsey is sealed or stopped, it lasts until GitHub ends it, within the hour",
-	}}
+	data := lentBounds(g, j.conn)
+	data["lease_id"], data["provider"], data["grant"], data["ends_ms"] = l.ID, l.Provider, l.Grant, l.EndsMs
+	notes := []string{"this credential is in this answer only; no later answer or record holds it"}
+	if provider == lease.GitHub {
+		data["token"] = string(lent.Token)
+		notes = append(notes, "Whimsey revokes it at ends_ms; if Whimsey is sealed or stopped, it lasts until GitHub ends it, within the hour")
+	} else {
+		data["access_key_id"], data["secret_access_key"], data["session_token"] =
+			string(lent.KeyID), string(lent.SecretKey), string(lent.Token)
+		notes = append(notes, "Whimsey cannot revoke it: it works until AWS ends it at ends_ms, whatever is revoked here")
+	}
+	out.Result = respond.Result{Data: data, Notes: notes}
 	return out, held.Done, nil
+}
+
+// saidToStand tells the operator of a session that AWS made and nobody was given.
+func (b *Broker) saidToStand(id string) {
+	b.logf("AWS made a session for lease %s that was not lent: Whimsey cannot end it, nobody was given it, and AWS ends it at its expiry", id)
 }
 
 // keepLease seals and records a lease, if nothing has changed since it was
@@ -471,9 +556,13 @@ func (b *Broker) keepLease(l lease.Lease, secret lease.Secret, epoch uint64, app
 		return taintedNoLease()
 	}
 	known := b.vault.Known()
-	marks, err := known.Mark(l.Credential, secret.Token)
-	if err != nil {
-		return refuse(model.CodeUpstreamError, "a token cannot be watched for in answers, so it is not lent")
+	var marks []scan.Marks
+	for _, value := range secret.Values() {
+		m, err := known.Mark(l.Credential, value)
+		if err != nil {
+			return refuse(model.CodeUpstreamError, "a token cannot be watched for in answers, so it is not lent")
+		}
+		marks = append(marks, m)
 	}
 	if err := b.leases.Add(l, secret, b.vault); err != nil {
 		if b.vault.Sealed() {
@@ -483,7 +572,7 @@ func (b *Broker) keepLease(l lease.Lease, secret lease.Secret, epoch uint64, app
 	}
 	// Kept again, after the file is there: a seal and unseal during the mint
 	// forgot it, and one from here on reads the file.
-	known.Keep(marks)
+	known.Keep(marks...)
 	b.stop("sealed")
 	return b.record(chain.KindLeaseIssued, map[string]any{
 		"lease_id": l.ID, "call_id": l.ID, "agent": l.Agent, "connection": l.Connection, "grant": l.Grant,
@@ -520,25 +609,32 @@ func fingerprint(secret []byte) string {
 	return sum[len(sum)-4:]
 }
 
-// unsent revokes what was made and is not lent. A revoke that fails is kept, to
-// be tried again; so is one that cannot yet be recorded, for a lease that was.
+// unsent revokes what was made and is not lent, where the provider can. A revoke
+// that fails is kept, to be tried again; so is one that cannot yet be recorded,
+// for a lease that was.
 func (b *Broker) unsent(ctx context.Context, l lease.Lease, secret lease.Secret, issued bool) {
 	unlock := b.keys.lock("lease\x00" + l.ID)
 	defer unlock()
-	err := b.minter.RevokeLease(ctx, endOf(l, secret), secret.Token)
+	var err error
+	outcome := endImpossible
+	if l.Revocable() {
+		outcome, err = endRevoked, b.minter.RevokeLease(ctx, endOf(l, secret), secret.Token)
+	} else {
+		b.saidToStand(l.ID)
+	}
 	_, kept := b.leases.Get(l.ID)
 	if err == nil {
 		if !kept {
 			return
 		}
-		if issued && b.record(chain.KindLeaseRevoked, ended(l, endRevoked, byWithheld)) != nil {
+		if issued && b.record(chain.KindLeaseRevoked, ended(l, outcome, byWithheld)) != nil {
 			b.mu.Lock()
 			b.withheld[l.ID] = true
 			b.mu.Unlock()
 			return
 		}
 		if err := b.leases.Remove(l.ID); err != nil {
-			b.logf("the lease %s was revoked and its file was not removed: %v", l.ID, err)
+			b.logf("the lease %s is over and its file was not removed: %v", l.ID, err)
 		}
 		return
 	}
@@ -616,12 +712,17 @@ func endOf(l lease.Lease, s lease.Secret) mint.LeaseEnd {
 
 // covered reports whether a connection still allows what was lent.
 func covered(link *link, l lease.Lease, s lease.Secret) bool {
-	if link == nil || link.conn.Credential != l.Credential {
+	if link == nil || link.conn.Credential != l.Credential || providerOf(link.conn) != l.Provider {
 		return false
 	}
 	g, ok := link.conn.GrantFor(l.Grant, l.Agent)
 	if !ok {
 		return false
+	}
+	if l.Provider == lease.AWS {
+		return s.RoleARN == link.conn.RoleARN && s.Region == link.conn.Region &&
+			under(s.S3Read, g.S3Read) && under(s.S3Write, g.S3Write) &&
+			!slices.ContainsFunc(s.LogGroups, func(group string) bool { return !slices.Contains(g.LogGroups, group) })
 	}
 	for _, repo := range s.Repositories {
 		if !slices.ContainsFunc(g.Repositories, func(r string) bool { return strings.EqualFold(r, repo) }) {
@@ -636,13 +737,48 @@ func covered(link *link, l lease.Lease, s lease.Secret) bool {
 	return true
 }
 
+// under reports whether every entry that was lent, each ending in "/", is within
+// one that is granted now.
+func under(lent, granted []string) bool {
+	return !slices.ContainsFunc(lent, func(e string) bool {
+		return !slices.ContainsFunc(granted, func(g string) bool { return strings.HasPrefix(e, g) })
+	})
+}
+
 // LeaseEnded is how one revoke went.
 type LeaseEnded struct {
-	ID         string `json:"id"`
-	Agent      string `json:"agent"`
-	Connection string `json:"connection"`
-	Grant      string `json:"grant"`
-	Outcome    string `json:"outcome"` // revoked or failed
+	ID             string `json:"id"`
+	Agent          string `json:"agent"`
+	Connection     string `json:"connection"`
+	Grant          string `json:"grant"`
+	Provider       string `json:"provider"`
+	Outcome        string `json:"outcome"` // revoked, failed or not_possible
+	ProviderEndsMs int64  `json:"provider_ends_ms"`
+	// For a session that cannot be revoked: the role, and the policy that denies
+	// that session alone once an operator adds it there.
+	Role       string `json:"role_arn,omitempty"`
+	DenyPolicy string `json:"deny_policy,omitempty"`
+}
+
+func endedAs(l lease.Lease, outcome string) LeaseEnded {
+	return LeaseEnded{ID: l.ID, Agent: l.Agent, Connection: l.Connection, Grant: l.Grant, Provider: l.Provider,
+		Outcome: outcome, ProviderEndsMs: l.DiesMs}
+}
+
+// denyPolicy is the role policy that denies one session by its name.
+func denyPolicy(sessionID string) string {
+	type statement struct {
+		Effect, Action, Resource string
+		Condition                map[string]map[string]string
+	}
+	out, err := json.Marshal(struct {
+		Version   string
+		Statement []statement
+	}{"2012-10-17", []statement{{"Deny", "*", "*", map[string]map[string]string{"StringEquals": {"aws:userid": sessionID}}}}})
+	if err != nil {
+		return ""
+	}
+	return string(out)
 }
 
 func (b *Broker) over(l lease.Lease) bool {
@@ -656,7 +792,8 @@ func (b *Broker) dead(l lease.Lease) bool {
 }
 
 // endLease revokes one lease at its provider, records how that went and forgets
-// the lease once nothing is left to revoke.
+// the lease once nothing is left to revoke. What cannot be revoked is kept until
+// its provider has ended it.
 func (b *Broker) endLease(ctx context.Context, id, by string) (LeaseEnded, error) {
 	unlock := b.keys.lock("lease\x00" + id)
 	defer unlock()
@@ -664,7 +801,10 @@ func (b *Broker) endLease(ctx context.Context, id, by string) (LeaseEnded, error
 	if !ok {
 		return LeaseEnded{}, refuse(model.CodeNotFound, "there is no live lease with that ID")
 	}
-	result := LeaseEnded{l.ID, l.Agent, l.Connection, l.Grant, endFailed}
+	if !l.Revocable() {
+		return b.endSession(l, by)
+	}
+	result := endedAs(l, endFailed)
 	secret, err := b.leases.Secret(id, b.vault)
 	switch {
 	case err == nil:
@@ -708,6 +848,69 @@ func (b *Broker) endLease(ctx context.Context, id, by string) (LeaseEnded, error
 		b.tried[id] = b.clock.Now()
 		b.mu.Unlock()
 		err = b.leases.Mark(id, true, l.Ended || by == "" && over && recorded == nil, b.vault)
+	}
+	if recorded != nil {
+		return result, recorded
+	}
+	return result, err
+}
+
+// endSession is endLease for an AWS session. Nothing is sent: it says that the
+// session stands, and how an operator can deny it. The lock of the lease is
+// held.
+func (b *Broker) endSession(l lease.Lease, by string) (LeaseEnded, error) {
+	result := endedAs(l, endImpossible)
+	// Nobody was given what was withheld, or what no record names.
+	unsent := by == byWithheld || by == byRestart
+	if by != "" && !unsent {
+		secret, err := b.leases.Secret(l.ID, b.vault)
+		switch {
+		case err == nil:
+			result.Role, result.DenyPolicy = secret.RoleARN, denyPolicy(secret.SessionID)
+			secret.Wipe()
+		case b.vault.Sealed():
+			return result, errSealed
+		default:
+			b.logf("the file of the lease %s cannot be opened, so no policy can be written for it: %v", l.ID, err)
+		}
+	}
+	if by == byConfiguration {
+		b.warn("the lease %s is no longer allowed by the configuration, and AWS cannot end its session: "+
+			"it works until AWS ends it; lease revoke prints the policy that denies it", l.ID)
+	}
+	over, dead := b.over(l) || b.dead(l), b.dead(l)
+	kind, body := chain.KindLeaseRevoked, ended(l, endImpossible, by)
+	if by == "" {
+		kind = ""
+		if over && !l.Ended {
+			kind = chain.KindLeaseExpired
+		}
+	}
+	var recorded, err error
+	if kind != "" {
+		recorded = b.record(kind, body)
+	}
+	b.mu.Lock()
+	delete(b.tried, l.ID)
+	delete(b.withheld, l.ID)
+	switch {
+	case recorded != nil && unsent:
+		b.withheld[l.ID] = by == byWithheld
+	case recorded != nil:
+		b.tried[l.ID] = b.clock.Now()
+	}
+	b.mu.Unlock()
+	if dead || unsent && recorded == nil {
+		b.mu.Lock()
+		delete(b.tried, l.ID)
+		b.mu.Unlock()
+		err = b.leases.Remove(l.ID)
+	} else {
+		asked := l.RevokeFailed || by != "" && !unsent
+		noted := l.Ended || by == "" && over && recorded == nil
+		if asked != l.RevokeFailed || noted != l.Ended {
+			err = b.leases.Mark(l.ID, asked, noted, b.vault)
+		}
 	}
 	if recorded != nil {
 		return result, recorded
@@ -764,7 +967,7 @@ type LeaseView struct {
 	Agent          string `json:"agent"`
 	Connection     string `json:"connection"`
 	Grant          string `json:"grant"`
-	State          string `json:"state"` // live, ending or revoke_failed
+	State          string `json:"state"` // live, ending, revoke_failed or not_revocable
 	CreatedMs      int64  `json:"created_ms"`
 	EndsMs         int64  `json:"ends_ms"`
 	ProviderEndsMs int64  `json:"provider_ends_ms"`
@@ -776,10 +979,12 @@ func (b *Broker) Leases() []LeaseView {
 	for _, l := range b.leases.List() {
 		state := "live"
 		switch {
-		case l.RevokeFailed:
+		case l.RevokeFailed && l.Revocable():
 			state = "revoke_failed"
 		case b.over(l):
 			state = "ending"
+		case l.RevokeFailed:
+			state = "not_revocable"
 		}
 		out = append(out, LeaseView{l.ID, l.Agent, l.Connection, l.Grant, state, l.CreatedMs, l.EndsMs, l.DiesMs})
 	}
@@ -794,7 +999,11 @@ func (b *Broker) expireLeases() {
 		// A revoke that failed waits before the next try; nothing else in a file
 		// puts one off.
 		due := b.over(l)
-		if l.RevokeFailed {
+		if !l.Revocable() {
+			// Nothing is tried: its end is noted once, and it is forgotten when AWS
+			// has ended it.
+			due = due && !l.Ended && b.clock.Now().Sub(b.tried[l.ID]) >= retryEvery
+		} else if l.RevokeFailed {
 			// Its end is seen to once when it comes, however lately it was tried.
 			due = b.over(l) && !l.Ended && b.tried[l.ID].UnixMilli() < l.EndsMs ||
 				b.clock.Now().Sub(b.tried[l.ID]) >= retryEvery
@@ -841,7 +1050,8 @@ func (b *Broker) endUncovered() {
 	list := b.leases.List()
 	b.leasing.Unlock()
 	for _, l := range list {
-		if b.stillCovered(l) {
+		// That a session stands is said once.
+		if b.stillCovered(l) || l.RevokeFailed && !l.Revocable() {
 			continue
 		}
 		b.endLeases(context.Background(), byConfiguration, func(other lease.Lease) bool { return other.ID == l.ID })
@@ -872,7 +1082,9 @@ func (h *leaseHistory) add(r chain.Record) error {
 			h.issued = map[string]int64{}
 		}
 		h.issued[id], _ = body["provider_ends_ms"].(int64)
-	case textOf(body["outcome"]) == endRevoked:
+	// A session that was withheld is nobody's, so nothing is left of its lease.
+	case textOf(body["outcome"]) == endRevoked,
+		textOf(body["outcome"]) == endImpossible && (textOf(body["by"]) == byWithheld || textOf(body["by"]) == byRestart):
 		if h.closed == nil {
 			h.closed = map[string]bool{}
 		}
@@ -890,12 +1102,15 @@ func (b *Broker) knowLeases() error {
 			return errors.New("broker: the lease file of " + l.ID + " cannot be opened; it was changed or moved")
 		}
 		known := b.vault.Known()
-		marks, err := known.Mark(l.Credential, secret.Token)
-		secret.Wipe()
-		if err != nil {
-			return errors.New("broker: what the lease " + l.ID + " lent cannot be watched for")
+		for _, value := range secret.Values() {
+			marks, err := known.Mark(l.Credential, value)
+			if err != nil {
+				secret.Wipe()
+				return errors.New("broker: what the lease " + l.ID + " lent cannot be watched for")
+			}
+			known.Keep(marks)
 		}
-		known.Keep(marks)
+		secret.Wipe()
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
